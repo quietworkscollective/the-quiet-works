@@ -24,18 +24,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import {
+  ANNEX_CODEX_COLD_TARGET_BYTES,
   INITIAL_DOWNLOAD_BUDGET_BYTES,
   ROOM_ROUTE_BUDGET_BYTES,
   SHARED_MEDIA_BUDGET_BYTES,
   WHOLE_BUILD_BUDGET_BYTES,
   budgetWarnings,
   budgetViolations,
+  budgetTargets,
   measureAssetBudgets,
 } from './asset-budgets.mjs';
 
 const PACKAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = path.resolve(PACKAGE_DIR, '..', '..');
-const DIST_DIR = path.join(PACKAGE_DIR, 'dist');
+const distFlag = process.argv.indexOf('--dist');
+if (distFlag >= 0 && (!process.argv[distFlag + 1] || process.argv[distFlag + 1].startsWith('--'))) {
+  throw new Error('Usage: node scripts/audit-assets.mjs [--dist <built-artifact>] [--verbose]');
+}
+const DIST_DIR = path.resolve(distFlag >= 0 ? process.argv[distFlag + 1] : path.join(PACKAGE_DIR, 'dist'));
 const MANIFEST_PATH = path.join(PACKAGE_DIR, 'scripts', 'assets.manifest.json');
 const VERBOSE = process.argv.includes('--verbose');
 
@@ -179,7 +185,9 @@ if (existsSync(THIRD_PARTY_CATALOGUE)) {
 }
 
 // Canonicals remain public reading pages even while sealed rooms are omitted from the sitemap.
-const ROUTE_HTML = [path.join(DIST_DIR, 'index.html'), ...readdirSync(DIST_DIR, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => path.join(DIST_DIR, entry.name, 'index.html'))];
+const ROUTE_HTML = existsSync(DIST_DIR)
+  ? [path.join(DIST_DIR, 'index.html'), ...readdirSync(DIST_DIR, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => path.join(DIST_DIR, entry.name, 'index.html'))]
+  : [];
 for (const file of ROUTE_HTML.filter(existsSync)) {
   const location = readFileSync(file, 'utf8').match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/)?.[1];
   if (!location) continue;
@@ -397,7 +405,7 @@ function checkNotices(entries) {
 
 function main() {
   if (!existsSync(DIST_DIR) || !statSync(DIST_DIR).isDirectory()) {
-    console.error(`audit:assets: ${DIST_DIR} does not exist. Build first (pnpm audit:assets builds before auditing).`);
+    console.error(`audit:assets: ${DIST_DIR} does not exist. Build first, then pass its directory with --dist if needed.`);
     process.exitCode = 1;
     return;
   }
@@ -476,6 +484,7 @@ function main() {
     budgets = measureAssetBudgets(DIST_DIR);
     violations.push(...budgetViolations(budgets));
     warnings.push(...budgetWarnings(budgets));
+    warnings.push(...budgetTargets(budgets));
   } catch (error) {
     violations.push(`download budget graph could not be measured: ${error.message}`);
   }
@@ -527,6 +536,14 @@ function report({ entries, mediaRows, allowedSeen, mapUrls, mapFileCount, totalB
     console.log(`  first visit landing/corridor: ${formatBytes(budgets.initialGzipBytes)} gzip across ${budgets.initialFiles.size} files; limit ${formatBytes(INITIAL_DOWNLOAD_BUDGET_BYTES)}`);
     console.log(`  Office direct-link first visit: ${formatBytes(budgets.officeFirstVisit.gzipBytes)} gzip across ${budgets.officeFirstVisit.files.size} files; limit ${formatBytes(INITIAL_DOWNLOAD_BUDGET_BYTES)}`);
     console.log(`  Office full direct visit (including deferred models): ${formatBytes(budgets.officeFullVisit.gzipBytes)} gzip across ${budgets.officeFullVisit.files.size} files`);
+    if (budgets.annexCodexColdVisit) {
+      const allowance = budgets.annexCodexColdVisit.allowances;
+      console.log(`  Outline cold route: ${budgets.annexCodexColdVisit.gzipBytes} gzip across ${budgets.annexCodexColdVisit.files.size} files; target ${formatBytes(ANNEX_CODEX_COLD_TARGET_BYTES)}; hard limit ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);
+      console.log(`    room chunk: ${allowance.roomChunkBytes} B; allowance 820,000 B`);
+      console.log(`    bake geometry: ${allowance.bakeGeometryBytes} B; allowance 600,000 B`);
+      console.log(`    lightmap: ${allowance.lightmapBytes} B; allowance 400,000 B`);
+      console.log(`    shell and dependencies: ${allowance.shellAndDependenciesBytes} B; allowance 1,000,000 B`);
+    }
     for (const route of budgets.roomRoutes) {
       console.log(`  ${route.label} expanded lazy route: ${formatBytes(route.gzipBytes)} gzip across ${route.files.size} new files; target ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);
     }

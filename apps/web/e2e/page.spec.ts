@@ -4,6 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { startView } from './corridor-view.ts';
 import { closeMenu, expectSpine, openMenu, site } from './helpers.ts';
 import { contrast, decodePng, luminance, parseColour } from './png.ts';
+import { productionOpenRoomCount } from '../playwright-room-selection.ts';
 
 /**
  * ADR 0003 in a real browser: the page as one column (hero, smoke, game window, archive, details,
@@ -14,6 +15,7 @@ import { contrast, decodePng, luminance, parseColour } from './png.ts';
 
 const ENTER = 'Enter The Quiet Works';
 const OFFICE = '/certification-office';
+const OPEN_DOOR_DETAILS = `${productionOpenRoomCount} doors open·New rooms available`;
 
 const isDesktop = (info: TestInfo) => info.project.name === 'desktop';
 const canvas = (page: Page) => page.locator('.tqw-corridor-canvas');
@@ -198,7 +200,7 @@ test.describe('the hero', () => {
   test('shows one quiet line of live details, a scroll cue and a way straight in, over the live world', async ({ page }) => {
     await page.goto('/');
     await expectSpine(page, 'entrance');
-    await expect(page.locator('.tqw-hero__details')).toHaveText('3 doors open·New rooms available');
+    await expect(page.locator('.tqw-hero__details')).toHaveText(OPEN_DOOR_DETAILS);
     await expect(page.getByRole('button', { name: 'Scroll to The Quiet Works' })).toBeVisible();
     await expect(heroEnter(page)).toBeVisible();
     // The world is the page's one renderer, behind the hero (R-4): one WebGL canvas, in the game window.
@@ -224,7 +226,7 @@ test.describe('the hero', () => {
         .map((el) => el.textContent?.replace(/\s+/g, ' ').trim()),
     );
     const menu = isDesktop(info) ? ['Notice board', 'Menu'] : ['Menu'];
-    expect(shown).toEqual([...menu, 'A space for everything we carry.', '3 doors open·New rooms available', 'Scroll to The Quiet Works', ENTER]);
+    expect(shown).toEqual([...menu, 'A space for everything we carry.', OPEN_DOOR_DETAILS, 'Scroll to The Quiet Works', ENTER]);
   });
 
   test('menu: Notice board and Menu at the top right with 44 px targets; a phone shows Menu alone', async ({ page }, info) => {
@@ -1553,7 +1555,7 @@ test.describe('the archive', () => {
   test('importing replaces the archive, and the hero does not call it this visit\'s discovery', { tag: '@fast' }, async ({ page }) => {
     await page.goto('/');
     await importArchive(page, { 'certification-office': [{ id: 'memo-a', kind: 'memo' }] });
-    await expect(page.locator('.tqw-hero__details')).toHaveText('3 doors open·New rooms available');
+    await expect(page.locator('.tqw-hero__details')).toHaveText(OPEN_DOOR_DETAILS);
   });
 
   test('a file that is not an archive changes nothing, and says so', { tag: '@fast' }, async ({ page }) => {
@@ -1774,7 +1776,7 @@ test.describe('what the page stores and sends', () => {
     await expect(papers(page)).toHaveCount(2);
     await expect(page.locator('#archive .tqw-archive__room')).toHaveCount(1);
     await expect(page.locator('#archive .tqw-archive__room-count, #archive .tqw-archive__sealed, #archive .tqw-archive__sealed-row')).toHaveCount(0);
-    await expect(page.locator('.tqw-hero__details')).toHaveText('3 doors open·New rooms available');
+    await expect(page.locator('.tqw-hero__details')).toHaveText(OPEN_DOOR_DETAILS);
   });
 
   test('Forget everything removes the key: the device holds nothing again, across a reload', async ({ page }) => {

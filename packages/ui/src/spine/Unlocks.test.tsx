@@ -338,6 +338,21 @@ describe('Unlocks: import', () => {
     expectNoUnfoundArchiveCopy(section);
   });
 
+  it('imports a legacy room finding with its approved title and without a second new-item cue', async () => {
+    const { section, store } = setup();
+    const text = JSON.stringify({
+      version: 1,
+      found: { 'outline-room': [{ id: 'service-shoe-note', kind: 'secret' }] },
+      recognitions: [],
+    });
+    fireEvent.change(fileInput(section), { target: { files: [jsonFile(text)] } });
+    await waitFor(() => expect(message().textContent).toBe(ARCHIVE_COPY.imported));
+    const paper = section.querySelector('[data-room="outline-room"] .tqw-paper') as HTMLElement;
+    expect(within(paper).getByRole('heading', { level: 4, name: 'Portrait of a guide shoe' })).toBeTruthy();
+    expect(paper.dataset['new']).toBeUndefined();
+    expect(store.getArchiveEpoch()).toBe(1);
+  });
+
   it('changes nothing for a file it cannot read, and says so', async () => {
     const store = createMemoryDiscoveryStore();
     store.record(APARTMENT, { id: 'memo-1', kind: 'memo' });

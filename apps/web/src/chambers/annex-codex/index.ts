@@ -1,1 +1,1 @@
-export { default } from './OutlineChamber.tsx';
+export { default } from './entry.tsx';

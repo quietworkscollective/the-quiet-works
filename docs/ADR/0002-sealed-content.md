@@ -54,5 +54,6 @@ secret against that effort.
 
 - Unit tests seal and open sample items, reject wrong tokens and tampered ciphertext, and prove
   that every committed sealed item opens with its in-code token (by digest).
-- `check:public --release` scans the tree and history against the private lore markers; sealed
-  files carry none.
+- `check:public --release` scans the tree, Git index and history using SHA-256 hashes of normalized
+  unprefixed sealed-paper lines. The public checker carries no plaintext marker lines; sealed files
+  carry none.

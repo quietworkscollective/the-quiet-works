@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "chamber": "annex-codex",
+  "kdf": {
+    "name": "PBKDF2",
+    "hash": "SHA-256",
+    "iterations": 100000
+  },
+  "items": {
+    "boat-hinge-note": {
+      "salt": "NUUY708ZT/fmZN6sDiWK4w==",
+      "iv": "+4HSHeHh5xlPYnhD",
+      "data": "f0um0M/n2VqucM3YSwGg3j8IHeO2a5Dva3oDutgDZ4Is4/UW8ZV0XvkzE+/Uz4DZh60Ng040cdCXrX7KFbX8mxSp8gDBHmZ5ifF9makf6LgrZkSwn8M/aZrKlBxh1ZykETE2WpRpe/3tMs9CbDZpSiiPX/kVPgyBcB//xZYxW7zHS5sPAMeupGOsDiYu4OUOzPs4P9Y5ESzhGmxtGhpiuYYdu1B3nNbH698S7oG76m0YNHmORB4WBSH9K5WJqYJ3eosMXbsdwqSrZdE+1n4EijvnQZcjO479xa+/LI5Bqmt5n2koCh6Azfy4SHGaoJgueO7kcuRfouKKfHJaJFfya0UdxavjFCY1r2xw52xuTTe1Abzr3lGNuHTMryI5HVwEGyYbn1/yg3YbevjWx9dHlCdnTWWMv+RUrLy9uZbNE5vLNpJkM4VCCLgcuflPdpKL/fi4Jvmk",
+      "digest": "89357c837f197f1ce00f8b1dffee30e76e350d3c3e86defbf865505472449f9f"
+    },
+    "service-shoe-note": {
+      "salt": "Y7L2/pCnb5+n3HRa623F+Q==",
+      "iv": "ppXjAe2UDZRHqPN2",
+      "data": "xOfBhJw+cY/eVl98ER9m27O7byO7BWPVOUtgQ2tosqn5ca1nW558u6vemZrmw8S6E6mNJXs9+vB2jbqpw9Zme0dBTkMt3AnIhgUStgx5rI+0m32Wcv5EHAY/51m4Oyl5leag6RJmk2cp9+pkb7TJeQLytvUzIOZ8d31+J9tFXH/G8KPqJZKXTP/eQeyMJ34OY3tbBhyN3vCB9zGUJAcoNq0zGzlv1WByGNszWiPqlsT2Y1bAmqNgNYLzBmG8/hXGxEi4A/la1zvsgZtsW6Zf1NVway34N5MLetJT8Vv61tdH8edv9elXHJ3io8eI9XZ3H0UXMEc3ViYQ7vKMVeS5jpiRYOXJq2sc9BC9+skbDvSMvI0OLH8SzobZN3ljku/kKTdotjXjQ1h2fuw0zPny0EVhnOvhgEbkvHdJiV8SR+1Gpn1G7liZKaLvmykGjP/eMQ8=",
+      "digest": "ab002b848c46d02c8eb1da22e159a639a0558693828d02a48707b7a5e2e061b1"
+    }
+  }
+}

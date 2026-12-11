@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'apps/web/dist');
-const identifiers = ['stageProbe', '__tqw', '__outlineStageProbe', '__bake', 'get("quality")', 'get("bake")', 'get("holes")'];
+const identifiers = ['stageProbe', '__tqw', '__bake', 'get("quality")', 'get("bake")', 'get("holes")'];
 const extensions = new Set(['.js', '.mjs', '.html', '.css', '.json', '.map']);
 
 async function filesUnder(directory) {

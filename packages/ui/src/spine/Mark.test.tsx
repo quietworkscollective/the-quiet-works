@@ -112,7 +112,7 @@ describe('the brand files\' licence is a decision, not a proposal', () => {
       '^icon-512\\.png$',
       '^poster-hero-(?:1440x900|412x915)\\.webp$',
       '^share-unheld-1200x630\\.jpg$',
-      '^(?:corridor|office|codex-room|exchange|apartment)-[0-9]+-[\\w-]+\\.webp$',
+      '^(?:corridor|office|annex-codex|exchange|apartment)-[0-9]+-[\\w-]+\\.webp$',
     ]);
   });
 

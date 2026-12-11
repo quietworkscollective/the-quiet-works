@@ -43,7 +43,7 @@ export function Unlocks({ store, chambers, describe, onReread, onReplaced }: Unl
   const [confirming, setConfirming] = useState(false);
   const confirmRef = useModalDialog(confirming, () => setConfirming(false));
   // Whatever is found after the page loaded gets the short reveal; what was already here does not.
-  const [alreadyThere] = useState(() => new Set(Object.entries(state.found).flatMap(([room, list]) => (list ?? []).map((f) => `${room}/${f.id}`))));
+  const [alreadyThere, setAlreadyThere] = useState(() => new Set(Object.entries(state.found).flatMap(([room, list]) => (list ?? []).map((f) => `${room}/${f.id}`))));
 
   useEffect(() => {
     if (confirming) cancelRef.current?.focus();
@@ -66,7 +66,10 @@ export function Unlocks({ store, chambers, describe, onReread, onReplaced }: Unl
       (text) => {
         const ok = store.importText(text);
         setMessage(ok ? ARCHIVE_COPY.imported : ARCHIVE_COPY.importFailed);
-        if (ok) onReplaced?.();
+        if (ok) {
+          setAlreadyThere(new Set(Object.entries(store.getState().found).flatMap(([room, list]) => (list ?? []).map((finding) => `${room}/${finding.id}`))));
+          onReplaced?.();
+        }
       },
       () => setMessage(ARCHIVE_COPY.importFailed),
     );
@@ -74,6 +77,7 @@ export function Unlocks({ store, chambers, describe, onReread, onReplaced }: Unl
 
   const forget = () => {
     store.forget();
+    setAlreadyThere(new Set());
     setConfirming(false);
     setMessage(ARCHIVE_COPY.forgotten);
     onReplaced?.();

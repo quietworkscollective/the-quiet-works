@@ -117,7 +117,7 @@ test('the route metadata changes when the single-page app navigates', async ({ p
   expect(jsonLd['@graph'].find((item: { '@type': string }) => item['@type'] === 'WebPage').url).toBe('https://unheld.space/about');
 });
 
-test('text-only chamber fallbacks describe the open Exchange and keep sealed rooms to their name and status', { tag: '@fast' }, async ({ page, request, browser }) => {
+test('text-only chamber fallbacks describe open rooms and keep sealed rooms to their name and status', { tag: '@fast' }, async ({ page, request, browser }) => {
   const office = await (await request.get('/certification-office/')).text();
   const officeFallback = office.match(/<main id="static-content"[^>]*>(.*?)<\/main>/s)?.[1] ?? '';
   expect(officeFallback).toContain('One lamp makes a pool of light on an industrial desk.');
@@ -141,21 +141,21 @@ test('text-only chamber fallbacks describe the open Exchange and keep sealed roo
   const outline = await (await request.get('/outline-room/')).text();
   const outlineFallback = outline.match(/<main id="static-content"[^>]*>(.*?)<\/main>/s)?.[1] ?? '';
   expect(outlineFallback).toContain('The Outline Room');
-  expect(outlineFallback).toContain('Not yet open.');
-  expect(outlineFallback).not.toContain('A brass arm follows the outside edge of a selected object.');
+  const outlineOwn = outlineFallback.split('<nav aria-label="Doors">')[0];
+  expect(outlineOwn).not.toContain('Not yet open.');
+  const outlineDoor = outlineFallback.match(/<li><a href="\/outline-room"[^>]*>.*?<\/li>/s)?.[0] ?? '';
+  expect(outlineDoor).toContain('The Outline Room, open the door');
+  expect(outlineDoor).not.toContain('Not yet open.');
 
-  // Sealed rooms retain short static pages without enabling their interactive routes.
-  for (const path of ['/outline-room']) {
-    await page.goto(`${path}?mode=text`);
-    await expect(page.getByRole('dialog', { name: "This address isn't in the directory" })).toBeVisible();
-    await expect(page.locator('.tqw-exchange, .tqw-outline-room')).toHaveCount(0);
-  }
+  await page.goto('/outline-room?mode=text');
+  await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'outline-room');
+  await expect(page.locator('.annex-codex-room')).toBeVisible();
   const reading = await browser.newPage({ javaScriptEnabled: false, viewport: page.viewportSize() });
   try {
     await reading.goto(new URL('/the-exchange/', page.url()).href);
     await expect(reading.getByRole('heading', { name: 'The Exchange' })).toBeVisible();
     await expect(reading.getByText(chamberById('exchange').doorDescription, { exact: true }).first()).toBeVisible();
-    // The door list names the sealed rooms as "Not yet open."; the room's own text and door must not.
+    // The room's own text and door stay open while other doors remain sealed.
     await expect(reading.locator('#static-content article > p').filter({ hasText: /^Not yet open\.$/ })).toHaveCount(0);
     const ownDoor = reading.getByRole('navigation', { name: 'Doors' }).getByRole('listitem')
       .filter({ has: reading.getByRole('link', { name: 'The Exchange, open the door' }) });
@@ -163,9 +163,10 @@ test('text-only chamber fallbacks describe the open Exchange and keep sealed roo
     await expect(ownDoor).not.toContainText('Not yet open.');
     await reading.goto(new URL('/outline-room/', page.url()).href);
     await expect(reading.getByRole('heading', { name: 'The Outline Room' })).toBeVisible();
-    await expect(reading.getByText('Not yet open.', { exact: true }).first()).toBeVisible();
-    await expect(reading.getByText('A brass arm follows the outside edge of a selected object. It leaves the inside undescribed.', { exact: true })).toHaveCount(0);
-    await expect(reading.getByText('The tins are fictional workshop specimens. Nothing here describes a visitor.', { exact: true })).toHaveCount(0);
+    const outlineDoor = reading.getByRole('navigation', { name: 'Doors' }).getByRole('listitem')
+      .filter({ has: reading.getByRole('link', { name: 'The Outline Room, open the door' }) });
+    await expect(outlineDoor).toHaveCount(1);
+    await expect(outlineDoor).not.toContainText('Not yet open.');
   } finally {
     await reading.close();
   }

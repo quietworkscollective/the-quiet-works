@@ -7,17 +7,14 @@ import { DOOR as TOMORROW_DOOR } from './tomorrow-engine/door.ts';
 import { DOOR as OUTLINE_DOOR } from './annex-codex/door.ts';
 import type { ChamberComponent, ChamberModule } from './types.ts';
 
-/**
- * Chamber code and doors, keyed by registry id. The release flag is the public approval switch;
- * development builds can open authored rooms while their production flag remains closed.
- */
+/** Chamber code and doors, keyed by registry id. */
 export const CHAMBER_MODULES: Record<ChamberId, ChamberModule> = {
   'certification-office': { door: OFFICE_DOOR, releaseOpen: true, load: () => import('./certification-office/index.ts') },
   apartment: { door: APARTMENT_DOOR, releaseOpen: false, load: () => import('./apartment/index.ts') },
   'tomorrow-engine': { door: TOMORROW_DOOR, releaseOpen: true, load: () => import('./tomorrow-engine/index.ts') },
   'great-atrium': { door: ATRIUM_DOOR, releaseOpen: false },
   exchange: { door: EXCHANGE_DOOR, releaseOpen: true, load: () => import('./exchange/index.ts') },
-  'outline-room': { door: OUTLINE_DOOR, releaseOpen: false, load: () => import('./annex-codex/index.ts') },
+  'outline-room': { door: OUTLINE_DOOR, releaseOpen: true, load: () => import('./annex-codex/index.ts') },
 };
 
 const pending = new Map<ChamberId, Promise<{ default: ChamberComponent }>>();

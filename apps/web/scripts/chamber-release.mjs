@@ -62,17 +62,13 @@ function readRooms(root) {
   return roomsNode.elements.map((element) => literalValue(element));
 }
 
-export function sourceConstant(root, relativePath, name) {
-  return literalValue(findVariable(sourceFile(root, relativePath), name));
-}
-
 function readReleaseFlags(root) {
   const registry = sourceFile(root, 'apps/web/src/chambers/registry.ts');
   const modules = objectProperties(findVariable(registry, 'CHAMBER_MODULES'));
   return new Map([...modules].map(([id, entry]) => [id, literalValue(objectProperties(entry).get('releaseOpen'))]));
 }
 
-/** Matches the registry's production rule: authored-open rooms also need the release flag. */
+/** The static room set follows the same status and release flags as the client registry. */
 export function chambersForBuild(root = REPO_ROOT, development = false) {
   const flags = readReleaseFlags(root);
   return readRooms(root).map((room) => {

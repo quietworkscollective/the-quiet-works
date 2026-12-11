@@ -2,8 +2,8 @@
   "version": 1,
   "space": "corridor",
   "hash": "bbd117b32a1d985bd723b337aac6127777f38c226bbb8376796fddedd6be20af",
-  "materialHash": "b6bc4c80942643e703b610bd6869b13a8b99ac0c56f8411d6271b00ae514466e",
-  "baselineHash": "32b150f9402787ae69ab9bfbda6d47b7d29c0241c19ed9bfaee6cc763f249d9a",
+  "materialHash": "4bb8511acc57aea3887e90fbcc1b114868b05ec37267aba3f071e176419276eb",
+  "baselineHash": "093b0c192ef9d0369d215f35429e111a3e7ce9986a9fc46417153076e5ec42be",
   "meshes": [
     "0080191774253b264cb20ac58f45f1041d31cc226a62b7ac1cbfa2373423f923",
     "10d7882e81f746372869e40c39c145c97225d21a7aa0899a4dce4e199e8a3a37",
@@ -742,9 +742,9 @@
       "file": "corridor-0.webp",
       "width": 1860,
       "height": 930,
-      "scale": 13.203522682189941,
+      "scale": 13.20340633392334,
       "encoding": "srgb-scale",
-      "bytes": 306254,
+      "bytes": 306436,
       "density": {
         "near": {
           "min": 16.11931388172625,
@@ -755,5 +755,5 @@
       }
     }
   ],
-  "sourceHash": "b4ea21f6019667c2c8ddf08354c0e1707f7537eaf70b0fa0a5f9e4cd711a8496"
+  "sourceHash": "72753cea48470d5dac6aaaa8cdf4c838c3ae5fc99ca9c5966d122a7af6db29e5"
 }

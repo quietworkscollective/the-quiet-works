@@ -24,3 +24,14 @@ Moving meshes remain default-pose occluders/reflectors; moving lamps contribute 
 ## Portable freshness amendment — 15 October 2026
 
 Following the approved CI repair direction, release freshness uses the committed source-file fallback. `scripts/bake/inputs.mjs` declares the room and shared source scopes; `scripts/bake/README.md` documents the exact list rules, canonical framing and frozen font inputs. The manifest records `sourceHash`. Checks require an exact match and the expected atlas encoding, and fail if that field or an input is missing. Geometry, material numbers, canvas drawing instructions and imported image/model/font bytes participate through their authored sources. Rendered output, local time, locale and host paths do not. The gate runs in both tests and builds without browser startup. Existing geometry IDs and runtime rebinding are unchanged. Rollback must revert the gate and both manifests together.
+
+## Outline Room public bake amendment: 12 December 2026
+
+ADR 0017 places the Outline Room runtime and its authored model in the public application. Its
+source model is next to the chamber; the compressed runtime model is checked by the bake manifest,
+and generated geometry, atlas, manifest and module files live in `apps/web/src/baked/assets/`.
+`scripts/blender/rooms/annex-codex/` contains the room generator and bake script. The ordinary
+`pnpm bake annex-codex` path prepares these files without a private checkout or room mode. Static
+builds load the chamber through the public registry. The route uses Three.js's local JavaScript
+decoder inline, so it makes no decoder request and needs no CSP change. Archive ciphertext remains
+governed by ADR 0002.

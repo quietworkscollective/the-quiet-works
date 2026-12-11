@@ -12,9 +12,11 @@ const PAGE_PATHS: Record<Exclude<PageId, 'not-found'>, string> = {
   privacy: '/privacy',
 };
 
-// Authored fixtures pass known sealed doors to the spine, which keeps them in the corridor.
-// Production still rejects every route whose release gate is closed.
-const routeAvailable = (id: ChamberId) => import.meta.env.DEV || isChamberOpenInBuild(id);
+export function isChamberRouteAvailableInBuild(id: ChamberId, development = import.meta.env.DEV): boolean {
+  return development || isChamberOpenInBuild(id, development);
+}
+
+const routeAvailable = (id: ChamberId) => isChamberRouteAvailableInBuild(id);
 
 export function parseRoute(pathname: string, isOpen = routeAvailable): Route {
   const path = pathname.replace(/\/+$/, '') || '/';

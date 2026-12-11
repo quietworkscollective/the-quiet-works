@@ -61,6 +61,8 @@ export interface DiscoveryStore {
   /** Reads or updates a room's small scalar payload within the same unheld.v1 document. */
   getRoomState(chamber: ChamberId): RoomStateRecord | null;
   setRoomState(chamber: ChamberId, value: RoomStateRecord | null): void;
+  /** Ephemeral revision for invalidating a room visit after Archive import or Forget. */
+  getArchiveEpoch(): number;
   /** One entry per open chamber except the Exchange, which shows no count, from `CHAMBERS[n].findings`. */
   counts(): readonly RoomCount[];
   /** Erases the storage key and resets to empty. */
@@ -83,6 +85,14 @@ const MAX_TITLE_LENGTH = 160;
 const MAX_RECOGNITIONS = 64;
 const KINDS: readonly FindingKind[] = ['memo', 'secret', 'payoff', 'line', 'specimen'];
 const DOCUMENT_KEYS: readonly string[] = ['version', 'found', 'recognitions', 'roomState'];
+const ARCHIVE_TITLES: Partial<Record<ChamberId, Readonly<Record<string, string>>>> = {
+  'outline-room': {
+    'matching-outlines': 'Matching outlines, different contents',
+    'trial-record': 'Trial record',
+    'service-shoe-note': 'Portrait of a guide shoe',
+    'boat-hinge-note': 'The hinge nobody ordered',
+  },
+};
 
 type Found = Partial<Record<ChamberId, readonly Finding[]>>;
 
@@ -112,11 +122,14 @@ function makeState(found: Found, recognitions: readonly string[], roomState?: Pa
     const list = found[id];
     if (list === undefined || list.length === 0) continue;
     // Only the finding identity and an optional short title can reach device storage.
-    ordered[id] = Object.freeze(list.map((f) => Object.freeze({
-      id: f.id,
-      kind: f.kind,
-      ...(f.title === undefined ? {} : { title: f.title }),
-    })));
+    ordered[id] = Object.freeze(list.map((f) => {
+      const title = f.title ?? ARCHIVE_TITLES[id]?.[f.id];
+      return Object.freeze({
+        id: f.id,
+        kind: f.kind,
+        ...(title === undefined ? {} : { title }),
+      });
+    }));
   }
   const orderedRoomState: Partial<Record<ChamberId, RoomStateRecord>> = {};
   for (const { id } of CHAMBERS) {
@@ -219,7 +232,7 @@ function countsOf(state: DiscoveryState): readonly RoomCount[] {
     found: Math.min(list.filter((f) => f.kind === kind).length, total),
     total,
   });
-  return CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange').map((c) => {
+  return CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange' && c.id !== 'outline-room').map((c) => {
     const list = state.found[c.id] ?? [];
     return {
       chamber: c.id,
@@ -240,6 +253,7 @@ function countsOf(state: DiscoveryState): readonly RoomCount[] {
 export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStore {
   const listeners = new Set<() => void>();
   let mirrored = false;
+  let archiveEpoch = 0;
   let state = loadState();
   let counted: { state: DiscoveryState; counts: readonly RoomCount[] } | null = null;
 
@@ -306,6 +320,8 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
 
     getRoomState: (chamber) => isChamberId(chamber) ? state.roomState?.[chamber] ?? null : null,
 
+    getArchiveEpoch: () => archiveEpoch,
+
     setRoomState(chamber, value) {
       if (!isChamberId(chamber) || (value !== null && !isRoomStateRecord(chamber, value))) return;
       const kept = Object.entries(state.roomState ?? {}).filter(([id]) => id !== chamber);
@@ -320,10 +336,13 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
     },
 
     forget() {
+      archiveEpoch += 1;
       // The key is removed even when the state is already empty, so a stored value that was
-      // ignored on load goes too. Only a real change is announced.
+      // ignored on load goes too. The epoch changes on every explicit Forget so room visit caches
+      // cannot restore a pose from an earlier archive generation.
       if (isEmpty(state)) {
         mirrored = mirror(state);
+        for (const listener of [...listeners]) listener();
         return;
       }
       change(makeState({}, [], {}));
@@ -334,7 +353,9 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
     importText(text) {
       const next = readState(text);
       if (next === null) return false;
+      archiveEpoch += 1;
       if (JSON.stringify(next) !== JSON.stringify(state)) change(next);
+      else for (const listener of [...listeners]) listener();
       return true;
     },
   };

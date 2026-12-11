@@ -130,12 +130,12 @@ export const CHAMBERS: readonly ChamberEntry[] = [
     status: 'open',
     side: 'left',
     clipping: {
-      headline: 'A SMALL ROOM FOR A VERY EXACT LINE',
-      dek: 'A brass tracing arm is ready for inspection in the Annex.',
-      dateline: 'Annex · Bay 6 · Instrument Works',
+      headline: 'THE OUTLINE ROOM',
+      dek: '',
+      dateline: '',
     },
     doorDescription: 'A repaired oxblood enamel door with ground-glass panes, a brass lever, and the plaque THE OUTLINE ROOM.',
-    findings: { papers: 0, secrets: 2 },
+    findings: { papers: 0, secrets: 0 },
   },
 ];
 

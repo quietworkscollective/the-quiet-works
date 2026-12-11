@@ -66,7 +66,7 @@ describe('a fresh store', () => {
   it('starts empty, with a count for every open chamber and none for sealed ones', () => {
     const store = createDiscoveryStore(memoryStorage());
     expect(store.getState()).toEqual({ version: 1, found: {}, recognitions: [] });
-    expect(store.counts()).toEqual(CHAMBERS.filter((chamber) => chamber.status === 'open' && chamber.id !== 'exchange').map((chamber) => ({
+    expect(store.counts()).toEqual(CHAMBERS.filter((chamber) => chamber.status === 'open' && chamber.id !== 'exchange' && chamber.id !== 'outline-room').map((chamber) => ({
       chamber: chamber.id,
       papers: { found: 0, total: chamber.findings.papers },
       secrets: { found: 0, total: chamber.findings.secrets },
@@ -281,7 +281,7 @@ describe('counts', () => {
     store.record(OFFICE, secret(1));
     store.record(OFFICE, { id: 'the-fifth', kind: 'payoff' });
     store.record(OFFICE, { id: 'a-line', kind: 'line' });
-    expect(store.counts()).toEqual(CHAMBERS.filter((chamber) => chamber.status === 'open' && chamber.id !== 'exchange').map((chamber) => ({
+    expect(store.counts()).toEqual(CHAMBERS.filter((chamber) => chamber.status === 'open' && chamber.id !== 'exchange' && chamber.id !== 'outline-room').map((chamber) => ({
       chamber: chamber.id,
       papers: { found: chamber.id === OFFICE ? 3 : 0, total: chamber.findings.papers },
       secrets: { found: chamber.id === OFFICE ? 1 : 0, total: chamber.findings.secrets },
@@ -303,7 +303,7 @@ describe('counts', () => {
     const store = createDiscoveryStore(null);
     store.record(SEALED, memo(1));
     expect(store.counts().map((c) => c.chamber)).toEqual(
-      CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange').map((c) => c.id),
+      CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange' && c.id !== 'outline-room').map((c) => c.id),
     );
     expect(store.getState().found[SEALED]).toEqual([memo(1)]);
   });
@@ -320,6 +320,17 @@ describe('counts', () => {
 });
 
 describe('forgetting', () => {
+  it('increments the Archive epoch on every Forget, including an empty Archive', () => {
+    const store = createDiscoveryStore(null);
+    expect(store.getArchiveEpoch()).toBe(0);
+    store.record(OFFICE, memo(1));
+    expect(store.getArchiveEpoch()).toBe(0);
+    store.forget();
+    expect(store.getArchiveEpoch()).toBe(1);
+    store.forget();
+    expect(store.getArchiveEpoch()).toBe(2);
+  });
+
   it('erases the key and resets to empty', () => {
     const storage = memoryStorage();
     const store = createDiscoveryStore(storage);
@@ -378,6 +389,19 @@ describe('export and import', () => {
     expect(target.exportText()).toBe(text);
     expect(JSON.parse(storage.data.get(DISCOVERY_STORAGE_KEY)!)).toEqual(source.getState());
     expect(createDiscoveryStore(storage).exportText()).toBe(text);
+  });
+
+  it('increments the Archive epoch on import and fills the title of a known legacy finding', () => {
+    const store = createDiscoveryStore(null);
+    const legacy = documentOf({
+      'outline-room': [{ id: 'service-shoe-note', kind: 'secret' }],
+    });
+    expect(store.getArchiveEpoch()).toBe(0);
+    expect(store.importText(legacy)).toBe(true);
+    expect(store.getArchiveEpoch()).toBe(1);
+    expect(store.getState().found['outline-room']).toEqual([{
+      id: 'service-shoe-note', kind: 'secret', title: 'Portrait of a guide shoe',
+    }]);
   });
 
   it('exports an empty store, and imports it back without writing anything', () => {
@@ -535,7 +559,7 @@ describe('subscribers', () => {
     expect(seen).toEqual([1, 2]);
   });
 
-  it('hear nothing for a repeat record, a forget of nothing, a rejected import or an identical import', () => {
+  it('notify for Archive replacement even when data is identical, and for every explicit Forget', () => {
     const store = createDiscoveryStore(null);
     store.record(OFFICE, memo(1));
     const listener = vi.fn();
@@ -544,12 +568,14 @@ describe('subscribers', () => {
     store.record(OFFICE, memo(1));
     store.importText('rubbish');
     store.importText(store.exportText());
-    expect(listener).not.toHaveBeenCalled();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getArchiveEpoch()).toBe(1);
 
     store.forget();
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledTimes(2);
     store.forget();
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(store.getArchiveEpoch()).toBe(3);
   });
 
   it('hear an import that changes the state', () => {

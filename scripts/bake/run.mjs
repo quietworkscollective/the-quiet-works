@@ -7,6 +7,7 @@ import { webpArgs } from './webp.mjs';
 import { sourceInputs, assertSourceFresh } from './inputs.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile, stat, cp } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,33 +16,83 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 const ansiEscape = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, 'g');
 const checking = process.argv.includes('--check');
-const availableSpaces = ['corridor', 'office', 'codex-room', 'exchange', 'apartment', 'tomorrow-engine'];
+const availableSpaces = ['corridor', 'office', 'annex-codex', 'exchange', 'apartment', 'tomorrow-engine'];
 const requested = process.argv.find(value => availableSpaces.includes(value));
 const spaces = checking ? (requested ? [requested] : availableSpaces) : [process.argv[2]];
 if (spaces.some(space => !availableSpaces.includes(space))) throw new Error(`Usage: pnpm bake ${availableSpaces.join('|')}`);
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const cache = path.join(root, '.bake-cache');
+const annexAssetDir = path.join(root, 'apps/web/src/chambers/annex-codex/assets');
+const bakedAssetDir = path.join(root, 'apps/web/src/baked/assets');
+const annexSourceModelPath = path.join(annexAssetDir, 'outline-room.glb.gz');
+const annexRuntimeModelPath = path.join(annexAssetDir, 'outline-room-runtime.glb.gz');
 
-// The room's source model is reproducibly built before its source bytes are fingerprinted.
-if (!checking && spaces[0] === 'codex-room') {
-  const dir = path.join(cache, 'codex-room');
-  await mkdir(dir, { recursive: true });
-  const source = path.join(dir, 'outline-room-source.glb');
+function documentFromGlb(bytes, label) {
+  if (bytes.byteLength < 28 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.byteLength) {
+    throw new Error(`${label} is not a valid binary glTF`);
+  }
+  const jsonLength = bytes.readUInt32LE(12);
+  return JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8'));
+}
+
+async function assertAnnexRuntimeModelFresh(manifest) {
+  const expected = manifest.runtimeModelHash ?? '';
+  if (!/^[\da-f]{64}$/i.test(expected)) throw new Error('The Outline Room bake manifest requires runtimeModelHash');
+  const actual = createHash('sha256').update(await readFile(annexRuntimeModelPath)).digest('hex');
+  if (actual !== expected) throw new Error('Stale Outline Room runtime model; run pnpm bake annex-codex');
+}
+
+async function prepareAnnexSourceModel(cacheDir) {
+  await mkdir(cacheDir, { recursive: true });
+  const source = path.join(cacheDir, 'outline-room-source.glb');
   const blender = process.env.BLENDER ?? '/Applications/Blender.app/Contents/MacOS/Blender';
-  const built = spawnSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', 'scripts/blender/rooms/codex-room/build.py', '--', source], { cwd: root, stdio: 'inherit' });
+  const built = spawnSync(blender, [
+    '-b', '--factory-startup', '--python-exit-code', '1',
+    '--python', 'scripts/blender/rooms/annex-codex/build.py', '--', source,
+  ], { cwd: root, stdio: 'inherit' });
   if (built.status !== 0) throw new Error(`Outline Room Blender source failed: ${built.status}`);
-  const quantizedSource = path.join(dir, 'outline-room-quantized.glb');
-  const roomQuantize = ['--quantize-position', '14', '--quantize-normal', '10', '--quantize-texcoord', '14', '--quantize-color', '8'];
-  const quantized = spawnSync('pnpm', ['exec', 'gltf-transform', 'quantize', source, quantizedSource, ...roomQuantize], { cwd: root, stdio: 'inherit' });
-  if (quantized.status !== 0) throw new Error('Outline Room source quantization failed');
-  const webpSource = path.join(dir, 'outline-room-webp.glb');
-  const webp = spawnSync('pnpm', ['exec', 'gltf-transform', 'webp', quantizedSource, webpSource, '--quality', '82', '--near-lossless'], { cwd: root, stdio: 'inherit' });
-  if (webp.status !== 0) throw new Error('Outline Room WebP conversion failed');
-  const compressed = gzipSync(await readFile(webpSource), { level: 9 });
-  const model = path.join(root, 'apps/web/src/assets/outline-room.glb.gz');
-  await writeFile(model, compressed);
-  console.log(`Outline Room model: ${(compressed.byteLength / 1024 / 1024).toFixed(2)} MiB gzip (${(await stat(webpSource)).size} bytes WebP-quantized GLB)`);
+  const sourceBytes = await readFile(source);
+  documentFromGlb(sourceBytes, 'Outline Room source model');
+  await writeFile(annexSourceModelPath, gzipSync(sourceBytes, { level: 9, mtime: 0 }));
+  return sourceBytes;
+}
+
+async function prepareAnnexRuntimeModel(sourceBytes, cacheDir) {
+  await mkdir(cacheDir, { recursive: true });
+  const source = path.join(cacheDir, 'outline-room-model-source.glb');
+  const pruned = path.join(cacheDir, 'outline-room-model-pruned.glb');
+  const encoded = path.join(cacheDir, 'annex-codex-model-draco.glb');
+  await writeFile(source, sourceBytes);
+  const pruning = spawnSync('pnpm', ['exec', 'gltf-transform', 'prune', source, pruned, '--keep-leaves', 'true'], { cwd: root, stdio: 'inherit' });
+  if (pruning.status !== 0) throw new Error('Outline Room model pruning failed');
+  const optimized = spawnSync('pnpm', [
+    'exec', 'gltf-transform', 'draco', pruned, encoded,
+    '--method', 'edgebreaker', '--encode-speed', '5', '--decode-speed', '5',
+    '--quantize-position', '14', '--quantize-normal', '10', '--quantize-texcoord', '14', '--quantize-color', '8',
+  ], { cwd: root, stdio: 'inherit' });
+  if (optimized.status !== 0) throw new Error('Outline Room model compression failed');
+  const outputBytes = await readFile(encoded);
+  const outputDocument = documentFromGlb(outputBytes, 'Outline Room compressed model');
+  const allowedExtensions = new Set(['EXT_texture_webp', 'KHR_draco_mesh_compression', 'KHR_mesh_quantization']);
+  const unsupported = (outputDocument.extensionsRequired ?? []).filter(extension => !allowedExtensions.has(extension));
+  if (!outputDocument.extensionsRequired?.includes('KHR_draco_mesh_compression')
+    || outputDocument.buffers?.some(buffer => buffer.uri !== undefined)
+    || unsupported.length) {
+    throw new Error(`Outline Room model has unsupported compressed glTF content: ${unsupported.join(', ') || 'invalid decoder extension'}`);
+  }
+  const targetCount = document => document.nodes?.filter(node => node.extras?.actionTarget).length ?? 0;
+  if (targetCount(documentFromGlb(sourceBytes, 'Outline Room source model')) !== targetCount(outputDocument)) throw new Error('Outline Room compression changed action target groups');
+  const runtimeBytes = gzipSync(outputBytes, { level: 9, mtime: 0 });
+  await writeFile(annexRuntimeModelPath, runtimeBytes);
+  return createHash('sha256').update(runtimeBytes).digest('hex');
+}
+
+let annexRuntimeModelHash;
+if (!checking && spaces[0] === 'annex-codex') {
+  const modelCache = path.join(cache, 'annex-codex-model');
+  const sourceBytes = await prepareAnnexSourceModel(modelCache);
+  annexRuntimeModelHash = await prepareAnnexRuntimeModel(sourceBytes, modelCache);
 }
 if (!checking && spaces[0] === 'apartment') {
   const built = spawnSync('node', ['scripts/blender/rooms/apartment/run.ts'], { cwd: root, stdio: 'inherit' });
@@ -89,8 +140,10 @@ for (const space of spaces) {
   inputs.set(space, input.hash);
   await writeFile(path.join(cache, `${space}-inputs.json`), `${JSON.stringify(input, null, 2)}\n`);
   if (checking) {
-    const manifest = JSON.parse(await readFile(path.join(root, `apps/web/src/baked/assets/${space}.manifest.json`), 'utf8'));
+    const manifestPath = path.join(bakedAssetDir, `${space}.manifest.json`);
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     assertSourceFresh(space, manifest, input.hash);
+    if (space === 'annex-codex') await assertAnnexRuntimeModelFresh(manifest);
     console.log(`${space}: source fingerprint matches ${input.hash} (${input.files.length} files)`);
   }
 }
@@ -118,7 +171,7 @@ try {
   const angle = process.env.BAKE_BROWSER_ANGLE ?? (process.platform === 'darwin' ? 'metal' : 'swiftshader');
   if (!['metal', 'swiftshader'].includes(angle)) throw new Error('BAKE_BROWSER_ANGLE must be metal or swiftshader');
   // Canvas export is only for Blender; rendered pixels never enter bake freshness checks.
-  browser = await chromium.launch({ args: [`--use-angle=${angle}`, '--ignore-gpu-blocklist', '--disable-accelerated-2d-canvas', ...(angle === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : [])] });
+  browser = await chromium.launch({ chromiumSandbox: true, args: [`--use-angle=${angle}`, '--ignore-gpu-blocklist', '--disable-accelerated-2d-canvas', ...(angle === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : [])] });
 
   for (const space of spaces) {
     const started = performance.now();
@@ -163,7 +216,7 @@ try {
     await prepareBakeCapture(page, space);
     const result = await page.evaluate(hash => window.__bake.export(hash), sourceHash);
     result.manifest.sourceHash = sourceHash;
-    const manifestPath = path.join(root, `apps/web/src/baked/assets/${space}.manifest.json`);
+    const manifestPath = path.join(bakedAssetDir, `${space}.manifest.json`);
     if (checking) {
       await writeFile(path.join(cache, `${space}-checked.json`), `${JSON.stringify(result.manifest, null, 2)}\n`);
       const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
@@ -184,9 +237,16 @@ try {
     await page.close();
 
     const blender = process.env.BLENDER ?? '/Applications/Blender.app/Contents/MacOS/Blender';
-    const bake = spawnSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', 'scripts/bake/bake.py', '--', dir], { cwd: root, stdio: 'inherit' });
+    let bakeScript = 'scripts/bake/bake.py';
+    let bakeEnv = process.env;
+    if (space === 'annex-codex') {
+      bakeScript = 'scripts/blender/rooms/annex-codex/bake.py';
+      bakeEnv = { ...process.env, TQW_BAKE_HELPERS_DIR: path.join(root, 'scripts/bake') };
+    }
+    const bake = spawnSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', bakeScript, '--', dir], { cwd: root, env: bakeEnv, stdio: 'inherit' });
     if (bake.status !== 0) throw new Error(`Blender failed: ${bake.status}`);
     const manifest = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8'));
+    if (space === 'annex-codex') manifest.runtimeModelHash = annexRuntimeModelHash;
     let bytes = 0;
     const codec = [];
     for (const atlas of manifest.atlases) {
@@ -199,14 +259,14 @@ try {
       bytes += atlas.bytes;
     }
     await writeFile(path.join(dir, 'codec.json'), `${JSON.stringify(codec, null, 2)}\n`);
-    const lightmapBudget = space === 'corridor' ? 400_000 : space === 'codex-room' ? 550_000 : space === 'exchange' ? 1_000_000 : 800_000;
+    const lightmapBudget = space === 'corridor' || space === 'annex-codex' ? 400_000 : space === 'exchange' ? 1_000_000 : 800_000;
     if (bytes > lightmapBudget) throw new Error(`${space} lightmaps exceed budget: ${bytes} > ${lightmapBudget}`);
 
-    const out = path.join(root, 'apps/web/src/baked/assets');
+    const out = bakedAssetDir;
     const roomBits = space === 'corridor'
       ? { ...BAKE_GEOMETRY_BITS, texcoord: 12 }
-      : space === 'codex-room'
-      ? { position: 14, normal: 10, texcoord: 14, color: 8 }
+      : space === 'annex-codex'
+      ? { position: 12, normal: 8, texcoord: 12, color: 8 }
       : space === 'office'
         ? { position: 16, normal: 12, texcoord: 16, color: 8 }
         : BAKE_GEOMETRY_BITS;

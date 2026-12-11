@@ -50,10 +50,22 @@ test('room source lists exclude generated files and detect added modules', async
     'apps/web/src/look/index.ts', 'packages/engine/src/index.ts',
     'scripts/bake/bake.py', 'apps/web/src/corridor/world/wall.ts',
     'scripts/blender/doors/outline-room/build.py', 'apps/web/src/assets/outline-door.glb.gz',
-    'apps/web/src/chambers/annex-codex/room.tsx',
+    'apps/web/src/chambers/annex-codex/contract.ts',
+    'apps/web/src/chambers/annex-codex/scene.tsx',
+    'apps/web/src/chambers/annex-codex/index.ts',
     'apps/web/src/chambers/annex-codex/door.ts',
-    'scripts/blender/rooms/codex-room/build.py',
-    'apps/web/src/assets/outline-room.glb.gz',
+    'apps/web/src/chambers/annex-codex/entry.tsx',
+    'apps/web/src/chambers/annex-codex/Chamber.tsx',
+    'scripts/blender/rooms/annex-codex/build.py',
+    'scripts/blender/rooms/annex-codex/bake.py',
+    'scripts/blender/rooms/annex-codex/README.md',
+    'apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz',
+    'apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz',
+    'apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt',
+    'apps/web/src/baked/assets/annex-codex-geometry-0.json',
+    'apps/web/src/baked/assets/annex-codex-0.webp',
+    'apps/web/src/baked/assets/annex-codex.manifest.json',
+    'apps/web/src/baked/assets/annex-codex.ts',
     'apps/web/src/chambers/exchange/door.ts',
     'apps/web/src/chambers/exchange/scene/ExchangeScene.tsx',
     'scripts/blender/rooms/exchange/build.py',
@@ -86,41 +98,58 @@ test('room source lists exclude generated files and detect added modules', async
     await put('apps/web/node_modules/@fontsource/test/latin.css', "src: url('./files/sign.woff2');");
     const before = await sourceInputs(root, 'corridor');
     const office = await sourceInputs(root, 'office');
-    const codex = await sourceInputs(root, 'codex-room');
+    const annexCodex = await sourceInputs(root, 'annex-codex');
     const exchange = await sourceInputs(root, 'exchange');
     const apartment = await sourceInputs(root, 'apartment');
     const tomorrow = await sourceInputs(root, 'tomorrow-engine');
-    for (const [space, input] of [['corridor', before], ['office', office], ['codex-room', codex], ['exchange', exchange], ['apartment', apartment], ['tomorrow-engine', tomorrow]]) {
+    for (const [space, input] of [['corridor', before], ['office', office], ['annex-codex', annexCodex], ['exchange', exchange], ['apartment', apartment], ['tomorrow-engine', tomorrow]]) {
       assert.ok(input.files.includes('apps/web/bake.html'), `${space} includes the bake entry in its freshness inputs`);
     }
     for (const file of [
-      'apps/web/src/chambers/annex-codex/room.tsx',
-      'scripts/blender/rooms/codex-room/build.py',
-      'apps/web/src/assets/outline-room.glb.gz',
-    ]) assert.ok(codex.files.includes(file), file);
+      'apps/web/src/chambers/annex-codex/contract.ts',
+      'apps/web/src/chambers/annex-codex/scene.tsx',
+      'apps/web/src/chambers/annex-codex/index.ts',
+      'apps/web/src/chambers/annex-codex/entry.tsx',
+      'apps/web/src/chambers/annex-codex/Chamber.tsx',
+      'scripts/blender/rooms/annex-codex/build.py',
+      'scripts/blender/rooms/annex-codex/bake.py',
+      'apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz',
+    ]) assert.ok(annexCodex.files.includes(file), file);
+    for (const file of [
+      'apps/web/src/baked/assets/annex-codex-geometry-0.json',
+      'apps/web/src/baked/assets/annex-codex-0.webp',
+      'apps/web/src/baked/assets/annex-codex.manifest.json',
+      'apps/web/src/baked/assets/annex-codex.ts',
+      'apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz',
+      'apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt',
+    ]) assert.ok(!annexCodex.files.includes(file), `${file} is generated output, not a bake input`);
+    await put('apps/web/src/baked/assets/annex-codex-geometry-0.json', 'changed generated geometry');
+    await put('apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz', 'changed generated runtime model');
+    await put('apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt', 'changed decoder license');
+    assert.equal((await sourceInputs(root, 'annex-codex')).hash, annexCodex.hash, 'generated bake outputs do not make the bake stale');
     assert.ok(before.files.includes('scripts/blender/doors/outline-room/build.py'));
     assert.ok(before.files.includes('apps/web/src/assets/outline-door.glb.gz'));
     for (const [space, input] of [['corridor', before], ['office', office], ['exchange', exchange]]) {
-      assert.ok(!input.files.includes('apps/web/src/assets/outline-room.glb.gz'), `${space} excludes the unrelated Outline Room model`);
+      assert.ok(!input.files.includes('apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz'), `${space} excludes the Outline Room source model`);
     }
-    for (const [space, input] of [['office', office], ['codex-room', codex], ['exchange', exchange]]) {
+    for (const [space, input] of [['office', office], ['annex-codex', annexCodex], ['exchange', exchange]]) {
       assert.ok(!input.files.includes('scripts/blender/doors/outline-room/build.py'), `${space} excludes the Annex door source`);
       assert.ok(!input.files.includes('apps/web/src/assets/outline-door.glb.gz'), `${space} excludes the Annex door model`);
     }
-    const nonCodexHashes = [before.hash, office.hash, exchange.hash];
-    await put('apps/web/src/assets/outline-room.glb.gz', 'new Outline Room model bytes');
-    assert.notEqual((await sourceInputs(root, 'codex-room')).hash, codex.hash);
+    const nonAnnexHashes = [before.hash, office.hash, exchange.hash];
+    await put('apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz', 'new source model bytes');
+    assert.notEqual((await sourceInputs(root, 'annex-codex')).hash, annexCodex.hash);
     assert.deepEqual(
       [(await sourceInputs(root, 'corridor')).hash, (await sourceInputs(root, 'office')).hash, (await sourceInputs(root, 'exchange')).hash],
-      nonCodexHashes,
+      nonAnnexHashes,
       'a rebuilt Outline Room model changes only its own route fingerprint',
     );
-    await put('apps/web/src/assets/outline-room.glb.gz');
-    assert.deepEqual(await sourceInputs(root, 'codex-room'), codex);
+    await put('apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz');
+    assert.deepEqual(await sourceInputs(root, 'annex-codex'), annexCodex);
     const corridorBeforeDoorEdit = before.hash;
     await put('scripts/blender/doors/outline-room/build.py', 'changed door authoring source');
     assert.notEqual((await sourceInputs(root, 'corridor')).hash, corridorBeforeDoorEdit);
-    for (const [space, original] of [['office', office], ['codex-room', codex], ['exchange', exchange]])
+    for (const [space, original] of [['office', office], ['annex-codex', annexCodex], ['exchange', exchange]])
       assert.equal((await sourceInputs(root, space)).hash, original.hash, `${space} should not include the Outline Room door source`);
     await put('scripts/blender/doors/outline-room/build.py');
     assert.deepEqual(await sourceInputs(root, 'corridor'), before);
@@ -148,13 +177,13 @@ test('room source lists exclude generated files and detect added modules', async
     await put('scripts/blender/rooms/exchange/build.py', 'changed authored source');
     const exchangeChanged = await sourceInputs(root, 'exchange');
     assert.notEqual(exchangeChanged.hash, exchange.hash);
-    for (const [space, original] of [['corridor', before], ['office', office], ['codex-room', codex]])
+    for (const [space, original] of [['corridor', before], ['office', office], ['annex-codex', annexCodex]])
       assert.equal((await sourceInputs(root, space)).hash, original.hash, `${space} should not include the Exchange Blender source`);
     await put('scripts/blender/rooms/exchange/build.py');
     assert.deepEqual(await sourceInputs(root, 'exchange'), exchange);
     await put('scripts/blender/props/propkit/bake.py', 'changed shared atlas packer');
     assert.notEqual((await sourceInputs(root, 'exchange')).hash, exchange.hash);
-    for (const [space, original] of [['corridor', before], ['office', office], ['codex-room', codex]])
+    for (const [space, original] of [['corridor', before], ['office', office], ['annex-codex', annexCodex]])
       assert.equal((await sourceInputs(root, space)).hash, original.hash, `${space} should not include Exchange Blender helpers`);
     await put('scripts/blender/props/propkit/bake.py');
     assert.deepEqual(await sourceInputs(root, 'exchange'), exchange);

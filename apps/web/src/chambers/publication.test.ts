@@ -1,10 +1,22 @@
 import { CHAMBERS } from '@tqw/engine';
 import { describe, expect, it } from 'vitest';
 import { publicChambers } from '../../../../packages/ui/src/spine/chamberCopy.ts';
-import { isChamberOpenInBuild } from './registry.ts';
+import { isChamberOpenInBuild, VISIBLE_CHAMBERS } from './registry.ts';
 import { chambersForBuild, REPO_ROOT } from '../../scripts/chamber-release.mjs';
+import { publicRoutesFor, sitemapForChambers } from '../discoverability.ts';
 
 describe('public chamber copy', () => {
+  it('publishes the Outline Room route in development and production', () => {
+    for (const development of [true, false]) {
+      const rooms = chambersForBuild(REPO_ROOT, development);
+      expect(rooms.find((room) => room.id === 'outline-room')?.status).toBe('open');
+      const route = publicRoutesFor(rooms, !development).find((entry) => entry.path === '/outline-room');
+      expect(route?.noindex).toBeUndefined();
+      expect(sitemapForChambers(rooms)).toContain('/outline-room');
+    }
+    expect(VISIBLE_CHAMBERS.find((room) => room.id === 'outline-room')?.status).toBe('open');
+  });
+
   it.each([false, true])('matches the runtime registry and authored numeric totals (development=%s)', development => {
     const expected = CHAMBERS.map(chamber => ({
       ...chamber, status: isChamberOpenInBuild(chamber.id, development) ? 'open' as const : 'sealed' as const,

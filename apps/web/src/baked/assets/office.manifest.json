@@ -2,8 +2,8 @@
   "version": 1,
   "space": "office",
   "hash": "e3d7fe5a94becabb86fadd82e8f80cb44e174d7f4e7f2b6b3f7a0462094eaea2",
-  "materialHash": "d91c29521700bc8f145ccd351ff0275c1a1058cd8f7eeb368938babbde22ebf2",
-  "baselineHash": "619401d26ea0c630dbeeb0a65a7f5a123481d41f6e2728fef5bd4ed6be239006",
+  "materialHash": "b25a41c9a5bc16453988bd5e43f20d5afce8ed30999cd13be38fb59277a53682",
+  "baselineHash": "cebd792f3309a4d2e6d9fe49534278f1dda2c03caa523618070a87702d9d12d3",
   "meshes": [
     "056184693e05ebf0b836c3444bec9a0fa9b44de44e607254a8c41078e1bb4026",
     "08bd7927cc424ea441e326a353c901c3029c061513bd62b6b93980e2e52ab696",
@@ -180,9 +180,9 @@
       "file": "office-0.webp",
       "width": 2048,
       "height": 2048,
-      "scale": 1.558944582939148,
+      "scale": 1.5589433908462524,
       "encoding": "srgb-scale",
-      "bytes": 169402,
+      "bytes": 169396,
       "density": {
         "foreground": {
           "min": 31.99524701136264,
@@ -221,5 +221,5 @@
       }
     }
   ],
-  "sourceHash": "33a629f6dc2446b42504b9698d64072902d4d3fec17f3d52f3dcf85bc2f74be9"
+  "sourceHash": "c0d68025b1a72c5a4c567ae88a13bb6ab3a37a2cccb9d3416fe8b13a47b46db6"
 }

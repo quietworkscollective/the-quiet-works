@@ -2,8 +2,8 @@
   "version": 1,
   "space": "apartment",
   "hash": "0e182fc973730c5939bd75eea42b5227a23b7a5b6e7097f84893306bd015f1ed",
-  "materialHash": "23795ccaff7086342ea396c727db5818d47c56201fc4b940ca41a70f3342f4b2",
-  "baselineHash": "ce911d00cde8b5cc60f0b5da2765010f869949bf5a93bd6696c58cf7b6f56efb",
+  "materialHash": "759859dfc73e2fa06acd0fec0b61f73403b4c54d70a86f41591aee598d461c7f",
+  "baselineHash": "1038a438f4529391d8aae5da32da9826478a448df49f88089101f6248877d1d6",
   "meshes": [
     "01f762dd0218f5bd05cecf30d4fc3439bae4822eee8036c6f07a01fb851add52",
     "02a07a991b672fd6f89586523c779f9d503501432a9649c3eadcd7004c24b319",
@@ -212,24 +212,24 @@
       "file": "apartment-0.webp",
       "width": 2048,
       "height": 2048,
-      "scale": 0.8138454556465149,
+      "scale": 0.8041316866874695,
       "encoding": "srgb-scale",
-      "bytes": 190388,
+      "bytes": 190114,
       "density": {
         "foreground": {
-          "min": 31.994896527071532,
-          "max": 32.00593103968515,
+          "min": 31.996984696806376,
+          "max": 32.002661689167006,
           "area": 440.2315151996325,
           "target": 32
         },
         "desk": {
-          "min": 63.99781532072337,
-          "max": 64.00222807011671,
+          "min": 63.99907260208108,
+          "max": 64.0023339899522,
           "area": 1.365546850509993,
           "target": 64
         }
       }
     }
   ],
-  "sourceHash": "bc6a0ec4ec57d13e348ff56876a6772cb0018335cd28318408ff288c314e32a5"
+  "sourceHash": "b1ed63d17ecb0acf48042de0126bbc4712a10a2a6c5f900e1620c838107715c7"
 }
