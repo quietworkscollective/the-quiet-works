@@ -43,7 +43,7 @@ export function NoticeBoard({ open, chambers, onChoose, onClose }: NoticeBoardPr
               >
                 <h3 className="tqw-clipping__headline">{clipping.headline}</h3>
                 <p className="tqw-clipping__dek">{clipping.dek}</p>
-                {clipping.dateline ? <p className="tqw-clipping__dateline">{clipping.dateline}</p> : null}
+                <p className="tqw-clipping__dateline">{clipping.dateline}</p>
                 {chamber.status === 'open' ? (
                   <button
                     type="button"
