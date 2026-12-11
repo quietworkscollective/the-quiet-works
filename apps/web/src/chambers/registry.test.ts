@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { isChamberOpenInBuild, preloadChamber } from './registry.ts';
+import { isChamberOpenInBuild, preloadChamber, VISIBLE_CHAMBERS } from './registry.ts';
 
 describe('chamber release flags', () => {
+  it('opens the Outline Room in development and production', async () => {
+    expect(isChamberOpenInBuild('outline-room', true)).toBe(true);
+    expect(isChamberOpenInBuild('outline-room', false)).toBe(true);
+    expect(VISIBLE_CHAMBERS.find((room) => room.id === 'outline-room')?.status).toBe('open');
+    const room = preloadChamber('outline-room', false);
+    expect(room).not.toBeNull();
+    if (!room) throw new Error('The Outline Room must load in production');
+    await expect(room).resolves.toHaveProperty('default');
+  });
+
   it('keeps the Apartment sealed in production and refuses to load its code', () => {
     expect(isChamberOpenInBuild('apartment', false)).toBe(false);
     expect(preloadChamber('apartment', false)).toBeNull();

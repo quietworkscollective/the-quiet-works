@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { parseRoute } from './routes.ts';
+import { isChamberRouteAvailableInBuild, parseRoute } from './routes.ts';
 
 describe('public chamber routes', () => {
+  it('exposes the Outline Room direct route in development and production', () => {
+    expect(isChamberRouteAvailableInBuild('outline-room', true)).toBe(true);
+    expect(isChamberRouteAvailableInBuild('outline-room', false)).toBe(true);
+    expect(parseRoute('/outline-room', (id) => isChamberRouteAvailableInBuild(id, false))).toEqual({ kind: 'chamber', id: 'outline-room' });
+  });
+
   it.each(['/the-exchange', '/outline-room'])('%s opens in development', (path) => {
     expect(parseRoute(path, () => true)).toMatchObject({ kind: 'chamber' });
   });
 
-  it.each(['/the-exchange', '/outline-room'])('%s is not found when the build keeps its room closed', (path) => {
+  it.each(['/apartment', '/great-atrium'])('%s is not found when the room is explicitly closed', (path) => {
     expect(parseRoute(path, () => false)).toEqual({ kind: 'page', page: 'not-found' });
   });
 });

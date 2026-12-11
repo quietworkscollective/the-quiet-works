@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { activateDoor, door, expectSpine, openMenu, roomReady, site } from './helpers.ts';
 import { decodePng } from './png.ts';
+import { productionOpenRoomCount, productionSealedRoomCount } from '../playwright-room-selection.ts';
 
 /**
  * UNHELD's brand assets, the door plaque, the notice board, the site pages and text mode in a real
@@ -204,14 +205,12 @@ test.describe('notice board', () => {
 
   test('states a sealed clipping\'s status in text and gives it no way in', async ({ page }) => {
     const board = await open(page);
-    await expect(board.locator('.tqw-clipping[data-status="sealed"]')).toHaveCount(3);
+    await expect(board.locator('.tqw-clipping[data-status="sealed"]')).toHaveCount(productionSealedRoomCount);
     for (const stamp of await board.locator('.tqw-clipping__stamp').all()) await expect(stamp).toHaveText('Not yet open');
-    await expect(board.getByRole('button', { name: /^Go in:/ })).toHaveCount(3);
+    await expect(board.getByRole('button', { name: /^Go in:/ })).toHaveCount(productionOpenRoomCount);
     await expect(board.getByRole('button', { name: 'Go in: The Certification Office', exact: true })).toBeVisible();
     await expect(board.getByRole('button', { name: 'Go in: The Exchange', exact: true })).toBeVisible();
-    for (const title of ['The Outline Room']) {
-      await expect(board.getByRole('button', { name: `Go in: ${title}`, exact: true })).toHaveCount(0);
-    }
+    await expect(board.getByRole('button', { name: 'Go in: The Outline Room', exact: true })).toBeVisible();
   });
 
   test('is a quiet face-up board in reduced motion: no tilt at all', async ({ page }) => {
@@ -352,7 +351,7 @@ test.describe('text mode', () => {
     await page.goto('/?mode=text');
     const list = page.getByRole('navigation', { name: 'Doors' });
     await expect(list.locator('.tqw-door__description')).toHaveCount(6);
-    await expect(list.locator('[data-status="open"] .tqw-door__status')).toHaveText(['open the door', 'open the door', 'open the door']);
+    await expect(list.locator('[data-status="open"] .tqw-door__status')).toHaveText(Array(productionOpenRoomCount).fill('open the door'));
     expect((await styleOf(page, '[data-status="open"] .tqw-door__status', ['color']))['color']).toBe('rgb(213, 155, 74)');
     await expect(list.locator('[data-status="sealed"] .tqw-door__status').first()).toHaveText('not yet open');
   });

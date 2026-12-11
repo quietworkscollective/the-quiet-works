@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "space": "annex-codex",
+  "hash": "f4bdf867f28d468076fd5bee53e9d825f7e968999f3abe9e8dc18042bee84545",
+  "materialHash": "8d988ad76c32de3d2b2f7217a4a72fb0143a0c488c391016879a2d37e31fa083",
+  "baselineHash": "117f0adf25d3d3d5e8fa2e12435ce3c301f889135ca9a1aa03c8712ccd0b0178",
+  "meshes": [
+    "31b68b0dab69c5550a104d3cf37237d3f20e549bb01c63221d7cd45e40835b37",
+    "3a21227fa6ab2029641ed70ba52bc34210673d32c5dca748d6f1846ec5ff46f3",
+    "3ae3b3cc1d0acf13782bd7a0a5f4467d5f884c1a943a255e7c8df38c3f64595e",
+    "4a803ddf3b43d86f964f783af3905b3254c96aeddb8ba16415379d9f7330adb9",
+    "54581f73d354b3145e12a35f9db5072c3ff710add16a9cc9365e85bc7f09c0a0",
+    "752c73f9a412d07c23c911aed0ae8e085fb3a939a2672a3fa7dc6e1b065be275",
+    "773ee85f95c3a25803224d49171806ca0e6e05a724cdc308e352be908fa33532",
+    "841eaea9ed4443d912f7092510cfe506da0ec5398adefea5866d8eeeacf67f63",
+    "a0b612ffad1cb6155e09d990761fe8d31cc5caa2c511911aee9e7e319b076cf5",
+    "a1e547496fd0c6f9ca2ad462fd868f694f2ec5146b1ff5c4d3514e06897d1255",
+    "a2f921d67beb6cab5fe5b09c8ea74777b779765dc5c0f3888a989f93f5adebca",
+    "a5e8813d1759a230de4a315bd3187a8fe0d2809df300a8822dac7ac0868a98b4",
+    "b496195b76ec2de29e847d4b724d8585f5d66897867a0f47cb58db953bdfb703",
+    "b9bc865a9328e007b831fd466d56e072634fc218c9f2e20dbccee6e97751173a",
+    "c17ae15ac067ee35e17a6c768c8182b0d743b32a4eeeaefa5ad9ec010fb7db60",
+    "d1af16711dfe6a4b7a7533a5b99c58fa596904d89e2b4ab7ea9f2fbba2eaed19",
+    "e831b3ea88e879add1f700c2c9bf52ee7f9d8e98b259a525ed80a892b47ae99b"
+  ],
+  "lazyMeshes": [],
+  "lights": [
+    {
+      "type": "AmbientLight",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "colour": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 0.7,
+      "distance": 0,
+      "decay": 2
+    },
+    {
+      "type": "DirectionalLight",
+      "position": [
+        3,
+        5,
+        2
+      ],
+      "colour": [
+        1,
+        1,
+        1
+      ],
+      "intensity": 1.1,
+      "distance": 0,
+      "decay": 2,
+      "direction": [
+        -0.48666426339228763,
+        -0.8111071056538127,
+        -0.3244428422615251
+      ]
+    }
+  ],
+  "atlases": [
+    {
+      "file": "annex-codex-0.webp",
+      "width": 1840,
+      "height": 1840,
+      "scale": 0.45805779099464417,
+      "encoding": "srgb-scale",
+      "bytes": 120464,
+      "density": {
+        "foreground": {
+          "min": 31.993336059969103,
+          "max": 32.00390180390084,
+          "area": 534.2281226890843,
+          "target": 32
+        },
+        "desk": {
+          "min": 63.99950229587171,
+          "max": 64.00005132211331,
+          "area": 0.7033128790907247,
+          "target": 64
+        }
+      }
+    }
+  ],
+  "sourceHash": "619f505d390456b949d7166be9b8a90e005d3ca45d3d6b01793faeaa59b3b9f7",
+  "runtimeModelHash": "afa35054023634f431f6f07be968f700f986d215bd49d2c5f0b8397eae94b76e"
+}

@@ -11,6 +11,13 @@ const RECORDS_MANIFEST = JSON.parse(readFileSync(RECORDS_MANIFEST_PATH, 'utf8'))
 /** Megabytes are decimal megabytes, 1 MB = 1,000,000 bytes. */
 export const INITIAL_DOWNLOAD_BUDGET_BYTES = 3_000_000;
 export const ROOM_ROUTE_BUDGET_BYTES = 3_000_000;
+export const ANNEX_CODEX_COLD_TARGET_BYTES = 2_820_000;
+export const ANNEX_CODEX_COLD_ALLOWANCES_BYTES = Object.freeze({
+  roomChunkBytes: 820_000,
+  bakeGeometryBytes: 600_000,
+  lightmapBytes: 400_000,
+  shellAndDependenciesBytes: 1_000_000,
+});
 export const SHARED_MEDIA_BUDGET_BYTES = RECORDS_MANIFEST.budgetBytes;
 export const WHOLE_BUILD_BUDGET_BYTES = 36_000_000;
 /** Released rooms whose expanded route fails the audit over the cap; other rooms only warn. */
@@ -99,6 +106,35 @@ export function measureAssetBudgets(distDir) {
   addManifestGraph(buildManifest, 'src/chambers/certification-office/index.ts', allFiles, officeFullVisit.files, missing, new Set(), 'certification-office');
   officeFullVisit.gzipBytes = [...officeFullVisit.files].reduce((sum, file) => sum + gzipSync(readFileSync(path.join(distDir, file))).byteLength, 0);
 
+  let annexCodexColdVisit;
+  const annexCodexDocument = 'outline-room/index.html';
+  if (statFile(path.join(distDir, annexCodexDocument)) && buildManifest['src/chambers/annex-codex/index.ts']) {
+    const directAnnex = collectDocumentGraph(distDir, allFiles, annexCodexDocument, false);
+    for (const error of directAnnex.errors) missing.add(error);
+    const coldFiles = new Set(directAnnex.files);
+    addManifestGraph(buildManifest, 'src/chambers/annex-codex/index.ts', allFiles, coldFiles, missing, new Set(), 'annex-codex');
+
+    const bakeModule = buildManifest['src/baked/assets/annex-codex.ts'];
+    const geometryFiles = new Set(bakeModule ? [bakeModule.file, ...(bakeModule.css ?? []), ...(bakeModule.assets ?? [])] : []);
+    const roomFiles = new Set();
+    for (const [key, entry] of buildEntries) {
+      if (key.startsWith('src/chambers/annex-codex/')) {
+        for (const filename of [entry.file, ...(entry.css ?? []), ...(entry.assets ?? [])]) roomFiles.add(filename);
+      }
+    }
+    const allowances = { roomChunkBytes: 0, bakeGeometryBytes: 0, lightmapBytes: 0, shellAndDependenciesBytes: 0 };
+    let gzipBytes = 0;
+    for (const file of coldFiles) {
+      const bytes = gzipSync(readFileSync(path.join(distDir, file))).byteLength;
+      gzipBytes += bytes;
+      if (/^assets\/annex-codex-[\w-]+\.webp$/i.test(file)) allowances.lightmapBytes += bytes;
+      else if (geometryFiles.has(file)) allowances.bakeGeometryBytes += bytes;
+      else if (roomFiles.has(file)) allowances.roomChunkBytes += bytes;
+      else allowances.shellAndDependenciesBytes += bytes;
+    }
+    annexCodexColdVisit = { files: coldFiles, gzipBytes, allowances };
+  }
+
   let initialGzipBytes = 0;
   let initialRawBytes = 0;
   for (const rel of initialFiles) {
@@ -121,6 +157,7 @@ export function measureAssetBudgets(distDir) {
     initialFiles,
     officeFirstVisit,
     officeFullVisit,
+    annexCodexColdVisit,
     initialRawBytes,
     initialGzipBytes,
     roomRoutes,
@@ -230,13 +267,16 @@ function collectDocumentGraph(distDir, allFiles, htmlFile, corridor) {
   return { files: initialFiles, errors: [...missing] };
 }
 
-export function budgetViolations({ initialGzipBytes, officeFirstVisit, sharedMediaBytes, totalBytes, roomRoutes = [], errors = [] }) {
+export function budgetViolations({ initialGzipBytes, officeFirstVisit, annexCodexColdVisit, sharedMediaBytes, totalBytes, roomRoutes = [], errors = [] }) {
   const violations = [...errors];
   if (initialGzipBytes > INITIAL_DOWNLOAD_BUDGET_BYTES) {
     violations.push(`first-visit download is ${formatBytes(initialGzipBytes)} gzip; limit ${formatBytes(INITIAL_DOWNLOAD_BUDGET_BYTES)}`);
   }
   if (officeFirstVisit?.gzipBytes > INITIAL_DOWNLOAD_BUDGET_BYTES) {
     violations.push(`Office direct-link first visit is ${formatBytes(officeFirstVisit.gzipBytes)} gzip; limit ${formatBytes(INITIAL_DOWNLOAD_BUDGET_BYTES)}`);
+  }
+  if (annexCodexColdVisit?.gzipBytes > ROOM_ROUTE_BUDGET_BYTES) {
+    violations.push(`Outline cold route is ${annexCodexColdVisit.gzipBytes} gzip; hard limit ${ROOM_ROUTE_BUDGET_BYTES}`);
   }
   if (sharedMediaBytes > SHARED_MEDIA_BUDGET_BYTES) {
     violations.push(`shared gramophone records are ${formatBytes(sharedMediaBytes)} raw; limit ${formatBytes(SHARED_MEDIA_BUDGET_BYTES)}`);
@@ -254,6 +294,25 @@ export function budgetWarnings({ roomRoutes = [] }) {
   return roomRoutes
     .filter(route => route.gzipBytes > ROOM_ROUTE_BUDGET_BYTES)
     .map(route => `${route.label} expanded lazy route is ${formatBytes(route.gzipBytes)} gzip; target ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);
+}
+
+export function budgetTargets({ annexCodexColdVisit }) {
+  if (!annexCodexColdVisit) return [];
+  const warnings = [];
+  if (annexCodexColdVisit.gzipBytes > ANNEX_CODEX_COLD_TARGET_BYTES) {
+    warnings.push(`Outline cold route is ${annexCodexColdVisit.gzipBytes} B gzip; target ${ANNEX_CODEX_COLD_TARGET_BYTES} B`);
+  }
+  for (const [key, allowance] of Object.entries(ANNEX_CODEX_COLD_ALLOWANCES_BYTES)) {
+    const actual = annexCodexColdVisit.allowances?.[key];
+    if (actual !== undefined && actual > allowance) {
+      const label = key === 'roomChunkBytes' ? 'room chunk'
+        : key === 'bakeGeometryBytes' ? 'bake geometry'
+          : key === 'lightmapBytes' ? 'lightmap'
+            : 'shell and dependencies';
+      warnings.push(`Outline ${label} is ${actual} B; allowance ${allowance} B`);
+    }
+  }
+  return warnings;
 }
 
 function routeLabel(directory) {
@@ -290,7 +349,7 @@ function addManifestGraph(manifest, key, allFiles, files, missing, visiting, cha
   const bakeName = bakeNameForChamber(chamberDirectory);
   for (const imported of entry.dynamicImports ?? []) {
     if (firstOfficeFrame && OFFICE_DEFERRED_MODELS.has(imported)) continue;
-    const bakedModule = /^src\/baked\/assets\/(corridor|office|codex-room|exchange|tomorrow-engine)\.ts$/.exec(imported);
+    const bakedModule = /^src\/baked\/assets\/(corridor|office|annex-codex|exchange|tomorrow-engine)\.ts$/.exec(imported);
     if (bakedModule && bakedModule[1] !== bakeName) continue;
     const roomOwnedModule = !bakedModule && isRoomOwnedModule(imported, chamberDirectory);
     const selectedSharedAsset = ROOM_ASSET_IMPORTS.get(chamberDirectory)?.some(pattern => pattern.test(imported)) ?? false;
@@ -312,7 +371,7 @@ function isRoomOwnedModule(key, chamberDirectory) {
 
 function bakeNameForChamber(directory) {
   if (directory === 'certification-office') return 'office';
-  if (directory === 'annex-codex') return 'codex-room';
+  if (directory === 'annex-codex') return 'annex-codex';
   return directory.startsWith('annex-') ? directory.slice('annex-'.length) : directory;
 }
 

@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import test from 'node:test';
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const checker = path.join(repo, 'scripts', 'check-public.mjs');
+
+test('check:public catches an indexed marker hidden by an unstaged edit', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-check-public-'));
+  try {
+    mkdirSync(path.join(root, 'docs'));
+    const phrase = 'synthetic sealed phrase 7c19';
+    writeFileSync(path.join(root, 'docs', 'note.md'), `${phrase}\n`);
+    const init = spawnSync('git', ['init', '-q'], { cwd: root, encoding: 'utf8' });
+    assert.equal(init.status, 0, init.stderr);
+    const add = spawnSync('git', ['add', 'docs/note.md'], { cwd: root, encoding: 'utf8' });
+    assert.equal(add.status, 0, add.stderr);
+    writeFileSync(path.join(root, 'docs', 'note.md'), 'working copy is clear\n');
+    const digest = createHash('sha256').update(phrase, 'utf8').digest('hex');
+
+    const result = spawnSync(process.execPath, [checker], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, TQW_ADDITIONAL_SEALED_LINE_SHA256: digest },
+    });
+    assert.notEqual(result.status, 0, 'check:public passed although the Git index still contains the marker');
+    assert.match(`${result.stdout}${result.stderr}`, /private sealed record hash #\d+/i);
+    assert.doesNotMatch(`${result.stdout}${result.stderr}`, new RegExp(phrase, 'i'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('check:public rejects private Annex source ownership paths in the index', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-private-path-'));
+  try {
+    const privateFile = path.join(root, 'build', 'annex-codex', 'runtime', 'entry.tsx');
+    mkdirSync(path.dirname(privateFile), { recursive: true });
+    writeFileSync(privateFile, 'export const abi = 1;\n');
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['add', 'build/annex-codex/runtime/entry.tsx'], { cwd: root }).status, 0);
+    const result = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
+    assert.notEqual(result.status, 0);
+    assert.match(`${result.stdout}${result.stderr}`, /private room source must remain in the lore clone/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('check:public allows the public Outline runtime, room specification and generator', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-public-room-path-'));
+  try {
+    const files = [
+      ['apps/web/e2e/outline-room.spec.ts', 'test("public room", () => {});\n'],
+      ['apps/web/src/chambers/annex-codex/Chamber.tsx', 'export default function Chamber() { return null; }\n'],
+      ['scripts/blender/rooms/annex-codex/build.py', 'import bpy\n'],
+    ];
+    for (const [relative, contents] of files) {
+      const target = path.join(root, relative);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, contents);
+    }
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['add', ...files.map(([relative]) => relative)], { cwd: root }).status, 0);
+    const result = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('release history scan finds a marker in a deleted blob without printing the marker', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-history-marker-'));
+  try {
+    const phrase = 'deleted synthetic phrase 91d2';
+    const privateFile = path.join(root, 'docs', 'removed-note.md');
+    mkdirSync(path.dirname(privateFile), { recursive: true });
+    writeFileSync(privateFile, `${phrase}\n`);
+    writeFileSync(path.join(root, 'LICENSE'), 'test license\n');
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['config', 'user.name', 'Test'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['config', 'user.email', '123+test@users.noreply.github.com'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['add', 'docs/removed-note.md', 'LICENSE'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['commit', '-qm', 'add test fixture'], { cwd: root }).status, 0);
+    rmSync(privateFile);
+    assert.equal(spawnSync('git', ['add', '-u'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['commit', '-qm', 'remove test fixture'], { cwd: root }).status, 0);
+
+    const result = spawnSync(process.execPath, [checker, '--release'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, TQW_ADDITIONAL_SEALED_LINE_SHA256: createHash('sha256').update(phrase, 'utf8').digest('hex') },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(`${result.stdout}${result.stderr}`, /removed-note\.md: private sealed record hash #\d+ somewhere in history/i);
+    assert.doesNotMatch(`${result.stdout}${result.stderr}`, new RegExp(phrase, 'i'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

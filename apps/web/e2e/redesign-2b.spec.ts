@@ -1,11 +1,13 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { expectSpine, openMenu } from './helpers.ts';
+import { productionOpenRoomCount } from '../playwright-room-selection.ts';
 
 const MENU_BG = 'rgb(32, 35, 31)';
 const TEXT = 'rgb(238, 234, 225)';
 const MUTED = 'rgb(186, 188, 179)';
 const ENTER = 'Enter The Quiet Works';
+const OPEN_DOOR_DETAILS = `${productionOpenRoomCount} doors open·New rooms available`;
 const isPhone = (info: TestInfo) => info.project.name === 'mobile';
 const canvas = (page: Page) => page.locator('.tqw-corridor-canvas');
 
@@ -49,7 +51,7 @@ test('the invitation leads, with the open-door count beside it and one quieter c
   expect(arrangement.enterBg).toBe('rgb(238, 234, 225)');
   expect(arrangement.enterBorder).toBe('1px');
   expect(arrangement.enterTop).toBeGreaterThanOrEqual(arrangement.taglineBottom + 24);
-  expect(arrangement.detailText).toBe('3 doors open·New rooms available');
+  expect(arrangement.detailText).toBe(OPEN_DOOR_DETAILS);
   expect(Math.abs(arrangement.detailCenterY - arrangement.enterCenterY)).toBeLessThanOrEqual(8);
   expect(arrangement.detailCenterX).toBeGreaterThan(arrangement.enterCenterX);
   expect(arrangement.cueText).toBe('Scroll to The Quiet Works');

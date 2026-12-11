@@ -43,6 +43,38 @@ const HEADER_CSP = `${CSP}; frame-ancestors 'none'`;
 
 const THIRD_PARTY_DATA_PATH = fileURLToPath(new URL('./src/assets/third-party.json', import.meta.url));
 const THIRD_PARTY_DATA = JSON.parse(readFileSync(THIRD_PARTY_DATA_PATH, 'utf8')) as ThirdPartyData;
+const DRACO_LICENSE = fileURLToPath(new URL('./src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt', import.meta.url));
+
+function inlineDracoDecoderUrls(): Plugin {
+  return {
+    name: 'tqw-inline-draco-decoder-assets',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/\/node_modules\/three\/examples\/jsm\/loaders\/DRACOLoader\.js(?:\?|$)/.test(id.replace(/\\/g, '/'))) return null;
+      const unusedDecoderUrls = [
+        "new URL( '../libs/draco/draco_decoder.wasm', import.meta.url ).toString()",
+        "new URL( '../libs/draco/draco_wasm_wrapper.js', import.meta.url ).toString()",
+        "new URL( '../libs/draco/draco_decoder.js', import.meta.url ).toString()",
+        "new URL( '../libs/draco/gltf/draco_wasm_wrapper.js', import.meta.url ).toString()",
+        "new URL( '../libs/draco/gltf/draco_decoder.wasm', import.meta.url ).toString()",
+      ];
+      let transformed = code;
+      for (const url of unusedDecoderUrls) {
+        if (!transformed.includes(url)) this.error(`Pinned Three.js DRACOLoader changed unexpectedly: ${url}`);
+        transformed = transformed.replace(url, "''");
+      }
+      return { code: transformed, map: null };
+    },
+    generateBundle(_options, bundle) {
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (output.type !== 'asset' || !/(?:^|\/)draco_(?:decoder|wasm_wrapper)(?:-[^/]*)?\.(?:js|wasm)$/i.test(fileName)) continue;
+        // DRACOLoader's static URLs emit unused JS/WASM alternatives. Annex supplies the JS
+        // decoder source inline, so no decoder file request is made by the route.
+        Reflect.deleteProperty(bundle, fileName);
+      }
+    },
+  };
+}
 const CREDIT_GROUPS: readonly CreditGroup[] = creditGroups(THIRD_PARTY_DATA);
 
 /** Cloudflare static-assets `_headers` (https://developers.cloudflare.com/workers/static-assets/headers/). */
@@ -356,6 +388,11 @@ function thirdPartyNotices(): Plugin {
           const body = texts.length > 0 ? texts.join('\n\n') : `Licence: ${meta.license ?? 'UNKNOWN'} (no licence file in the package)`;
           return `=== ${name} ${meta.version ?? ''} (${meta.license ?? 'UNKNOWN'})\n\n${body}\n`;
         });
+      const dracoDecoderBundled = [...this.getModuleIds()].some((id) => /three\/examples\/jsm\/libs\/draco\/gltf\/draco_decoder\.js\?raw/.test(id.replace(/\\/g, '/')));
+      if (dracoDecoderBundled) {
+        if (!existsSync(DRACO_LICENSE)) throw new Error('The Draco decoder license is missing from the public room assets');
+        sections.push(`=== Google Draco JavaScript decoder 1.5.7 (Apache-2.0)\n\n${readFileSync(DRACO_LICENSE, 'utf8').trim()}\n`);
+      }
       this.emitFile({
         type: 'asset',
         fileName: 'third-party-notices.txt',
@@ -372,7 +409,7 @@ const DEVELOPMENT_BUILD = process.env.NODE_ENV !== 'production';
 const BUILD_CHAMBERS = chambersForBuild(REPO_ROOT, DEVELOPMENT_BUILD);
 
 export default defineConfig(() => ({
-  plugins: [react(), siteMetadata(), routeMetadata(BUILD_CHAMBERS, !DEVELOPMENT_BUILD), staticRoutePages(BUILD_CHAMBERS, DEVELOPMENT_BUILD), thirdPartyCredits(), contentSecurityPolicy(), thirdPartyNotices()],
+  plugins: [inlineDracoDecoderUrls(), react(), siteMetadata(), routeMetadata(BUILD_CHAMBERS, !DEVELOPMENT_BUILD), staticRoutePages(BUILD_CHAMBERS, DEVELOPMENT_BUILD), thirdPartyCredits(), contentSecurityPolicy(), thirdPartyNotices()],
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   preview: { host: '127.0.0.1', port: 4173, strictPort: true },
   build: { target: 'es2022', sourcemap: false, manifest: true },

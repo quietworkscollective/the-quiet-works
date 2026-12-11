@@ -7,11 +7,11 @@ import { bindBake, usesLightmaps, type BakeAssets, type BakeBinding } from './ru
 const apartmentAssets = import.meta.glob<{ default: BakeAssets }>('./assets/apartment.ts')['./assets/apartment.ts'];
 const tomorrowEngineAssets = import.meta.glob<{ default: BakeAssets }>('./assets/tomorrow-engine.ts')['./assets/tomorrow-engine.ts'];
 
-export function BakedSpace({ space, onReady, allowLazyMissing = false }: { space: 'corridor' | 'office' | 'codex-room' | 'exchange' | 'apartment' | 'tomorrow-engine'; onReady?: () => void; allowLazyMissing?: boolean }) {
+export function BakedSpace({ space, onReady, allowLazyMissing = false, loadAssets }: { space: 'corridor' | 'office' | 'annex-codex' | 'exchange' | 'apartment' | 'tomorrow-engine'; onReady?: () => void; allowLazyMissing?: boolean; loadAssets?: () => Promise<{ default: BakeAssets }> }) {
   const { scene, gl, invalidate } = useThree();
   useEffect(() => {
-    const disabledForReview = import.meta.env.DEV && new URLSearchParams(location.search).get('bake') === 'off';
-    if (!usesLightmaps(chooseQuality(rendererName(gl.getContext()))) || disabledForReview) { onReady?.(); return; }
+    const bakeDisabled = import.meta.env.DEV && new URLSearchParams(location.search).get('bake') === 'off';
+    if (!usesLightmaps(chooseQuality(rendererName(gl.getContext()))) || bakeDisabled) { onReady?.(); return; }
     let cancelled = false;
     let binding: BakeBinding | undefined;
     let restoreAfterRender: (() => void) | undefined;
@@ -19,8 +19,8 @@ export function BakedSpace({ space, onReady, allowLazyMissing = false }: { space
       ? import('./assets/corridor.ts')
       : space === 'office'
         ? import('./assets/office.ts')
-        : space === 'codex-room'
-          ? import('./assets/codex-room.ts')
+        : space === 'annex-codex'
+          ? loadAssets?.() ?? Promise.reject(new Error('Annex Codex lightmaps are unavailable in this build'))
           : space === 'exchange'
             ? import('./assets/exchange.ts')
             : space === 'apartment'
@@ -52,6 +52,6 @@ export function BakedSpace({ space, onReady, allowLazyMissing = false }: { space
       }
     }).catch((error: unknown) => { if (!cancelled) { console.error('Baked lighting could not be applied', error); onReady?.(); } });
     return () => { cancelled = true; restoreAfterRender?.(); binding?.dispose(); if (gl.domElement.dataset['baked'] === space) { delete gl.domElement.dataset['baked']; delete gl.domElement.dataset['bakeBindMs']; } };
-  }, [scene, gl, invalidate, space, onReady, allowLazyMissing]);
+  }, [scene, gl, invalidate, space, onReady, allowLazyMissing, loadAssets]);
   return null;
 }

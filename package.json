@@ -17,7 +17,7 @@
     "preview": "pnpm --filter @tqw/web preview",
     "lint": "pnpm -r --parallel lint",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test --maxWorkers=2 && node --test --test-concurrency=2 scripts/bake/*.test.mjs scripts/audit-assets-budget.test.mjs scripts/blender/props/*.test.mjs && pnpm check:bakes && pnpm check:commons",
+    "test": "pnpm -r test --maxWorkers=2 && node --test --test-concurrency=2 scripts/bake/*.test.mjs scripts/audit-assets-budget.test.mjs scripts/blender/props/*.test.mjs scripts/check-public.test.mjs apps/web/scripts/chamber-release.test.mjs apps/web/scripts/check-sealed-production.test.mjs && pnpm check:bakes && pnpm check:commons",
     "test:e2e": "pnpm --filter @tqw/web test:e2e",
     "check:content": "pnpm --filter @tqw/engine check:content && pnpm --filter @tqw/web exec vitest run src/discoverability.test.ts --reporter=verbose",
     "check:commons": "python3 -B -I scripts/commons/test_validator.py && python3 -B -I scripts/commons/validate.py && python3 -B -I docs/commons/examples/invalid/check.py",

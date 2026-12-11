@@ -850,6 +850,7 @@ export function App() {
                     sound={sound}
                     caption={caption}
                     discoveries={discoveries}
+                    archiveEpoch={discoveries.getArchiveEpoch()}
                     reread={reread && reread.chamber === state.chamber ? reread : undefined}
                     onRereadOpened={rereadOpened}
                     onReady={ready}

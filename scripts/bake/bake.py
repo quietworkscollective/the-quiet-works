@@ -79,7 +79,7 @@ if space == 'office':
 # Corridor uses a single rectangular image equivalent to two 1K tiles: no extra draws.
 groups = ([(meshes, 1860, 930)] if space == 'corridor' else
           [(meshes, 2048, 2048)] if space == 'apartment' else
-          [(meshes, 2048, 2048)] if space in ('codex-room', 'tomorrow-engine') else
+          [(meshes, 2048, 2048)] if space in ('annex-codex', 'tomorrow-engine') else
           [([], 2048, 2048), ([], 1152 if space == 'office' else 1024, 1152 if space == 'office' else 1024)])
 if space == 'tomorrow-engine':
     # Balance the broad half-stage across two mobile-friendly atlases by largest-first world area.

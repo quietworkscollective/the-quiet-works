@@ -40,6 +40,8 @@ export interface ChamberProps {
    * wires the store in; chambers must work without it.
    */
   discoveries?: DiscoveryStore | undefined;
+  /** Changes only when the Archive is imported or forgotten; private rooms use it to discard stale visits. */
+  archiveEpoch?: number | undefined;
   /**
    * A finding the visitor chose to read again from the site's archive. A room with its own records
    * opens that one once it is ready; a room without records ignores it. `seq` changes with every

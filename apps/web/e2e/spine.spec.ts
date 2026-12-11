@@ -1,4 +1,5 @@
 import { sceneTimeout } from './timeouts.ts';
+import { productionOpenRoomIds } from '../playwright-room-selection.ts';
 import { expect, test } from '@playwright/test';
 import {
   activateDoor,
@@ -78,14 +79,17 @@ test.describe('corridor doors', () => {
 
   test('the six doors are listed in corridor order, only the released rooms open', async ({ page }) => {
     const doors = page.getByRole('navigation', { name: 'Doors' }).getByRole('button');
-    await expect(doors).toHaveText([
-      'The Certification Office, open the door',
-      'The Apartment, not yet open',
-      'The Tomorrow Engine, open the door',
-      'The Great Atrium, not yet open',
-      'The Exchange, open the door',
-      'The Outline Room, not yet open',
-    ]);
+    const entries = [
+      ['The Certification Office', 'certification-office'],
+      ['The Apartment', 'apartment'],
+      ['The Tomorrow Engine', 'tomorrow-engine'],
+      ['The Great Atrium', 'great-atrium'],
+      ['The Exchange', 'exchange'],
+      ['The Outline Room', 'outline-room'],
+    ] as const;
+    await expect(doors).toHaveText(entries.map(([title, id]) =>
+      `${title}, ${productionOpenRoomIds.includes(id) ? 'open the door' : 'not yet open'}`,
+    ));
   });
 
   test('focusing a door turns to it; Enter opens the Office at its own URL', async ({ page }) => {

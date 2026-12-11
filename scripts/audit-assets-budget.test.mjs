@@ -8,10 +8,13 @@ import test from 'node:test';
 import {
   INITIAL_DOWNLOAD_BUDGET_BYTES,
   ROOM_ROUTE_BUDGET_BYTES,
+  ANNEX_CODEX_COLD_TARGET_BYTES,
+  ANNEX_CODEX_COLD_ALLOWANCES_BYTES,
   SHARED_MEDIA_BUDGET_BYTES,
   WHOLE_BUILD_BUDGET_BYTES,
   budgetWarnings,
   budgetViolations,
+  budgetTargets,
   measureAssetBudgets,
 } from '../apps/web/scripts/asset-budgets.mjs';
 
@@ -30,6 +33,7 @@ function fixture(t) {
   };
 
   write('index.html', '<script type="module" src="/assets/main.js"></script>');
+  write('outline-room/index.html', '<script type="module" src="/assets/main.js"></script>');
   write('certification-office/index.html', '<script type="module" src="/assets/main.js"></script>');
   write('assets/main.js', 'import("./CorridorScene-test.js");');
   write('assets/CorridorScene-test.js', 'import("./corridor-test.js"); export const corridor = true;');
@@ -38,16 +42,17 @@ function fixture(t) {
   write('assets/office-test.js', 'export const office = true;');
   write('assets/office-scene-test.js', 'export const officeScene = true;');
   write('assets/baked-space-test.js', 'export const bakedSpace = true;');
-  write('assets/codex-test.js', 'export const codex = true;');
+  write('assets/annex-codex-test.js', 'export const annexCodex = true;');
   write('assets/exchange-test.js', 'export const exchange = true;');
   write('assets/exchange-scene-test.js', 'export const exchangeScene = true;');
   write('assets/exchange-bake-test.js', 'export const exchangeBake = true;');
   write('assets/exchange-model-test.js', 'export const exchangeModel = true;');
   write('assets/office-bake-test.js', 'export const officeBake = true;');
-  write('assets/codex-bake-test.js', 'export const codexBake = true;');
+  write('assets/outline-room-runtime-test.js', 'export const outlineRoomRuntime = true;');
+  write('assets/annex-codex-bake-test.js', 'export const annexCodexBake = true;');
   write('assets/office-model-test.js', 'export const officeModel = true;');
   write('assets/office-map.webp', 'office bake map');
-  write('assets/codex-map.webp', 'Annex bake map');
+  write('assets/annex-codex-map.webp', 'Annex bake map');
   write('assets/exchange-map.webp', 'Exchange bake map');
   write('assets/office-model.glb', 'interaction-time office prop');
   write('assets/cart-tool-green.js', 'office-selected shared catalogue model');
@@ -65,12 +70,13 @@ function fixture(t) {
       'src/assets/original/trophy-cup-tall.glb?url&inline',
       'src/assets/surfaces/concrete-albedo.webp?url',
     ] },
-    'src/chambers/annex-codex/index.ts': { file: 'assets/codex-test.js', isDynamicEntry: true, imports: ['src/baked/BakedSpace.tsx'], dynamicImports: [] },
+    'src/chambers/annex-codex/index.ts': { file: 'assets/annex-codex-test.js', isDynamicEntry: true, imports: ['src/baked/BakedSpace.tsx'], dynamicImports: ['src/chambers/annex-codex/Chamber.tsx'] },
     'src/chambers/exchange/index.ts': { file: 'assets/exchange-test.js', isDynamicEntry: true, imports: [], dynamicImports: ['src/chambers/exchange/scene/ExchangeScene.tsx'] },
     'src/chambers/exchange/scene/ExchangeScene.tsx': { file: 'assets/exchange-scene-test.js', imports: ['src/baked/BakedSpace.tsx'], dynamicImports: ['src/chambers/exchange/scene/lazyModel.ts'] },
-    'src/baked/BakedSpace.tsx': { file: 'assets/baked-space-test.js', imports: [], dynamicImports: ['src/baked/assets/office.ts', 'src/baked/assets/codex-room.ts', 'src/baked/assets/exchange.ts'] },
+    'src/baked/BakedSpace.tsx': { file: 'assets/baked-space-test.js', imports: [], dynamicImports: ['src/baked/assets/office.ts', 'src/baked/assets/exchange.ts'] },
     'src/baked/assets/office.ts': { file: 'assets/office-bake-test.js', css: [], assets: ['assets/office-map.webp'], imports: [], dynamicImports: [] },
-    'src/baked/assets/codex-room.ts': { file: 'assets/codex-bake-test.js', css: [], assets: ['assets/codex-map.webp'], imports: [], dynamicImports: [] },
+    'src/chambers/annex-codex/Chamber.tsx': { file: 'assets/outline-room-runtime-test.js', imports: [], dynamicImports: ['src/baked/assets/annex-codex.ts'] },
+    'src/baked/assets/annex-codex.ts': { file: 'assets/annex-codex-bake-test.js', css: [], assets: ['assets/annex-codex-map.webp'], imports: [], dynamicImports: [] },
     'src/baked/assets/exchange.ts': { file: 'assets/exchange-bake-test.js', css: [], assets: ['assets/exchange-map.webp'], imports: [], dynamicImports: [] },
     'src/chambers/certification-office/scene/lazyProps.ts': { file: 'assets/office-model-test.js', imports: [], dynamicImports: ['src/chambers/certification-office/scene/catalogue/office-model.glb?url&inline'] },
     'src/chambers/certification-office/scene/catalogue/office-model.glb?url&inline': { file: 'assets/office-model.glb' },
@@ -112,7 +118,14 @@ test('measures the first-visit graph and the built room graphs independently', t
   assert.ok(result.roomRoutes.find(route => route.label === 'Office').files.has('assets/cart-tool-green.js'));
   assert.ok(result.roomRoutes.find(route => route.label === 'Office').files.has('assets/concrete-albedo.webp'));
   assert.ok(!result.roomRoutes.find(route => route.label === 'Office').files.has('assets/unrelated-original.js'));
-  assert.ok(result.roomRoutes.find(route => route.label === 'Annex / Codex').files.has('assets/codex-map.webp'));
+  assert.ok(result.roomRoutes.find(route => route.label === 'Annex / Codex').files.has('assets/annex-codex-map.webp'));
+  assert.ok(result.annexCodexColdVisit.files.has('assets/outline-room-runtime-test.js'));
+  assert.ok(result.annexCodexColdVisit.files.has('assets/annex-codex-bake-test.js'));
+  assert.equal(result.annexCodexColdVisit.allowances.lightmapBytes, gzipSync(readFileSync(path.join(build.dist, 'assets/annex-codex-map.webp'))).byteLength);
+  assert.equal(
+    Object.values(result.annexCodexColdVisit.allowances).reduce((sum, value) => sum + value, 0),
+    result.annexCodexColdVisit.gzipBytes,
+  );
   assert.ok(result.roomRoutes.find(route => route.label === 'Annex / Exchange').files.has('assets/exchange-map.webp'));
   assert.ok(result.roomRoutes.find(route => route.label === 'Annex / Exchange').files.has('assets/exchange-model.glb'));
   assert.ok(!result.initialFiles.has('assets/office-map.webp'));
@@ -198,12 +211,27 @@ test('does not expand a room through the already-loaded app document', t => {
   assert.ok(!budgetWarnings(result).some(message => message.startsWith('Office expanded lazy route')));
 });
 
-test('reports an expanded Codex route overage without failing the audit', t => {
+test('fails the Outline cold route overage at the hard cap', t => {
   const build = fixture(t);
-  build.write('assets/codex-test.js', randomBytes(ROOM_ROUTE_BUDGET_BYTES + 100_000));
+  build.write('assets/annex-codex-test.js', randomBytes(ROOM_ROUTE_BUDGET_BYTES + 100_000));
   const result = measureAssetBudgets(build.dist);
   assert.ok(budgetWarnings(result).some(message => message.startsWith('Annex / Codex expanded lazy route')));
-  assert.deepEqual(budgetViolations(result), [], 'an unreleased room overage remains a warning pending a ruling');
+  assert.ok(budgetTargets(result).some(message => message.startsWith('Outline cold route')));
+  assert.ok(budgetViolations(result).some(message => message.startsWith('Outline cold route')));
+  assert.equal(ANNEX_CODEX_COLD_TARGET_BYTES, 2_820_000);
+});
+
+test('reports Outline allowance overages even while the route total meets target', () => {
+  const warnings = budgetTargets({ annexCodexColdVisit: {
+    gzipBytes: ANNEX_CODEX_COLD_TARGET_BYTES,
+    allowances: {
+      roomChunkBytes: ANNEX_CODEX_COLD_ALLOWANCES_BYTES.roomChunkBytes,
+      bakeGeometryBytes: ANNEX_CODEX_COLD_ALLOWANCES_BYTES.bakeGeometryBytes + 1,
+      lightmapBytes: ANNEX_CODEX_COLD_ALLOWANCES_BYTES.lightmapBytes,
+      shellAndDependenciesBytes: ANNEX_CODEX_COLD_ALLOWANCES_BYTES.shellAndDependenciesBytes,
+    },
+  } });
+  assert.deepEqual(warnings, ['Outline bake geometry is 600001 B; allowance 600000 B']);
 });
 
 test('an expanded Exchange route overage fails the audit through the measured build graph', t => {

@@ -3,8 +3,8 @@ import { openMenu } from './helpers.ts';
 
 // Text mode exercises the app's DOM contracts without coupling them to a rendering backend.
 test.describe('deterministic app navigation', { tag: '@fast' }, () => {
-  test('unreleased direct URLs keep their production not-found contract', async ({ page }) => {
-    for (const slug of ['apartment', 'great-atrium', 'outline-room']) {
+  test('sealed direct URLs keep their production not-found contract', async ({ page }) => {
+    for (const slug of ['apartment', 'great-atrium']) {
       const scripts: string[] = [];
       const record = (request: import('@playwright/test').Request) => {
         if (request.resourceType() === 'script') scripts.push(new URL(request.url()).pathname);
@@ -14,9 +14,16 @@ test.describe('deterministic app navigation', { tag: '@fast' }, () => {
       await expect(page.getByRole('dialog', { name: "This address isn't in the directory" })).toBeVisible();
       await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', '');
       await expect(page.locator('.tqw-chamber-host')).toHaveCount(0);
-      expect(scripts.some(path => /(?:exchange|outline|apartment)-[\w-]+\.js$/.test(path))).toBe(false);
+      expect(scripts.some(path => /(?:exchange|annex-codex|apartment)-[\w-]+\.js$/.test(path))).toBe(false);
       page.off('request', record);
     }
+  });
+
+  test('the Outline Room direct URL selects its public text chamber', async ({ page }) => {
+    await page.goto('/outline-room?mode=text');
+    await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'chamber');
+    await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'outline-room');
+    await expect(page.locator('.annex-codex-room')).toBeVisible();
   });
 
   test('the released Office direct URL selects its text chamber', async ({ page }) => {

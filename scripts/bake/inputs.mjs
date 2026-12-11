@@ -30,10 +30,10 @@ const sharedFiles = [
 const roomInputs = {
   corridor: ['apps/web/src/corridor', 'scripts/blender/doors/outline-room'],
   office: ['apps/web/src/chambers/certification-office'],
-  'codex-room': [
+  'annex-codex': [
     'apps/web/src/chambers/annex-codex',
-    'scripts/blender/rooms/codex-room',
-    'apps/web/src/assets/outline-room.glb.gz',
+    'scripts/blender/rooms/annex-codex',
+    'apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz',
   ],
   exchange: [
     'apps/web/src/chambers/exchange',
@@ -72,7 +72,6 @@ async function collectInput(root, input) {
   if (info.isFile() && productionInput(path.basename(input))) return [input];
   return [];
 }
-
 export async function hashInputs(root, files) {
   const hash = createHash('sha256');
   hash.update('tqw-bake-source-v1\0');
@@ -87,15 +86,23 @@ export async function hashInputs(root, files) {
 
 export async function sourceInputs(root, space) {
   if (!(space in roomInputs)) throw new Error(`Unknown bake space: ${space}`);
-  // Generated room models are shared in one public asset directory, but only their own route
-  // consumes them. Keep their authored bytes in that route's fingerprint without making every
-  // unrelated bake stale each time a room is rebuilt.
+  // Keep the door in the corridor bake only. The Outline source model is a separate room input;
+  // its compressed runtime model and licence file are generated or supporting assets.
   const excludedSharedAssets = new Set();
-  if (space !== 'codex-room') excludedSharedAssets.add('apps/web/src/assets/outline-room.glb.gz');
   if (space !== 'corridor') excludedSharedAssets.add('apps/web/src/assets/outline-door.glb.gz');
   const files = [...sharedFiles];
   for (const directory of sharedDirectories) files.push(...await collect(root, directory, excludedSharedAssets));
-  for (const input of roomInputs[space]) files.push(...await collectInput(root, input));
+  for (const input of roomInputs[space]) {
+    if (space === 'annex-codex' && input === 'apps/web/src/chambers/annex-codex') {
+      const excludedAnnexOutputs = new Set([
+        'apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz',
+        'apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt',
+      ]);
+      files.push(...await collect(root, input, excludedAnnexOutputs));
+    } else {
+      files.push(...await collectInput(root, input));
+    }
+  }
   const chambers = 'apps/web/src/chambers';
   for (const entry of await readdir(path.join(root, chambers), { withFileTypes: true })) {
     if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== '__pycache__') files.push(`${chambers}/${entry.name}/door.ts`);

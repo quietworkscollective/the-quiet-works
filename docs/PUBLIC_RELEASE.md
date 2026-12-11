@@ -118,7 +118,7 @@ The payload has no bypass actors and requires the branch to be up to date. See G
 [ruleset API](https://docs.github.com/en/rest/repos/rules) for the endpoints. See ADR 0014 for
 coverage, attestation and rollback rules.
 
-## Founder decisions (14 October 2026)
+## Founder decisions (14 October 2026; amended 12 December 2026)
 
 1. **Licence: decided.** Code under the Apache License 2.0 (`LICENSE`); original art and writing
    under CC BY 4.0 (`LICENSES/CC-BY-4.0.txt`). Both © Asiri Dalugoda. The UNHELD name and mark are
@@ -128,10 +128,14 @@ coverage, attestation and rollback rules.
 3. **Personal email: never public.** Every commit is authored with the account's GitHub no-reply address (set in this repository's git config from 14 October 2026). Earlier commits are rewritten to it, as below.
 4. **AI attribution: none, anywhere, ever (hard rule).** `AGENTS.md` #11. `check:public` rejects
    attribution lines in tracked files; `--release` also rejects them anywhere in the history.
-5. **Lore and secrets: out of the repository.** The design bible and the chamber designs live in
-   a private design repository outside this one (`AGENTS.md` #12). `docs/DESIGN.md` carries the
-   public principles. `--release` checks the tracked files and the whole history against a
-   private list of lore markers (`UNHELD_LORE_MARKERS`), so nothing from that list can ship.
+5. **Lore and secrets: bounded.** The design bible and creator's story stay in the private design
+   repository (`AGENTS.md` #12). The founder's 12 December decision publishes the Outline Room as
+   an ordinary open chamber so Cloudflare Workers Builds can deploy the public tree from `main`.
+   Its runtime, model, bake outputs and ordinary on-screen copy are public. The private design
+   repository's production materials, sealed-line source lists, sealed archive plaintext and
+   sealing keys remain private. ADR 0002 keeps archive records AES-GCM sealed. `check:public`
+   and the built-artifact gate contain only SHA-256 digests of normalized sealed-paper lines; they
+   scan the worktree, Git index, history and emitted artifacts without storing the line text.
 6. **Brand clearance: decided.** A preliminary search found UN-HELD registered by an unrelated
    consultancy and several other "Unheld" products. The founder keeps UNHELD for this non-commercial
    artwork and its domain, and is not filing a trade mark.
@@ -163,8 +167,8 @@ removed short of deleting the repository. So the public repository is created fr
 ## Going public, in order
 
 1. Resolve the open decisions above.
-2. `UNHELD_LORE_MARKERS=<private markers file> pnpm check:public --release` must pass on the
-   release tree.
+2. `pnpm check:public --release` must pass on the release tree. Its sealed-line digest list is
+   committed as hashes only; the private marker manifest is never passed to the command.
 3. Run the full local gate.
 4. Create the public repository from the release tree, as above, and push its genesis commit.
 5. Run `scripts/github/apply-public-controls.sh`, first as a dry run, then with `--apply`
