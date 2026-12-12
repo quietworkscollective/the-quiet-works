@@ -7,10 +7,20 @@ const caption = (page: Page) => room(page).getByRole('status').first();
 async function enterRoom(page: Page, text = false): Promise<void> {
   await page.goto(text ? '/outline-room?mode=text' : '/outline-room');
   await expect(room(page)).toBeVisible();
+  // The page scrolls to the room after it mounts. Under load that lands late; a click before it
+  // auto-scrolls the page and leaves the room off the top of the viewport.
+  if (!text) await expect.poll(async () => Math.round((await room(page).boundingBox())?.y ?? Number.NaN)).toBe(0);
 }
 
 async function solve(page: Page): Promise<void> {
-  await room(page).getByRole('button', { name: 'Trace tin A', exact: true }).click();
+  const first = room(page).getByRole('button', { name: 'Trace tin A', exact: true });
+  // A closing menu leaves the game layer over the tray for a frame; a click retried through it
+  // scrolls the page. Wait until the button is the element a tap at its centre reaches.
+  await expect.poll(() => first.evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  })).toBe(true);
+  await first.click();
   await room(page).getByRole('button', { name: 'Trace tin B', exact: true }).click();
   await room(page).getByRole('button', { name: 'Open lids', exact: true }).click();
   await expect(caption(page)).toHaveText('Matching outlines. Different contents.');
