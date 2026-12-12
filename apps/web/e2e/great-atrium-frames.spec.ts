@@ -161,9 +161,19 @@ test('projected destination keys and the drawn strokes accept real canvas input'
   expect(proofOverlaps).toBe(false);
   await capture(page, testInfo, 'returned-proof-leaders');
 
-  // Strokes, keys and camera travel ease over up to about a second and a half: wait for the room
-  // to report that every motion has finished before checking that it holds still.
-  await expect(page.locator('.ga-canvas')).toHaveAttribute('data-motion', 'false', { timeout: 10_000 });
+  // Strokes, keys, camera travel and the gaze all ease over up to about a second and a half. The
+  // room reports each separately: wait until fittings have stopped (data-motion), the camera has
+  // arrived (data-travelling) and the gaze has stopped easing before checking that it holds still.
+  const host = page.locator('.ga-canvas');
+  await expect(host).toHaveAttribute('data-motion', 'false', { timeout: 10_000 });
+  await expect(host).toHaveAttribute('data-travelling', 'false', { timeout: 10_000 });
+  let lastGaze = '';
+  await expect.poll(async () => {
+    const gaze = (await host.getAttribute('data-gaze')) ?? '';
+    const still = gaze === lastGaze;
+    lastGaze = gaze;
+    return still;
+  }, { timeout: 10_000, intervals: [250] }).toBe(true);
   await settleFrames(page);
   const before = decodePng(await canvas(page).screenshot());
   await settleFrames(page);
