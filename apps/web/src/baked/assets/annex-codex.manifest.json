@@ -1,66 +1,125 @@
 {
   "version": 1,
   "space": "annex-codex",
-  "hash": "f4bdf867f28d468076fd5bee53e9d825f7e968999f3abe9e8dc18042bee84545",
-  "materialHash": "8d988ad76c32de3d2b2f7217a4a72fb0143a0c488c391016879a2d37e31fa083",
-  "baselineHash": "117f0adf25d3d3d5e8fa2e12435ce3c301f889135ca9a1aa03c8712ccd0b0178",
+  "hash": "5395242c8c76fc091e19f5991aaf7459a08ecca259a41992cbb8fd8783314774",
+  "materialHash": "945910673344f0913a59aaec167a7f293ea07c829c90d83b84833aac1a02c768",
+  "baselineHash": "44023121578551e84dcaaa4d94498d280bb05e95769e2b2b784737dea814aca2",
   "meshes": [
-    "31b68b0dab69c5550a104d3cf37237d3f20e549bb01c63221d7cd45e40835b37",
-    "3a21227fa6ab2029641ed70ba52bc34210673d32c5dca748d6f1846ec5ff46f3",
-    "3ae3b3cc1d0acf13782bd7a0a5f4467d5f884c1a943a255e7c8df38c3f64595e",
-    "4a803ddf3b43d86f964f783af3905b3254c96aeddb8ba16415379d9f7330adb9",
-    "54581f73d354b3145e12a35f9db5072c3ff710add16a9cc9365e85bc7f09c0a0",
-    "752c73f9a412d07c23c911aed0ae8e085fb3a939a2672a3fa7dc6e1b065be275",
-    "773ee85f95c3a25803224d49171806ca0e6e05a724cdc308e352be908fa33532",
-    "841eaea9ed4443d912f7092510cfe506da0ec5398adefea5866d8eeeacf67f63",
-    "a0b612ffad1cb6155e09d990761fe8d31cc5caa2c511911aee9e7e319b076cf5",
-    "a1e547496fd0c6f9ca2ad462fd868f694f2ec5146b1ff5c4d3514e06897d1255",
-    "a2f921d67beb6cab5fe5b09c8ea74777b779765dc5c0f3888a989f93f5adebca",
-    "a5e8813d1759a230de4a315bd3187a8fe0d2809df300a8822dac7ac0868a98b4",
-    "b496195b76ec2de29e847d4b724d8585f5d66897867a0f47cb58db953bdfb703",
-    "b9bc865a9328e007b831fd466d56e072634fc218c9f2e20dbccee6e97751173a",
-    "c17ae15ac067ee35e17a6c768c8182b0d743b32a4eeeaefa5ad9ec010fb7db60",
-    "d1af16711dfe6a4b7a7533a5b99c58fa596904d89e2b4ab7ea9f2fbba2eaed19",
-    "e831b3ea88e879add1f700c2c9bf52ee7f9d8e98b259a525ed80a892b47ae99b"
+    "12d6e899dee14f036776ec2af1803561249eeda4e49519e88e6cf2969618ae5d",
+    "12f88fac415a2274d38b512c3187d52b6b953ba99e3f15899d6dc7377c82dd08",
+    "2a8fea3d52cbaf3e3780a5abadf55d14d6fe09392de51525ec648a50a87e52f4",
+    "2f8a11ad90171033633349cb6caa390d02752aff0b4e47421758afe1d0fd55f2",
+    "420ee1844ab0b268af432431b59a4f0a951225ca7d5fa82d4abcec2177a5ce0d",
+    "448554bab17e5416ddaf593e954e2c6eded85ded280dbe998c68e9ba439af1f3",
+    "47891b75cacc8d0260ba78169ce907383e64bf51c4a032223c845d9aa2372948",
+    "6c6970dae51e81ec1ddf65c94df366b19d1a376152dfeff697eec4f5ca6f3938",
+    "71d9406856b68e97d788c34ad3875bac3970df0d0b43a4e5a14cff6e593e2899",
+    "72ce6ac51de1b2bd2ff18fc2780724aea6efc514c4cbf1ebb07bd47594fe4b5b",
+    "7f6081ee6b362c4d5bc970e5609110fce6d106d8d14b22c4cd5346108aff1754",
+    "812d0697f5abdc99798079dd85602becab7f0e4170a1d47ba13f5cc4afd32ffb",
+    "a69eaa0df26cdab73a587ccc78ecd45efbe7907f5cb8ece9f960ac6cf013697a",
+    "b6a6c359a4d05e0e340e3f0135436490ff8bddc72af39dce97221018ca806c90",
+    "bbf0054a421c266978bb0e1919875417fef7ba1273368cb19bea6d2177527338",
+    "bdbe7045e6b8bbaa7b39b3857259aa9a399cda6bfa7cec4d09b613209bf24f86",
+    "c4d3ad2e7310481a9f4631b2d92f76542cb9bbbacecb10850b18f624507b67b6",
+    "d8ba513e219ddd182eace7d78a76d4c36308da59bbfb57270decd85571795c54",
+    "de202c8c066e6f34dbff4e8a3b14e0a2e91749aa55596346007bddcf4bcc1bae",
+    "efe0d4dc23a4058264f9975a11d8d6ee0e176e0bc68a1a6e660d2ec1bfe77cb7",
+    "fe11cfe4765711b76d91fbafc27c92bfe9658d391b6710d1dbd36d43d8151ed6",
+    "fe6121cc979532855589d967ed430959b27b5905f3e41d5d6efca080cdb199ee"
   ],
   "lazyMeshes": [],
   "lights": [
     {
-      "type": "AmbientLight",
+      "type": "HemisphereLight",
       "position": [
         0,
-        0,
+        1,
         0
       ],
       "colour": [
-        1,
-        1,
-        1
+        0.5211557053072107,
+        0.3918389354217357,
+        0.26024678301104176
       ],
-      "intensity": 0.7,
+      "intensity": 0.09,
       "distance": 0,
       "decay": 2
     },
     {
-      "type": "DirectionalLight",
+      "type": "PointLight",
       "position": [
-        3,
-        5,
-        2
+        1.7145055188062944e-16,
+        2.3,
+        2.6
       ],
       "colour": [
         1,
-        1,
-        1
+        0.6444796819634361,
+        0.3515325994898463
       ],
-      "intensity": 1.1,
+      "intensity": 0.24,
+      "distance": 4,
+      "decay": 2,
+      "power": 3.015928947446201
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        5.755839955992561e-16,
+        1.35,
+        -0.7000000000000002
+      ],
+      "colour": [
+        1,
+        0.6938717612856897,
+        0.4232676699760063
+      ],
+      "intensity": 0.16,
+      "distance": 1.8,
+      "decay": 2,
+      "power": 2.0106192982974678
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        8.266365894244634e-16,
+        2.25,
+        -2.75
+      ],
+      "colour": [
+        1,
+        0.514917665367466,
+        0.20507873637973145
+      ],
+      "intensity": 0.4,
+      "distance": 2.4,
+      "decay": 2,
+      "power": 5.026548245743669
+    },
+    {
+      "type": "SpotLight",
+      "position": [
+        4.592425496802575e-16,
+        2.58,
+        0.25
+      ],
+      "colour": [
+        1,
+        0.623960391667596,
+        0.3049873140591091
+      ],
+      "intensity": 26,
       "distance": 0,
       "decay": 2,
+      "power": 81.68140899333463,
       "direction": [
-        -0.48666426339228763,
-        -0.8111071056538127,
-        -0.3244428422615251
-      ]
+        0,
+        -1,
+        0
+      ],
+      "angle": 0.86,
+      "penumbra": 1
     }
   ],
   "atlases": [
@@ -68,25 +127,25 @@
       "file": "annex-codex-0.webp",
       "width": 1840,
       "height": 1840,
-      "scale": 0.45805779099464417,
+      "scale": 9.628844261169434,
       "encoding": "srgb-scale",
-      "bytes": 120464,
+      "bytes": 169710,
       "density": {
         "foreground": {
-          "min": 31.993336059969103,
-          "max": 32.00390180390084,
-          "area": 534.2281226890843,
+          "min": 31.995782672844943,
+          "max": 32.00586875372742,
+          "area": 738.7020480574823,
           "target": 32
         },
         "desk": {
-          "min": 63.99950229587171,
-          "max": 64.00005132211331,
-          "area": 0.7033128790907247,
+          "min": 63.99966079960841,
+          "max": 63.99966079960841,
+          "area": 0.012545018791503066,
           "target": 64
         }
       }
     }
   ],
-  "sourceHash": "619f505d390456b949d7166be9b8a90e005d3ca45d3d6b01793faeaa59b3b9f7",
-  "runtimeModelHash": "afa35054023634f431f6f07be968f700f986d215bd49d2c5f0b8397eae94b76e"
+  "sourceHash": "90cc57fe0f4f4fa78db292a99d64fde4bc2449c394f0fe344e3b3e4d525c1c26",
+  "runtimeModelHash": "1277cd43f9ea011e26a47a4e82d6e65597abb879e1744323774a243557646cbc"
 }

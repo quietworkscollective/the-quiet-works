@@ -5,7 +5,7 @@ import dracoDecoderSource from 'three/addons/libs/draco/gltf/draco_decoder.js?ra
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { transformGeometry } from '../../baked/contract.ts';
-import { ROOM_MODEL_PLACEMENT, type FittingPose, type HitBinding, type SceneMark, type ScenePose } from './contract.ts';
+import { modelPointToRoom, ROOM_MODEL_PLACEMENT, type FittingPose, type HitBinding, type SceneMark, type ScenePose } from './contract.ts';
 
 export interface ModelBindTransform {
   readonly matrix: Matrix4;
@@ -22,6 +22,60 @@ export interface ModelBindTransform {
 export type ModelBindPose = ReadonlyMap<string, ModelBindTransform>;
 
 export { modelPointToRoom, ROOM_MODEL_PLACEMENT } from './contract.ts';
+
+/**
+ * The room's fixed lights, in the room frame. Warm and motivated, as in the shipped rooms: the task
+ * lamp over the bench is the one bright pool, a hood light keeps the tins readable, a low lamp glows
+ * on the rear shelf, and a faint warm fill keeps deep shadow from going flat black.
+ */
+export const ROOM_LIGHTING = {
+  fill: { sky: '#ffe2bd', ground: '#3a2a1c', intensity: 0.09 },
+  lamp: {
+    colour: '#ffcf96',
+    position: modelPointToRoom([0, 2.58, 3.75]),
+    target: modelPointToRoom([0, 0.93, 3.75]),
+    intensity: 26,
+    angle: 0.86,
+  },
+  hood: { colour: '#ffd9ae', position: modelPointToRoom([0, 1.35, 4.7]), intensity: 0.16, distance: 1.8 },
+  shelf: { colour: '#ffbe7d', position: modelPointToRoom([0, 2.25, 6.75]), intensity: 0.4, distance: 2.4 },
+  entry: { colour: '#ffd2a0', position: modelPointToRoom([0, 2.3, 1.4]), intensity: 0.24, distance: 4 },
+} as const;
+
+/** The authored vertical field of view, framed for a window at least as wide as it is tall. */
+export const SCENE_FOV = 48;
+const MIN_HORIZONTAL_FOV = 50;
+const MAX_FOV = 78;
+
+/**
+ * Vertical field of view for a canvas of the given aspect. A tall phone canvas widens it so the
+ * bench keeps its full width in frame; the extra height shows floor and ceiling instead.
+ */
+export function sceneFovFor(aspect: number): number {
+  if (!Number.isFinite(aspect) || aspect <= 0) return SCENE_FOV;
+  const halfHorizontal = Math.tan((MIN_HORIZONTAL_FOV * Math.PI) / 360);
+  const needed = (2 * Math.atan(halfHorizontal / aspect) * 180) / Math.PI;
+  return Math.min(MAX_FOV, Math.max(SCENE_FOV, needed));
+}
+
+/**
+ * Share of a tall canvas's height by which the picture is raised. On a phone the tray and captions
+ * sit over the scene's foot, so the framed subject moves up into the clear part of the canvas.
+ */
+export function sceneLiftFor(aspect: number): number {
+  return Number.isFinite(aspect) && aspect > 0 && aspect < 0.9 ? 0.1 : 0;
+}
+
+/**
+ * Share of the way from the authored camera to its target that a tall canvas steps in. A phone
+ * stands closer to a wide view, so the subject fills the band and the bench's front edge, not bare floor, meets
+ * the tray at the foot.
+ */
+export function sceneDollyFor(aspect: number, distance: number): number {
+  if (!Number.isFinite(aspect) || aspect <= 0 || aspect >= 0.9 || !(distance > 0)) return 0;
+  // A close view is already framed on its subject: never step nearer than 1.3 m.
+  return Math.max(0, Math.min(0.34, 1 - 1.3 / distance));
+}
 
 export function createRoomDracoLoader(): DRACOLoader {
   const draco = new DRACOLoader();
@@ -377,6 +431,10 @@ function bindingOnModelHit(
   byFittingId: ReadonlyMap<string, HitBinding>,
 ): HitBinding | null {
   for (let current: Object3D | null = hitObject; current; current = current.parent) {
+    // A part the model tags with its own fitting answers for it, ahead of the node that carries it.
+    const tagged: unknown = current.userData['fitting'];
+    const taggedBinding = typeof tagged === 'string' ? byFittingId.get(tagged) : undefined;
+    if (taggedBinding) return taggedBinding;
     const fittingId = fittingByNodeName.get(current.name);
     if (fittingId) return byFittingId.get(fittingId) ?? null;
     if (current === modelRoot) break;

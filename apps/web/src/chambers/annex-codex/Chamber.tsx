@@ -134,7 +134,8 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
   const projected = view(state, context);
   const catalog = objectCatalog(state);
   const displayedCaption = systemCaption ?? projected.caption;
-  const selected = projected.objects.find((object) => object.id === state.selectedObject);
+  const selected = projected.objects.find((object) => object.id === state.selectedObject)
+    ?? catalog.flatMap((group) => group.objects).find((object) => object.id === state.selectedObject);
   const controls = projected.controls;
   activateControlRef.current = (control) => {
     play(soundKind(control.controlId));
@@ -247,11 +248,15 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
   useEffect(() => {
     const focusTarget = projected.focusTarget;
     if (!focusTarget) return;
+    // In the scene layouts the selector chips show only with focus and would cover the scene, so a
+    // focus aimed at the selected fitting lands on its first verb in the tray instead.
+    const chip = document.getElementById(`annex-object-${focusTarget}`);
+    const tray = textMode ? null : document.querySelector<HTMLElement>('.annex-codex-action-grid button');
     const element = elementMap.current.get(focusTarget)
       ?? document.getElementById(`annex-control-${focusTarget}`)
-      ?? document.getElementById(`annex-object-${focusTarget}`);
+      ?? (chip ? tray ?? chip : null);
     element?.focus({ preventScroll: true });
-  }, [projected.focusTarget, state.panel, state.overflowOpen]);
+  }, [projected.focusTarget, state.panel, state.overflowOpen, textMode]);
 
   useEffect(() => {
     const keydown = (event: globalThis.KeyboardEvent) => {
@@ -398,6 +403,16 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
     presentationFailed(onContextLost);
   }
 
+  const panelOpen = state.panel ?? (state.overflowOpen ? 'overflow' : null);
+  // One selector list: the three fittings every station can reach, then the fittings in view.
+  const selectors = [
+    ...catalog.flatMap((group) => group.objects).filter((object) => projected.fixedSelectors.includes(object.id)),
+    ...projected.objects,
+  ].filter((object, index, all) => all.findIndex((item) => item.id === object.id) === index);
+  const railLines = projected.rail ? projected.rail.split('\n') : [];
+  // The caption already says a result's opening line; the region below adds the rest.
+  const resultLines = projected.result ? projected.result.split('\n').filter((line) => line !== displayedCaption) : [];
+
   const shell = (
     <section
       className="annex-codex-room"
@@ -405,19 +420,26 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
       data-mode={textMode ? 'text' : 'visual'}
       data-station={state.station}
       data-selected-object={state.selectedObject}
+      data-panel={panelOpen ?? 'none'}
       data-reduced-motion={settings.reducedMotion}
       data-muted={settings.muted}
     >
       <h1 className="annex-codex-sr-only">The Outline Room</h1>
       <p className="annex-codex-sr-only" role="note">Machine-made · Codex / OpenAI. A fictional mechanical installation. No human testimony is represented.</p>
 
-      <header className="annex-codex-exit">
-        <button id="annex-control-leave" type="button" aria-label="Leave" onClick={requestLeave}>
+      <header className="annex-codex-strip">
+        <button id="annex-control-leave" className="annex-codex-leave" type="button" aria-label="Leave" onClick={requestLeave}>
           <span className="annex-codex-exit__verb">Leave</span>
           <span className="annex-codex-exit__destination">Return to the corridor</span>
         </button>
+        <nav className="annex-codex-utilities" aria-label="Room tools">
+          <button id="annex-control-objects" type="button" aria-expanded={state.panel === 'objects'} onClick={() => openPanel('objects')}>Objects</button>
+          <button id="annex-control-hint" type="button" onClick={() => { play('paper'); dispatch({ type: 'activate', objectId: 'hint', controlId: 'hint' }); }}>Hint</button>
+          <button id="annex-control-archive" type="button" aria-expanded={state.panel === 'archive'} onClick={() => openPanel('archive')}>Archive</button>
+        </nav>
       </header>
 
+      <div className="annex-codex-body">
       <section className="annex-codex-scene-band" aria-label="Bench view">
         {textMode ? (
           <div className="annex-codex-text-scene" role="region" aria-label="Workshop catalogue">
@@ -428,7 +450,6 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
               <p>The two tins, glass marks, rolled rims, contents and front drawer lip remain in view.</p>
             )}
             <p>Selected fitting: <strong>{selected?.label ?? 'Tin A'}</strong>.</p>
-            {projected.rail ? <div className="annex-codex-inner-rail" aria-label="Inner rail">{projected.rail.split('\n').map((line) => <p key={line}>{line}</p>)}</div> : null}
           </div>
         ) : (
           <div className="annex-codex-canvas">
@@ -442,79 +463,73 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
               onContextLost={sceneContextLost}
               onError={sceneFailed}
             />
-            {projected.rail ? <div className="annex-codex-inner-rail" aria-label="Inner rail">{projected.rail.split('\n').map((line) => <p key={line}>{line}</p>)}</div> : null}
           </div>
         )}
-        <p className="annex-codex-maker-mark">Machine-made · Codex / OpenAI.</p>
-        <nav className="annex-codex-scene-objects" aria-label="Scene objects">
-          {projected.objects.map((object) => (
-            <button
-              key={object.id}
-              id={`annex-object-${object.id}`}
-              type="button"
-              aria-pressed={state.selectedObject === object.id}
-              aria-label={`${object.label}. ${objectDescription(object.id, state)}`}
-              onClick={() => chooseObject(object.id)}
-            >{object.label}</button>
-          ))}
-        </nav>
+        {state.frame !== 'wide' ? (
+          <button id="annex-control-back-to-station" className="annex-codex-back" type="button" onClick={() => chooseStation(state.station)}>Back to station</button>
+        ) : null}
       </section>
 
-      <section className="annex-codex-feedback" aria-label="Action and result">
-        <p className="annex-codex-caption" role="status" aria-live="polite">{displayedCaption}</p>
-        {projected.result ? <div className="annex-codex-result" aria-label="Result">{projected.result.split('\n').map((line) => <p key={line}>{line}</p>)}</div> : null}
-        {projected.drawerCue ? <p className="annex-codex-drawer-cue">{projected.drawerCue}</p> : null}
-      </section>
-
-      <nav className="annex-codex-fixed-selectors" aria-label="Fixed selectors">
-        {[
-          { id: 'tin-a', label: 'Tin A' },
-          { id: 'tin-b', label: 'Tin B' },
-          { id: 'lid-handle', label: 'Lid handle' },
-        ].map((item) => (
+      <nav className="annex-codex-scene-objects" aria-label="Objects in view">
+        {selectors.map((object) => (
           <button
-            key={item.id}
-            id={`annex-control-${item.id}`}
+            key={object.id}
+            id={`annex-object-${object.id}`}
             type="button"
-            aria-pressed={state.selectedObject === item.id}
-            onClick={() => chooseObject(item.id)}
-          >{item.label}</button>
+            aria-pressed={state.selectedObject === object.id}
+            aria-label={`${object.label}. ${objectDescription(object.id, state)}`}
+            onClick={() => chooseObject(object.id)}
+          >{object.label}</button>
         ))}
       </nav>
 
-      <section className="annex-codex-actions" aria-label={`Actions for ${selected?.label ?? 'the selected object'}`} data-overflow={projected.overflow.length > 0}>
-        {selected ? <h2>{selected.label}</h2> : null}
-        <div className="annex-codex-action-grid">
-          {controls.map((control, index) => (
-            <button
-              key={`slot-${index}`}
-              id={`annex-control-${control.controlId}`}
-              data-control-id={control.controlId}
-              type="button"
-              ref={register(control.controlId)}
-              onKeyDown={(event) => handleControlKeyDown(event, control)}
-              onKeyUp={handleControlKeyUp}
-              onClick={(event) => handleControlClick(event, control)}
-            >{control.label}</button>
-          ))}
-          {projected.overflow.length > 0 ? (
-            <button id="annex-control-more-actions" type="button" onClick={() => openPanel('more-actions')}>More actions</button>
-          ) : null}
-          {state.panel !== 'overflow' ? projected.overflow.map((control, index) => (
-            <button
-              className="annex-codex-desktop-overflow"
-              key={`overflow-desktop-${index}`}
-              id={`annex-control-desktop-${control.controlId}`}
-              type="button"
-              data-control-id={control.controlId}
-              ref={register(control.controlId)}
-              onKeyDown={(event) => handleControlKeyDown(event, control)}
-              onKeyUp={handleControlKeyUp}
-              onClick={(event) => handleControlClick(event, control)}
-            >{control.label}</button>
-          )) : null}
-        </div>
-      </section>
+      <div className="annex-codex-foot">
+        <section className="annex-codex-feedback" aria-label="Action and result">
+          {railLines.length > 0 ? <div className="annex-codex-inner-rail" aria-label="Inner rail">{railLines.map((line) => <p key={line}>{line}</p>)}</div> : null}
+          <p className="annex-codex-caption" role="status" aria-live="polite">{displayedCaption}</p>
+          {resultLines.length > 0 ? <div className="annex-codex-result" aria-label="Result">{resultLines.map((line) => <p key={line}>{line}</p>)}</div> : null}
+          {projected.drawerCue ? <p className="annex-codex-drawer-cue">{projected.drawerCue}</p> : null}
+          {projected.hint ? <p className="annex-codex-hint" aria-live="polite">{projected.hint}</p> : null}
+          {ack ? <p className="annex-codex-ack"><strong>{ack.title}</strong> {ack.stored ? 'Added to Archive' : 'Found — available this visit'}</p> : null}
+        </section>
+
+        <section className="annex-codex-actions" aria-label={`Actions for ${selected?.label ?? 'the selected object'}`} data-overflow={projected.overflow.length > 0}>
+          <div className="annex-codex-selected">
+            {selected ? <h2>{selected.label}</h2> : null}
+            <p>{selected ? objectDescription(selected.id, state) : 'A small working bench with three stations.'}</p>
+          </div>
+          <div className="annex-codex-action-grid">
+            {controls.map((control, index) => (
+              <button
+                key={`slot-${index}`}
+                id={`annex-control-${control.controlId}`}
+                data-control-id={control.controlId}
+                type="button"
+                ref={register(control.controlId)}
+                onKeyDown={(event) => handleControlKeyDown(event, control)}
+                onKeyUp={handleControlKeyUp}
+                onClick={(event) => handleControlClick(event, control)}
+              >{control.label}</button>
+            ))}
+            {projected.overflow.length > 0 ? (
+              <button id="annex-control-more-actions" type="button" aria-expanded={panelOpen === 'overflow'} onClick={() => openPanel('more-actions')}>More actions</button>
+            ) : null}
+            {state.panel !== 'overflow' ? projected.overflow.map((control, index) => (
+              <button
+                className="annex-codex-desktop-overflow"
+                key={`overflow-desktop-${index}`}
+                id={`annex-control-desktop-${control.controlId}`}
+                type="button"
+                data-control-id={control.controlId}
+                ref={register(control.controlId)}
+                onKeyDown={(event) => handleControlKeyDown(event, control)}
+                onKeyUp={handleControlKeyUp}
+                onClick={(event) => handleControlClick(event, control)}
+              >{control.label}</button>
+            )) : null}
+          </div>
+        </section>
+      </div>
 
       <nav className="annex-codex-stations" aria-label="Stations">
         {projected.stations.map((station) => (
@@ -522,18 +537,7 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
         ))}
       </nav>
 
-      <nav className="annex-codex-utilities" aria-label="Room tools">
-        <button id="annex-control-objects" type="button" aria-expanded={state.panel === 'objects'} onClick={() => openPanel('objects')}>Objects</button>
-        <button id="annex-control-hint" type="button" onClick={() => { play('paper'); dispatch({ type: 'activate', objectId: 'hint', controlId: 'hint' }); }}>Hint</button>
-        <button id="annex-control-archive" type="button" aria-expanded={state.panel === 'archive'} onClick={() => openPanel('archive')}>Archive</button>
-      </nav>
-
       <section className="annex-codex-detail" aria-label="Room papers and selected details">
-        {state.frame !== 'wide' ? (
-          <button id="annex-control-back-to-station" className="annex-codex-back" type="button" onClick={() => chooseStation(state.station)}>Back to station</button>
-        ) : null}
-        {projected.hint ? <p className="annex-codex-hint" aria-live="polite">{projected.hint}</p> : null}
-        {ack ? <p className="annex-codex-ack"><strong>{ack.title}</strong> {ack.stored ? 'Added to Archive' : 'Found \u2014 available this visit'}</p> : null}
         {state.panel === 'reader' ? (
           projected.reader ? (
             <article className="annex-codex-reader" aria-labelledby="annex-reader-title">
@@ -610,14 +614,13 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
           </section>
         ) : (
           <div className="annex-codex-default-detail">
-            <p>{selected ? objectDescription(selected.id, state) : 'A small working bench with three stations.'}</p>
             {text?.retry ? <button id="annex-control-retry-3d" type="button" onClick={doRetry}>Retry 3D</button> : null}
             {projected.reader ? <p>{projected.reader.title}</p> : null}
           </div>
         )}
       </section>
-
-      <div className="annex-codex-safe-area" aria-hidden="true" />
+      <p className="annex-codex-maker-mark">Machine-made · Codex / OpenAI.</p>
+      </div>
     </section>
   );
 

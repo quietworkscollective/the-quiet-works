@@ -5,6 +5,7 @@ import { createElement, type ReactNode } from 'react';
 import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
 import type { FittingPose, HitBinding, ScenePose } from './contract.ts';
 import { AnnexCodexScene, applyAnchoredFittingPose, applyFittingPose, attachHitInteractions, mergeStaticMeshesByMaterial, prepareRoomModel, ROOM_MODEL_PLACEMENT, waxInstancesFor } from './scene.tsx';
+import { SCENE_FOV, sceneDollyFor, sceneFovFor, sceneLiftFor } from './scene-model.ts';
 
 vi.mock('@react-three/fiber', async () => {
   const React = await import('react');
@@ -19,11 +20,13 @@ vi.mock('@react-three/fiber', async () => {
       React.useEffect(() => { onCreated?.(); }, [onCreated]);
       return React.createElement('div', { 'data-testid': 'renderer-stub' }, fallback, children);
     },
-    useThree: () => ({ camera, gl, invalidate, scene }),
+    useThree: () => ({ camera, gl, invalidate, scene, size: { width: 100, height: 100 } }),
   };
 });
 
 vi.mock('../../baked/BakedSpace.tsx', () => ({ BakedSpace: () => null }));
+// The finishing stack needs a real renderer; this file tests fittings and input only.
+vi.mock('../../look/index.ts', async (original) => ({ ...await original<typeof import('../../look/index.ts')>(), LookStack: () => null }));
 
 function fittingPose(overrides: Partial<FittingPose> = {}): FittingPose {
   return {
@@ -201,6 +204,47 @@ describe('annex-codex scene fitting and hit input', () => {
 
     expect(onHit).toHaveBeenCalledExactlyOnceWith(fixture.binding);
     cleanup();
+  });
+
+  it('lets a touch that just misses a fitting take it, and leaves a mouse exact', () => {
+    const fixture = interactionFixture();
+    const onHit = vi.fn();
+    const cleanup = attachHitInteractions({
+      ...fixture,
+      getBindings: () => fixture.bindings,
+      onHit,
+      invalidate: vi.fn(),
+    });
+
+    // The fitting spans about 39 to 61 px of the 100 px canvas; 70 px is a fingertip's miss.
+    fixture.surface.dispatchEvent(pointer('pointerdown', 3, 'mouse', 70, 50));
+    fixture.surface.dispatchEvent(pointer('pointerup', 3, 'mouse', 70, 50));
+    expect(onHit).not.toHaveBeenCalled();
+
+    fixture.surface.dispatchEvent(pointer('pointerdown', 4, 'touch', 70, 50));
+    fixture.surface.dispatchEvent(pointer('pointerup', 4, 'touch', 70, 50));
+    expect(onHit).toHaveBeenCalledExactlyOnceWith(fixture.binding);
+
+    fixture.surface.dispatchEvent(pointer('pointerdown', 5, 'touch', 95, 50));
+    fixture.surface.dispatchEvent(pointer('pointerup', 5, 'touch', 95, 50));
+    expect(onHit).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it('widens the field of view on a tall canvas and keeps the authored one on a wide canvas', () => {
+    expect(sceneFovFor(16 / 9)).toBe(SCENE_FOV);
+    expect(sceneFovFor(1040 / 844)).toBe(SCENE_FOV);
+    const phone = sceneFovFor(390 / 620);
+    expect(phone).toBeGreaterThan(SCENE_FOV);
+    const horizontal = (2 * Math.atan(Math.tan((phone * Math.PI) / 360) * (390 / 620)) * 180) / Math.PI;
+    expect(horizontal).toBeCloseTo(50, 5);
+    expect(sceneFovFor(0.2)).toBe(78);
+    expect(sceneFovFor(0)).toBe(SCENE_FOV);
+    expect(sceneLiftFor(390 / 620)).toBeGreaterThan(0);
+    expect(sceneLiftFor(1040 / 844)).toBe(0);
+    expect(sceneDollyFor(390 / 620, 3.9)).toBeCloseTo(0.34, 5);
+    expect(sceneDollyFor(390 / 620, 0.93)).toBe(0);
+    expect(sceneDollyFor(1040 / 844, 3.9)).toBe(0);
   });
 
   it('does not report a Canvas fallback as a presentation failure when the renderer is ready', () => {

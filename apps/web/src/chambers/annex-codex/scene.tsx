@@ -1,12 +1,13 @@
 import { Canvas, useThree } from '@react-three/fiber';
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
-import { BufferGeometry, Color, Group, type Camera, InstancedMesh, Material, Mesh, MeshBasicMaterial, Object3D, Raycaster, SphereGeometry, Texture, Vector2 } from 'three';
+import { BufferGeometry, Color, Group, type Camera, InstancedMesh, Material, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Raycaster, SphereGeometry, SpotLight, Texture, Vector2 } from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedSpace } from '../../baked/BakedSpace.tsx';
+import { EXCHANGE_LOOK, LookStack, type AtmosphereLamp } from '../../look/index.ts';
 import { usesLightmaps } from '../../baked/runtime.ts';
 import { chooseQuality, rendererName } from '../../corridor/world/quality.ts';
 import type { FittingPose, HitBinding, SceneMark, SceneMaterial, SceneRendererProps, SceneShape, Vector3 } from './contract.ts';
-import { applyAnchoredFittingPose, applyFittingPose, applyModelFittingPoses, applyModelNodeVisibility, createRoomDracoLoader, fittingDrawingState, hitBindingForRay, parseRoomModel, prepareRoomModel, proceduralMarksForModel, ROOM_MODEL_PLACEMENT } from './scene-model.ts';
+import { applyAnchoredFittingPose, applyFittingPose, applyModelFittingPoses, applyModelNodeVisibility, createRoomDracoLoader, fittingDrawingState, hitBindingForRay, parseRoomModel, prepareRoomModel, proceduralMarksForModel, ROOM_LIGHTING, ROOM_MODEL_PLACEMENT, SCENE_FOV, sceneDollyFor, sceneFovFor, sceneLiftFor } from './scene-model.ts';
 import type { ModelBindPose } from './scene-model.ts';
 
 export { applyAnchoredFittingPose, applyFittingPose, applyModelFittingPoses, applyModelNodeVisibility, fittingDrawingState, hitBindingForRay, mergeStaticMeshesByMaterial, modelPointToRoom, prepareRoomModel, proceduralMarksForModel, ROOM_MODEL_PLACEMENT } from './scene-model.ts';
@@ -20,6 +21,9 @@ const MATERIALS: Record<SceneMaterial, { colour: string; roughness: number; meta
 };
 
 const TAP_SLOP_PIXELS = 8;
+/** A fingertip covers more than a pixel: a touch that misses every fitting takes the nearest one on these rings. */
+const TOUCH_REACH_PIXELS = [12, 24] as const;
+const TOUCH_REACH_STEPS = 8;
 
 function Shape({ shape }: { shape: SceneShape }) {
   if (shape === 'sphere') return <sphereGeometry args={[0.5, 16, 12]} />;
@@ -88,16 +92,29 @@ export function attachHitInteractions({ surface, camera, scene, getBindings, get
   const pointer = new Vector2();
   let held: { readonly pointerId: number; readonly x: number; readonly y: number; readonly binding: HitBinding } | null = null;
 
-  function bindingAt(event: Pick<PointerEvent, 'clientX' | 'clientY'>): HitBinding | null {
+  function bindingAtPoint(clientX: number, clientY: number): HitBinding | null {
     const bounds = surface.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) return null;
     pointer.set(
-      ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
-      1 - ((event.clientY - bounds.top) / bounds.height) * 2,
+      ((clientX - bounds.left) / bounds.width) * 2 - 1,
+      1 - ((clientY - bounds.top) / bounds.height) * 2,
     );
     raycaster.setFromCamera(pointer, camera);
     const model = getModel?.();
     return hitBindingForRay(raycaster, scene, getBindings(), model?.root ?? null, model?.nodeByFitting, model?.proxyFittingIds);
+  }
+
+  function bindingAt(event: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>): HitBinding | null {
+    const direct = bindingAtPoint(event.clientX, event.clientY);
+    if (direct || event.pointerType !== 'touch') return direct;
+    for (const reach of TOUCH_REACH_PIXELS) {
+      for (let step = 0; step < TOUCH_REACH_STEPS; step += 1) {
+        const angle = (step / TOUCH_REACH_STEPS) * Math.PI * 2;
+        const near = bindingAtPoint(event.clientX + Math.cos(angle) * reach, event.clientY + Math.sin(angle) * reach);
+        if (near) return near;
+      }
+    }
+    return null;
   }
 
   function clearHeld(): void {
@@ -189,14 +206,32 @@ function SceneHitTesting({
   return null;
 }
 
-function SceneCamera({ position, target }: { position: Vector3; target: Vector3 }) {
-  const { camera, invalidate } = useThree();
-  useEffect(() => {
-    camera.position.fromArray(position);
-    camera.lookAt(...target);
+function frameCamera(camera: Camera, position: Vector3, target: Vector3, width: number, height: number): void {
+  const reach = Math.hypot(target[0] - position[0], target[1] - position[1], target[2] - position[2]);
+  const dolly = height > 0 ? sceneDollyFor(width / height, reach) : 0;
+  camera.position.set(
+    position[0] + (target[0] - position[0]) * dolly,
+    position[1] + (target[1] - position[1]) * dolly,
+    position[2] + (target[2] - position[2]) * dolly,
+  );
+  camera.lookAt(...target);
+  if (camera instanceof PerspectiveCamera) {
+    if (height > 0) {
+      camera.fov = sceneFovFor(width / height);
+      const lift = sceneLiftFor(width / height);
+      if (lift > 0) camera.setViewOffset(width, height, 0, Math.round(height * lift), width, height);
+      else camera.clearViewOffset();
+    }
     camera.updateProjectionMatrix();
+  }
+}
+
+function SceneCamera({ position, target }: { position: Vector3; target: Vector3 }) {
+  const { camera, invalidate, size } = useThree();
+  useEffect(() => {
+    frameCamera(camera, position, target, size.width, size.height);
     invalidate();
-  }, [camera, invalidate, position, target]);
+  }, [camera, invalidate, position, size.height, size.width, target]);
   return null;
 }
 
@@ -360,6 +395,47 @@ function WaxInstances({ marks, colour }: { marks: readonly SceneMark[]; colour: 
   return instances ? <primitive object={instances} dispose={null} /> : null;
 }
 
+/** The room's fixed lights (see ROOM_LIGHTING). All are static, so they stay in the bake's hash. */
+function RoomLights() {
+  const lamp = useMemo(() => {
+    const light = new SpotLight(ROOM_LIGHTING.lamp.colour, ROOM_LIGHTING.lamp.intensity, 0, ROOM_LIGHTING.lamp.angle, 1, 2);
+    light.position.fromArray(ROOM_LIGHTING.lamp.position);
+    light.target.position.fromArray(ROOM_LIGHTING.lamp.target);
+    // The lamp alone casts: the bench top shades its drawers, its foot shelf and the floor below.
+    light.castShadow = true;
+    light.shadow.mapSize.set(1024, 1024);
+    light.shadow.camera.near = 0.4;
+    light.shadow.camera.far = 6;
+    light.shadow.bias = -0.0006;
+    light.shadow.normalBias = 0.02;
+    light.shadow.radius = 4;
+    return light;
+  }, []);
+  useEffect(() => () => lamp.dispose(), [lamp]);
+  return (
+    <>
+      <hemisphereLight args={[ROOM_LIGHTING.fill.sky, ROOM_LIGHTING.fill.ground, ROOM_LIGHTING.fill.intensity]} />
+      <primitive object={lamp} dispose={null} />
+      <primitive object={lamp.target} dispose={null} />
+      {([ROOM_LIGHTING.hood, ROOM_LIGHTING.shelf, ROOM_LIGHTING.entry] as const).map((light) => (
+        <pointLight key={light.position.join(',')} color={light.colour} position={light.position} intensity={light.intensity} distance={light.distance} decay={2} />
+      ))}
+    </>
+  );
+}
+
+/** The shared finishing stack with the room's own numbers: a warm lamp pool, light air, brass that answers. */
+const OUTLINE_ROOM_LOOK = {
+  ...EXCHANGE_LOOK,
+  ao: { ...EXCHANGE_LOOK.ao, radius: 0.24, intensity: 0.34 },
+  bloom: { ...EXCHANGE_LOOK.bloom, strength: 0.12, threshold: 1.25 },
+  environment: { ...EXCHANGE_LOOK.environment, intensity: 0.16 },
+};
+
+const OUTLINE_ROOM_AMBIENCE: readonly AtmosphereLamp[] = [
+  { id: 'task-lamp', kind: 'desk-lamp', position: ROOM_LIGHTING.lamp.position, direction: [0, -1, 0] },
+];
+
 function DevBakeHooks() {
   const { scene, gl, setFrameloop } = useThree();
   useEffect(() => {
@@ -395,15 +471,23 @@ function AnnexCodexLighting({ loadAssets, onReady, onError }: {
   onReady(): void;
   onError(): void;
 }) {
-  const { gl } = useThree();
+  const { gl, scene } = useThree();
   const latest = useRef({ onReady, onError });
   useLayoutEffect(() => { latest.current = { onReady, onError }; }, [onError, onReady]);
   const bakedReady = useCallback(() => {
     const bakeDisabled = import.meta.env.DEV && new URLSearchParams(location.search).get('bake') === 'off';
     const expected = usesLightmaps(chooseQuality(rendererName(gl.getContext()))) && !bakeDisabled;
+    // The lightmapped copies arrive with the bake; every opaque mesh then casts and takes the lamp's shadow.
+    scene.traverse((node) => {
+      if (!(node instanceof Mesh) || node instanceof InstancedMesh) return;
+      const material = Array.isArray(node.material) ? node.material[0] : node.material;
+      const solid = material !== undefined && !material.transparent && material.opacity >= 1;
+      node.castShadow = solid;
+      node.receiveShadow = solid;
+    });
     if (expected && gl.domElement.dataset['baked'] !== 'annex-codex') latest.current.onError();
     else latest.current.onReady();
-  }, [gl, loadAssets]);
+  }, [gl, loadAssets, scene]);
   return <BakedSpace space="annex-codex" {...(loadAssets ? { loadAssets } : {})} onReady={bakedReady} />;
 }
 
@@ -424,7 +508,7 @@ class SceneErrorBoundary extends Component<{ onError(): void; readonly children:
 }
 
 /** Data-only scene renderer. It contains no room labels, object order, or interaction rules. */
-export function AnnexCodexScene({ pose, onHit, onReady, onContextLost, onError, modelDataUrl, loadBakedAssets }: SceneRendererProps) {
+export function AnnexCodexScene({ pose, reducedMotion, onHit, onReady, onContextLost, onError, modelDataUrl, loadBakedAssets }: SceneRendererProps) {
   const [modelReady, setModelReady] = useState(modelDataUrl === undefined);
   const [modelLoaded, setModelLoaded] = useState(false);
   const [modelRoot, setModelRoot] = useState<Object3D | null>(null);
@@ -449,17 +533,17 @@ export function AnnexCodexScene({ pose, onHit, onReady, onContextLost, onError, 
       <div className="annex-codex-scene" aria-hidden="true">
         <Canvas
           frameloop="demand"
+          shadows
           dpr={[1, 1.5]}
-          camera={{ position: pose.camera.position, fov: 48, near: 0.1, far: 50 }}
+          camera={{ position: pose.camera.position, fov: SCENE_FOV, near: 0.1, far: 50 }}
           onCreated={() => {
             setRendererCreated(true);
             if (!modelDataUrl && !loadBakedAssets) onReady();
           }}
           fallback={<div role="img" aria-label="3D view unavailable" />}
         >
-          <color attach="background" args={[new Color('#d5d4ce')]} />
-          <ambientLight intensity={0.7} />
-          <directionalLight position={[3, 5, 2]} intensity={1.1} />
+          <color attach="background" args={[new Color('#0b0907')]} />
+          <RoomLights />
           <SceneCamera position={pose.camera.position} target={pose.camera.target} />
           <ContextSignals onContextLost={onContextLost} />
           <DevBakeHooks />
@@ -489,6 +573,7 @@ export function AnnexCodexScene({ pose, onHit, onReady, onContextLost, onError, 
           />)}
           <WaxInstances marks={marks} colour="dark" />
           <WaxInstances marks={marks} colour="light" />
+          <LookStack profile={OUTLINE_ROOM_LOOK} reducedMotion={reducedMotion} lamps={OUTLINE_ROOM_AMBIENCE} />
         </Canvas>
       </div>
     </SceneErrorBoundary>

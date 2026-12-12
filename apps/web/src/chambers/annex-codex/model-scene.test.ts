@@ -4,7 +4,7 @@ import { Worker as ThreadWorker } from 'node:worker_threads';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Box3, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Raycaster, SphereGeometry, Vector3 } from 'three';
-import { applyAnchoredFittingPose, applyModelFittingPoses, createRoomDracoLoader, hitBindingForRay, parseRoomModel, prepareRoomModel, proceduralMarksForModel, ROOM_MODEL_PLACEMENT } from './scene-model.ts';
+import { applyAnchoredFittingPose, applyModelFittingPoses, createRoomDracoLoader, fittingDrawingState, hitBindingForRay, parseRoomModel, prepareRoomModel, proceduralMarksForModel, ROOM_MODEL_PLACEMENT } from './scene-model.ts';
 import { initialState, restore, step, view as runtimeView } from './model.ts';
 import { sceneFor } from './scene.ts';
 
@@ -709,6 +709,42 @@ describe('loaded room model', () => {
       pose.modelNodeByFitting ?? {},
       pose.modelProxyFittingIds ?? Object.keys(pose.modelNodeByFitting ?? {}),
     )).toEqual({ fittingId: 'tin-a', objectId: 'tin-a' });
+  });
+
+  it('shows none of the tin contents above the closed lids', () => {
+    const { modelRoot } = runtimeModel();
+    const pose = sceneFor({ ...initialState(), station: 'specimen-hood' }, true);
+    prepareRoomModel(modelRoot, pose, pose.fittings);
+    const showing: string[] = [];
+    modelRoot.traverse((node) => {
+      if (node instanceof Mesh && !node.name.startsWith('Static_') && /bowl|cloth|cotton|boat|mast/i.test(node.name) && visibleThroughAncestors(node)) showing.push(node.name);
+    });
+    expect(showing).toEqual([]);
+  });
+
+  it('draws no stand-in primitive at the hood once the model is loaded', () => {
+    const pose = sceneFor({ ...initialState(), station: 'specimen-hood', lids: 'open' }, true);
+    for (const fittingId of ['inner-rail', 'boat-cradle']) {
+      expect(fittingDrawingState(fittingId, true, pose.modelNodeByFitting ?? {}, pose.modelProxyFittingIds), fittingId)
+        .toEqual({ colorWrite: false, depthWrite: false });
+    }
+  });
+
+  it('resolves a tap on the open drawer\'s record sheet to the trial record', () => {
+    const { scene, modelRoot } = runtimeModel(true);
+    const pose = sceneFor({ ...initialState(), station: 'service-drawer', drawer: 'open' }, true);
+    const rest = sceneFor(initialState(), true);
+    prepareRoomModel(modelRoot, pose, rest.fittings);
+    modelRoot.updateMatrixWorld(true);
+    const ray = rayThroughNodeCenter(modelRoot, 'Trial_record_sheet', pose.camera.position);
+    expect(hitBindingForRay(
+      ray,
+      scene,
+      pose.hitBindings,
+      modelRoot,
+      pose.modelNodeByFitting ?? {},
+      pose.modelProxyFittingIds ?? Object.keys(pose.modelNodeByFitting ?? {}),
+    )).toEqual({ fittingId: 'trial-record', objectId: 'trial-record' });
   });
 
   it('resolves a ray through Blue ceramic bowl to bowl-and-cotton from the arrival camera', () => {
