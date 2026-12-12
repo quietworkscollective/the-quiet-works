@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { chamberById } from '@tqw/engine';
 import { COPY } from '../src/chambers/great-atrium/copy.ts';
 import { measureAssetBudgets } from '../scripts/asset-budgets.mjs';
@@ -10,8 +10,19 @@ import { action, atrium, enterAtrium, readAction, selectObject, solveCircuit } f
 import { activateDoor, door, openMenu, expectSpine } from './helpers.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const DIST = path.join(WEB_ROOT, 'dist');
-const MANIFEST = path.join(DIST, '.vite', 'manifest.json');
+// The production config serves dist; the released-authored config serves dist-authored, a separate
+// build with its own file hashes. The manifest checks must read the build that is actually served.
+const BUILDS = ['dist', 'dist-authored'].map((name) => path.join(WEB_ROOT, name));
+
+async function servedBuild(page: Page): Promise<{ dist: string; manifest: string } | null> {
+  const served = await (await page.request.get('/index.html')).text();
+  for (const dist of BUILDS) {
+    const index = path.join(dist, 'index.html');
+    const manifest = path.join(dist, '.vite', 'manifest.json');
+    if (existsSync(index) && existsSync(manifest) && readFileSync(index, 'utf8') === served) return { dist, manifest };
+  }
+  return null;
+}
 const ATRIUM = chamberById('great-atrium');
 
 test('the open corridor door, Notice 003 and direct address all enter the Atrium', async ({ page }) => {
@@ -134,8 +145,9 @@ test('global Archive reread opens the direct Atrium record', async ({ page }) =>
 });
 
 test('the ordinary production route loads its registered room chunk and runtime model', async ({ page }) => {
-  test.skip(!existsSync(MANIFEST), 'the production build manifest is required for the preload contract');
-  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, { file: string }>;
+  const build = await servedBuild(page);
+  test.skip(!build, 'the served build manifest is required for the preload contract');
+  const manifest = JSON.parse(readFileSync(build!.manifest, 'utf8')) as Record<string, { file: string }>;
   const entry = manifest['src/chambers/great-atrium/index.ts'];
   expect(entry?.file).toBeTruthy();
   const requests: string[] = [];
@@ -149,14 +161,15 @@ test('the ordinary production route loads its registered room chunk and runtime 
 });
 
 test('cold route files match the direct build manifest and fresh requests through the full reveal', async ({ page }, testInfo) => {
-  test.skip(!existsSync(MANIFEST), 'the cold-route build manifest is required for this production check');
-  const budget = measureAssetBudgets(DIST);
+  const build = await servedBuild(page);
+  test.skip(!build, 'the served build manifest is required for this production check');
+  const budget = measureAssetBudgets(build!.dist);
   expect(budget.greatAtriumColdVisit.gzipBytes).toBeLessThan(3_000_000);
   // The static graph is the visit's upper bound. It holds the poster for each orientation, every
   // face the stylesheet declares and each lazily imported chunk, and one visit fetches only those
   // it uses: the visit must stay inside the graph and must fetch the room's own chunk and atlas.
   const routePaths = new Set([...budget.greatAtriumColdVisit.files].map((file) => `/${file}`));
-  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, { file: string }>;
+  const manifest = JSON.parse(readFileSync(build!.manifest, 'utf8')) as Record<string, { file: string }>;
   const roomChunk = `/${manifest['src/chambers/great-atrium/index.ts']!.file}`;
 
   const transfers = new Map<string, { raw: number; gzip: number }>();
