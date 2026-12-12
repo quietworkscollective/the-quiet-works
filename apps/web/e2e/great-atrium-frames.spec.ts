@@ -161,6 +161,9 @@ test('projected destination keys and the drawn strokes accept real canvas input'
   expect(proofOverlaps).toBe(false);
   await capture(page, testInfo, 'returned-proof-leaders');
 
+  // Strokes, keys and camera travel ease over up to about a second and a half: wait for the room
+  // to report that every motion has finished before checking that it holds still.
+  await expect(page.locator('.ga-canvas')).toHaveAttribute('data-motion', 'false', { timeout: 10_000 });
   await settleFrames(page);
   const before = decodePng(await canvas(page).screenshot());
   await settleFrames(page);
