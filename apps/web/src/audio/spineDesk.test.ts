@@ -5,7 +5,7 @@
  * with which a source reaches the speakers at a given time.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { replyFor, type Cue, type SpineCue } from '@tqw/engine';
+import { CHAMBERS, replyFor, type Cue, type SpineCue } from '@tqw/engine';
 import { createSoundDesk } from './soundDesk.ts';
 import type { SoundRoom } from './types.ts';
 import {
@@ -181,12 +181,15 @@ describe('rooms', () => {
     expect(loudest(tone, 10)).toBeLessThan(full * 0.01);
   });
 
-  it('treats every sealed chamber as the corridor: no room tone of its own is built for a door that does not open', () => {
-    for (const id of ['great-atrium'] as const) {
+  const sealedChambers = CHAMBERS.filter((chamber) => chamber.status === 'sealed').map((chamber) => chamber.id);
+
+  // Every chamber is open at present; the guard runs again as soon as a sealed door is added.
+  it.skipIf(sealedChambers.length === 0)('treats every sealed chamber as the corridor: no room tone of its own is built for a door that does not open', () => {
+    for (const id of sealedChambers) {
       FakeAudioContext.instances = [];
       const { desk, ctx } = unlocked('certification-office');
       ctx.currentTime = 10;
-      desk.setRoom(id);
+      desk.setRoom(id as SoundRoom);
       expect(loudest(officeSources(ctx), 11.5), id).toBeLessThan(SILENT);
       expect(loudest(toneSources(ctx), 11.5), id).toBeGreaterThan(PRESENT);
     }
