@@ -70,7 +70,7 @@ function roomProps(overrides: Partial<ChamberProps> = {}): ChamberProps {
 }
 
 function fixed(name: string): HTMLElement {
-  return within(screen.getByRole('navigation', { name: 'Fixed selectors' })).getByRole('button', { name });
+  return within(screen.getByRole('navigation', { name: 'Objects in view' })).getByRole('button', { name: new RegExp(`^${name}\\.`) });
 }
 
 function solvePrimary(): void {
@@ -243,6 +243,15 @@ describe('room-owned chamber surface', () => {
     expect(grid?.classList.contains('annex-codex-action-grid')).toBe(true);
     expect([...grid!.querySelectorAll('[data-control-id]')].map((control) => control.getAttribute('data-control-id')))
       .toEqual(controls.map((control) => control.controlId));
+  });
+
+  it('keeps focus on a tray control, not a selector chip, when the scene view opens the drawer', async () => {
+    render(<Chamber {...roomProps({ text: null })} />);
+    const stations = screen.getByRole('navigation', { name: 'Stations' });
+    fireEvent.click(within(stations).getByRole('button', { name: 'Service drawer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open service drawer' }));
+    await waitFor(() => expect(document.activeElement?.closest('.annex-codex-action-grid')).not.toBeNull());
+    expect(document.activeElement?.closest('.annex-codex-scene-objects')).toBeNull();
   });
 
   it('returns reader focus to its opener, then routes Leave through one handler', async () => {

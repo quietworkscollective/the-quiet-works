@@ -80,7 +80,13 @@ const MODEL_PROXY_ANCHOR_BY_FITTING = {
 } as const;
 
 const MODEL_NODE_MAP = { ...MODEL_NODE_BY_FITTING, ...MODEL_PROXY_ANCHOR_BY_FITTING };
-const MODEL_PROXY_FITTING_IDS = [...Object.keys(MODEL_NODE_BY_FITTING), 'portrait-plate'];
+/** Fittings the model draws itself. The drawer's contents are modelled inside the ServiceDrawer node. */
+const MODEL_PROXY_FITTING_IDS = [
+  ...Object.keys(MODEL_NODE_BY_FITTING), 'portrait-plate',
+  'trial-record', 'metal-clip', 'drawer-tab', 'spare-socket', 'spare-pin',
+  // The open tins show the model's own boat and bowl; no stand-in bar or cradle is drawn over them.
+  'inner-rail', 'boat-cradle',
+];
 
 const MODEL_POSE_FITTING_IDS = [
   'pane-left', 'pane-right', 'tin-a-lid', 'wooden-boat', 'tin-b-lid',
@@ -92,9 +98,9 @@ type CameraFrameId = BenchStateInternal['station'] | 'boat-close' | 'shoe-close'
 const CAMERA_FRAMES: Readonly<Record<CameraFrameId, { readonly position: Vector3; readonly target: Vector3 }>> = {
   pantograph: { position: [0, 1.8, 3.6], target: [0, 1.0339885, -0.2149995] },
   'specimen-hood': { position: [0, 2.2350302, 0.8499999], target: [0, 1.2350302, -1.1500001] },
-  'service-drawer': { position: [-1.6000000, 0.8652, 2.31742], target: [-1.2000001, 0.5299947, 0.46000004] },
-  'boat-close': { position: [-1.2, 3, -2], target: [0.3862495, 1.19375, -1.1995002] },
-  'shoe-close': { position: [-1, 2.5, 1], target: [-1.2005857, 1.0226651, 0.4545009] },
+  'service-drawer': { position: [-1.42, 0.982, 1.906], target: [-1.2, 0.595, 1.085] },
+  'boat-close': { position: [-1.2, 3, -2], target: [0.3873223, 1.152, -1.1973224] },
+  'shoe-close': { position: [-1.39, 1.45, 1.85], target: [-1.1403662, 0.8555, 1.3003659] },
 };
 
 const PLATE_CLOSE_CAMERA_BY_OBJECT: Readonly<Record<string, { readonly position: Vector3; readonly target: Vector3 }>> = {
@@ -119,7 +125,7 @@ export function sceneFor(
     : closeShoe ? CAMERA_FRAMES['shoe-close']
       : closePlate ? PLATE_CLOSE_CAMERA_BY_OBJECT[state.selectedObject] ?? defaultCamera
         : CAMERA_FRAMES[state.station];
-  const drawerSlide = state.drawer === 'open' ? (0.65 - 0.28) / 2 : 0;
+  const drawerSlide = state.drawer === 'open' ? 0.34 : 0;
 
   const fittings: FittingPose[] = [
     fitting({ id: 'oak-workbench', shape: 'box', material: 'wood', position: [0, -0.05, 0.08], scale: [3.2, 0.18, 1.18] }, state.selectedObject),
@@ -148,7 +154,7 @@ export function sceneFor(
     fitting({ id: 'trial-record', shape: 'box', material: 'paper', position: [-1.2, 0.86, 0.47], scale: [0.34, 0.035, 0.14], visible: state.drawer === 'open' }, state.selectedObject),
     fitting({ id: 'metal-clip', shape: 'box', material: 'brass', position: [-1.2, 0.89, 0.45], scale: [0.1, 0.05, 0.08], visible: state.drawer === 'open' }, state.selectedObject),
     fitting({ id: 'drawer-tab', shape: 'box', material: 'paper', position: [-1.2, state.revealed ? 0.82 : 0.64, 0.39], scale: [0.2, 0.05, 0.07], visible: state.revealed }, state.selectedObject),
-    fitting({ id: 'guide-shoe', shape: 'box', material: 'brass', position: [state.shoe === 'socket' ? 0.45 : -0.15, -0.07, 0.57], scale: [0.39, 0.1, 0.15], visible: state.drawer === 'open' || state.shoe === 'socket' }, state.selectedObject),
+    fitting({ id: 'guide-shoe', shape: 'box', material: 'brass', position: [state.shoe === 'socket' ? -0.055 : -0.15, -0.07, 0.57], scale: [0.39, 0.1, 0.15], visible: state.drawer === 'open' }, state.selectedObject),
     fitting({ id: 'spare-socket', shape: 'cylinder', material: 'brass', position: [-1.1, 0.87, 0.46], scale: [0.13, 0.045, 0.13], visible: state.drawer === 'open' }, state.selectedObject),
     fitting({ id: 'spare-pin', shape: 'cylinder', material: 'brass', position: [-1.3, 0.85, 0.46], scale: [0.035, 0.27, 0.035], visible: state.drawer === 'open' }, state.selectedObject),
     fitting({ id: 'ratio-plate', shape: 'box', material: 'paper', position: [-0.95, 1.42, -0.02], scale: [0.48, 0.1, 0.045] }, state.selectedObject),
