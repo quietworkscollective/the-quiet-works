@@ -13,14 +13,7 @@ async function enterRoom(page: Page, text = false): Promise<void> {
 }
 
 async function solve(page: Page): Promise<void> {
-  const first = room(page).getByRole('button', { name: 'Trace tin A', exact: true });
-  // A closing menu leaves the game layer over the tray for a frame; a click retried through it
-  // scrolls the page. Wait until the button is the element a tap at its centre reaches.
-  await expect.poll(() => first.evaluate((button) => {
-    const box = button.getBoundingClientRect();
-    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-  })).toBe(true);
-  await first.click();
+  await room(page).getByRole('button', { name: 'Trace tin A', exact: true }).click();
   await room(page).getByRole('button', { name: 'Trace tin B', exact: true }).click();
   await room(page).getByRole('button', { name: 'Open lids', exact: true }).click();
   await expect(caption(page)).toHaveText('Matching outlines. Different contents.');
@@ -90,6 +83,13 @@ test('muted 390 by 844 solve keeps the full result and drawer cue readable', asy
   await expect(sound).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Close the menu' }).click();
   await expect(room(page)).toHaveAttribute('data-muted', 'true');
+  // The closing menu leaves the game layer over the tray for a frame; a click retried through it
+  // scrolls the page. Wait until a tap at the first verb's centre reaches it.
+  const first = room(page).getByRole('button', { name: 'Trace tin A', exact: true });
+  await expect.poll(() => first.evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  })).toBe(true);
   await solve(page);
   await expect(room(page).getByRole('region', { name: 'Result' })).toContainText('A holds a wooden boat. B holds a blue bowl in cotton.');
   await expect(room(page).getByLabel('Inner rail', { exact: true })).toBeVisible();
