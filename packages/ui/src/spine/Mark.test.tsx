@@ -99,13 +99,13 @@ describe('the brand files\' licence is a decision, not a proposal', () => {
     entries: Array<{ name: string; pattern: string; source: string; licence: string; licenceFile: string; attribution: string }>;
   };
   const inRepo = manifest.entries.filter((entry) => entry.source === 'in-repo');
-  // In-repo files are the project's own work, CC BY 4.0: the brand files, the posters and baked light atlases.
+  // In-repo files are the project's own work, CC BY 4.0: the brand files, the posters, and the baked light and material atlases.
   const brand = inRepo.filter((entry) => entry.licence === 'CC-BY-4.0');
   // Third-party files kept in this repository name their provider (`third-party:ambientCG`); they are
   // not the project's work, so they are never counted as in-repo.
   const thirdParty = manifest.entries.filter((entry) => entry.source.startsWith('third-party:'));
 
-  it('lists the favicon, the touch icon, the app icon, the hero posters, the share card and the baked light as the in-repo CC BY files, and nothing else', () => {
+  it('lists the favicon, the touch icon, the app icon, the hero posters, the share card, the baked light and the Great Atrium material atlases as the in-repo CC BY files, and nothing else', () => {
     expect(brand.map((entry) => entry.pattern)).toEqual([
       '^favicon\\.svg$',
       '^apple-touch-icon\\.png$',
@@ -113,6 +113,7 @@ describe('the brand files\' licence is a decision, not a proposal', () => {
       '^poster-hero-(?:1440x900|412x915)\\.webp$',
       '^share-unheld-1200x630\\.jpg$',
       '^(?:corridor|office|annex-codex|great-atrium|exchange|apartment)-[0-9]+-[\\w-]+\\.webp$',
+      '^atlas-(?:fittings-base|fittings-orm|hall-base)-[\\w-]+\\.webp$',
     ]);
   });
 

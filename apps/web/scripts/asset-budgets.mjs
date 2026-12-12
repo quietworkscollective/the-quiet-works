@@ -118,13 +118,20 @@ export function measureAssetBudgets(distDir) {
   } else {
     missing.add(`Great Atrium cold route document is missing: ${greatAtriumDocument}`);
   }
-  addManifestGraph(buildManifest, greatAtriumEntry, allFiles, greatAtriumColdVisit.files, missing, new Set(), 'great-atrium');
-  addManifestGraph(buildManifest, greatAtriumBake, allFiles, greatAtriumColdVisit.files, missing, new Set(), 'great-atrium');
+  // The runtime model is inlined into the room chunk (`?url&inline`) and the baked geometry JSON
+  // is bundled into the bake module's chunk, so each must contribute a script of its own.
+  const atriumEntryFiles = new Set();
+  const atriumBakeFiles = new Set();
+  addManifestGraph(buildManifest, greatAtriumEntry, allFiles, atriumEntryFiles, missing, new Set(), 'great-atrium');
+  addManifestGraph(buildManifest, greatAtriumBake, allFiles, atriumBakeFiles, missing, new Set(), 'great-atrium');
+  for (const file of [...atriumEntryFiles, ...atriumBakeFiles]) greatAtriumColdVisit.files.add(file);
   const atriumFiles = [...greatAtriumColdVisit.files];
-  if (!atriumFiles.some(file => /^assets\/great-atrium-runtime[^/]*\.glb\.gz$/i.test(file))) {
-    missing.add('Great Atrium cold route is missing its runtime model');
+  const roomScript = /^assets\/great-atrium-[\w-]+\.js$/i;
+  if (![...atriumEntryFiles].some(file => roomScript.test(file))) {
+    missing.add('Great Atrium cold route is missing its room script (which carries the runtime model)');
   }
-  if (!atriumFiles.some(file => /^assets\/great-atrium-geometry-[\w.-]+\.js$/i.test(file))) {
+  const bakeScript = buildManifest[greatAtriumBake]?.file;
+  if (!bakeScript || !atriumBakeFiles.has(bakeScript)) {
     missing.add('Great Atrium cold route is missing baked geometry');
   }
   if (!atriumFiles.some(file => /^assets\/great-atrium-\d+(?:-[\w-]+)?\.webp$/i.test(file))) {

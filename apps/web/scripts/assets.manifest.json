@@ -204,6 +204,14 @@
       "attribution": "UNHELD baked scene lighting (indirect-light atlases), (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
     },
     {
+      "name": "Great Atrium material atlases",
+      "pattern": "^atlas-(?:fittings-base|fittings-orm|hall-base)-[\\w-]+\\.webp$",
+      "source": "in-repo",
+      "licence": "CC-BY-4.0",
+      "licenceFile": "../../LICENSES/CC-BY-4.0.txt",
+      "attribution": "UNHELD baked material atlases (procedural propkit materials baked in Blender), (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
+    },
+    {
       "name": "Record: satie-gymnopedie-1",
       "pattern": "^satie-gymnopedie-1-[\\w-]+\\.(?:webm|m4a)$",
       "source": "third-party:Musopen",
