@@ -1,124 +1,170 @@
 {
   "version": 1,
   "space": "annex-codex",
-  "hash": "5395242c8c76fc091e19f5991aaf7459a08ecca259a41992cbb8fd8783314774",
-  "materialHash": "e35df2b258fecc52e9681cc1d8dd55694261c1cfc834a4212924bcf8f5f71654",
-  "baselineHash": "6ae8093a47fe927534d0a243eda52279061d4780c04877c096ff789370349637",
+  "hash": "c4d8f46778f5d20f82c69bc465fae8e3eacb3b78f4384076a7ac865854aa89b8",
+  "materialHash": "04195275ed2bfbba7522ddcc02e8f9bb684d4a7d864048482b921d461f431fce",
+  "baselineHash": "76b8aca672b34ebb39d60f407a2c624c07f4c2da5d27a3bcf8b4962f66805704",
   "meshes": [
-    "12d6e899dee14f036776ec2af1803561249eeda4e49519e88e6cf2969618ae5d",
-    "12f88fac415a2274d38b512c3187d52b6b953ba99e3f15899d6dc7377c82dd08",
-    "2a8fea3d52cbaf3e3780a5abadf55d14d6fe09392de51525ec648a50a87e52f4",
-    "2f8a11ad90171033633349cb6caa390d02752aff0b4e47421758afe1d0fd55f2",
-    "420ee1844ab0b268af432431b59a4f0a951225ca7d5fa82d4abcec2177a5ce0d",
-    "448554bab17e5416ddaf593e954e2c6eded85ded280dbe998c68e9ba439af1f3",
-    "47891b75cacc8d0260ba78169ce907383e64bf51c4a032223c845d9aa2372948",
-    "6c6970dae51e81ec1ddf65c94df366b19d1a376152dfeff697eec4f5ca6f3938",
-    "71d9406856b68e97d788c34ad3875bac3970df0d0b43a4e5a14cff6e593e2899",
-    "72ce6ac51de1b2bd2ff18fc2780724aea6efc514c4cbf1ebb07bd47594fe4b5b",
-    "7f6081ee6b362c4d5bc970e5609110fce6d106d8d14b22c4cd5346108aff1754",
-    "812d0697f5abdc99798079dd85602becab7f0e4170a1d47ba13f5cc4afd32ffb",
-    "a69eaa0df26cdab73a587ccc78ecd45efbe7907f5cb8ece9f960ac6cf013697a",
-    "b6a6c359a4d05e0e340e3f0135436490ff8bddc72af39dce97221018ca806c90",
-    "bbf0054a421c266978bb0e1919875417fef7ba1273368cb19bea6d2177527338",
-    "bdbe7045e6b8bbaa7b39b3857259aa9a399cda6bfa7cec4d09b613209bf24f86",
-    "c4d3ad2e7310481a9f4631b2d92f76542cb9bbbacecb10850b18f624507b67b6",
-    "d8ba513e219ddd182eace7d78a76d4c36308da59bbfb57270decd85571795c54",
-    "de202c8c066e6f34dbff4e8a3b14e0a2e91749aa55596346007bddcf4bcc1bae",
-    "efe0d4dc23a4058264f9975a11d8d6ee0e176e0bc68a1a6e660d2ec1bfe77cb7",
-    "fe11cfe4765711b76d91fbafc27c92bfe9658d391b6710d1dbd36d43d8151ed6",
-    "fe6121cc979532855589d967ed430959b27b5905f3e41d5d6efca080cdb199ee"
+    "045e20a34005d8c9341f74355a10a984886a740349820ca5482bf91a68d638ab",
+    "287dc3aaf89b08db610c120b887d2285402445df52c752782caf133906f06a9b",
+    "48b152d772f12a2be936b98f504d029d918868c1d98ccaad9bde17c2434d23e7",
+    "5c5d3d8a6145a0826e5149c37b13cb7694369991cf1dbc50a3785538ad64bbde",
+    "8fd37fea75ed3cb4334a81853f8606be6493f0b17fba033b78ea7b07fa5cb9aa",
+    "a5034bca5d033366e47ffc8437fc7712562f1903e01a4a3670696f914b01dca8",
+    "c93f693f9bc9c3bda2ba1ce0a629e621e4cbf24eaeb8a35939e4bf81dff0419e",
+    "dcdba71493b49022d1fd63ce22f5c6c9b335ada53c7ce61ce458eb40bf3a5f9e",
+    "faaaba09584d6d212e19ee64b5ca98a20e8c26d58a78e087bf1e00fd92849b96"
   ],
   "lazyMeshes": [],
   "lights": [
     {
-      "type": "HemisphereLight",
+      "type": "PointLight",
       "position": [
-        0,
-        1,
-        0
+        -0.2,
+        1.37,
+        -0.07999999999999918
       ],
       "colour": [
-        0.5211557053072107,
-        0.3918389354217357,
-        0.26024678301104176
+        1,
+        0.6159700849592729,
+        0.38173970670117674
+      ],
+      "intensity": 0.85,
+      "distance": 1,
+      "decay": 2,
+      "power": 10.681415022205297
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        -0.28,
+        0.93,
+        1.12
+      ],
+      "colour": [
+        1,
+        0.5478317903064928,
+        0.28856013900993754
       ],
       "intensity": 0.09,
-      "distance": 0,
-      "decay": 2
-    },
-    {
-      "type": "PointLight",
-      "position": [
-        1.7145055188062944e-16,
-        2.3,
-        2.6
-      ],
-      "colour": [
-        1,
-        0.6444796819634361,
-        0.3515325994898463
-      ],
-      "intensity": 0.24,
-      "distance": 4,
+      "distance": 0.55,
       "decay": 2,
-      "power": 3.015928947446201
+      "power": 1.1309733552923256
     },
     {
       "type": "PointLight",
       "position": [
-        5.755839955992561e-16,
-        1.35,
-        -0.7000000000000002
+        -2.64,
+        2.35,
+        -0.7999999999999998
       ],
       "colour": [
         1,
-        0.6938717612856897,
-        0.4232676699760063
+        0.8654956586477645,
+        0.7551359668118964
       ],
-      "intensity": 0.16,
+      "intensity": 1.2,
+      "distance": 3.2,
+      "decay": 2,
+      "power": 15.079644737231007
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        0.2,
+        1.37,
+        -0.07999999999999918
+      ],
+      "colour": [
+        1,
+        0.6159700849592729,
+        0.38173970670117674
+      ],
+      "intensity": 0.85,
+      "distance": 1,
+      "decay": 2,
+      "power": 10.681415022205297
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        0.78,
+        0.93,
+        1.2999999999999998
+      ],
+      "colour": [
+        1,
+        0.5478317903064928,
+        0.28856013900993754
+      ],
+      "intensity": 0.3,
+      "distance": 0.9,
+      "decay": 2,
+      "power": 3.7699111843077517
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        2.9400000000000004,
+        1.455,
+        1.4500000000000002
+      ],
+      "colour": [
+        1,
+        0.8062739896762322,
+        0.6631998270682881
+      ],
+      "intensity": 0.22,
       "distance": 1.8,
       "decay": 2,
-      "power": 2.0106192982974678
-    },
-    {
-      "type": "PointLight",
-      "position": [
-        8.266365894244634e-16,
-        2.25,
-        -2.75
-      ],
-      "colour": [
-        1,
-        0.514917665367466,
-        0.20507873637973145
-      ],
-      "intensity": 0.4,
-      "distance": 2.4,
-      "decay": 2,
-      "power": 5.026548245743669
+      "power": 2.764601535159018
     },
     {
       "type": "SpotLight",
       "position": [
-        4.592425496802575e-16,
-        2.58,
-        0.25
+        -0.42,
+        1.52,
+        0.43999999999999995
       ],
       "colour": [
         1,
-        0.623960391667596,
-        0.3049873140591091
+        0.6654578251246527,
+        0.452376416642919
       ],
-      "intensity": 26,
+      "intensity": 18,
+      "distance": 2.4,
+      "decay": 2,
+      "power": 56.548667764616276,
+      "direction": [
+        0.5247831022101596,
+        -0.8368162981189031,
+        0.1560165979543716
+      ],
+      "angle": 0.8028514559173916,
+      "penumbra": 1
+    },
+    {
+      "type": "SpotLight",
+      "position": [
+        -4.6,
+        2.86,
+        0.10000000000000009
+      ],
+      "colour": [
+        1,
+        0.7450427715443478,
+        0.5700019491349212
+      ],
+      "intensity": 28,
       "distance": 0,
       "decay": 2,
-      "power": 81.68140899333463,
+      "power": 87.96459430051421,
       "direction": [
-        0,
-        -1,
-        0
+        0.8331865131789454,
+        -0.0864045272926314,
+        -0.5462000475284199
       ],
-      "angle": 0.86,
+      "angle": 0.3839724354387525,
       "penumbra": 1
     }
   ],
@@ -127,25 +173,19 @@
       "file": "annex-codex-0.webp",
       "width": 1840,
       "height": 1840,
-      "scale": 9.603827476501465,
+      "scale": 8.4436674118042,
       "encoding": "srgb-scale",
-      "bytes": 169506,
+      "bytes": 136356,
       "density": {
         "foreground": {
-          "min": 31.995067052326334,
-          "max": 32.003883167142874,
-          "area": 738.7020480574846,
+          "min": 31.99826796239927,
+          "max": 32.00788574181643,
+          "area": 563.2337146920587,
           "target": 32
-        },
-        "desk": {
-          "min": 63.99982103842035,
-          "max": 63.99982103842035,
-          "area": 0.012545018791503066,
-          "target": 64
         }
       }
     }
   ],
-  "sourceHash": "ffdc164bf9d42025bd20e11344828c9fc3ffc2869b8483442dbe65c7333d009c",
-  "runtimeModelHash": "4ddc523c9fead1d29022affe64278cda33ffd6ffeb7a1be7bdd28d87636cf2a4"
+  "sourceHash": "f47799d324315e4534cce1320b353027b522ff75544e7e1db0bcfc2878b0fa73",
+  "runtimeModelHash": "a8c765f1c62687c1a1feff4f107d54801f8489a55fe71a7e89ad6e18cd25960b"
 }

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChamberProps, HitBinding } from './contract.ts';
+import type { ChamberProps } from './contract.ts';
 import { availableControls, initialState, step } from './model.ts';
 import { resetRoomVisitForTests } from './Chamber.tsx';
 import Chamber from './Chamber.tsx';
@@ -24,12 +24,10 @@ vi.mock('./model.ts', async (importOriginal) => {
 });
 
 vi.mock('./scene.tsx', () => ({
-  AnnexCodexScene: ({ pose, onHit, onError }: {
-    readonly pose: {
-      readonly camera: { readonly frame: string };
-      readonly hitBindings: readonly HitBinding[];
-    };
-    onHit(binding: HitBinding): void;
+  AnnexCodexScene: ({ pose, focused, onHotspot, onError }: {
+    readonly pose: { readonly view: string; readonly hotspots: readonly string[] };
+    readonly focused?: string | null;
+    onHotspot(objectId: string): void;
     onError(): void;
   }) => {
     const failed = useRef(false);
@@ -39,16 +37,10 @@ vi.mock('./scene.tsx', () => ({
       onError();
     }, [onError]);
     return (
-      <div data-testid="room-scene" data-frame={pose.camera.frame}>
-        <button type="button" data-testid="scene-hit-tin-b" onClick={() => onHit({ fittingId: 'tin-b', objectId: 'tin-b' })}>Test hit</button>
-        <button
-          type="button"
-          data-testid="scene-hit-blue-bowl"
-          onClick={() => {
-            const binding = pose.hitBindings.find((item) => item.fittingId === 'blue-bowl');
-            if (binding) onHit(binding);
-          }}
-        >Test blue bowl hit</button>
+      <div data-testid="room-scene" data-view={pose.view} data-focused={focused ?? ''}>
+        {['tin-a', 'tin-b', 'lid-handle', 'service-drawer', 'bowl-and-cotton', 'bench-base', 'workshop-bay'].map((id) => (
+          <button key={id} type="button" data-testid={`scene-hit-${id}`} onClick={() => onHotspot(id)}>Test hit {id}</button>
+        ))}
       </div>
     );
   },
@@ -144,37 +136,111 @@ describe('room-owned chamber surface', () => {
     expect(bench?.innerHTML).toBe(before);
   });
 
-  it('dispatches the same object selection for a scene hit as its DOM control', () => {
+  const bench = () => screen.getByRole('region', { name: 'The Outline Room' });
+  const status = () => within(bench()).getAllByRole('status')[0]?.textContent;
+
+  it('a tap on a tin in the scene traces it, as its rail verb does', () => {
     render(<Chamber {...roomProps({ text: null })} />);
-    fireEvent.click(fixed('Tin B'));
-    const domResult = {
-      pressed: fixed('Tin B').getAttribute('aria-pressed'),
-      actions: within(screen.getByRole('region', { name: 'Actions for Tin B' }))
-        .getAllByRole('button').map((button) => button.textContent),
-    };
+    fireEvent.click(screen.getByRole('button', { name: 'Trace tin A' }));
+    const railResult = { caption: status(), selected: bench().getAttribute('data-selected-object') };
 
     cleanup();
     resetRoomVisitForTests();
     window.history.replaceState({}, '', window.location.href);
     render(<Chamber {...roomProps({ text: null })} />);
-    fireEvent.click(screen.getByTestId('scene-hit-tin-b'));
-    const hitResult = {
-      pressed: fixed('Tin B').getAttribute('aria-pressed'),
-      actions: within(screen.getByRole('region', { name: 'Actions for Tin B' }))
-        .getAllByRole('button').map((button) => button.textContent),
-    };
+    fireEvent.click(screen.getByTestId('scene-hit-tin-a'));
 
-    expect(hitResult).toEqual(domResult);
+    expect({ caption: status(), selected: bench().getAttribute('data-selected-object') }).toEqual(railResult);
+    expect(railResult.caption).toBe('Tin A traced on the left.');
   });
 
-  it('selects Bowl and cotton when the blue bowl fitting is hit', () => {
+  it('a tap on a tin out of turn is refused in the scene exactly as in the rail', () => {
+    render(<Chamber {...roomProps({ text: null })} />);
+    fireEvent.click(screen.getByTestId('scene-hit-tin-b'));
+    expect(status()).toBe('Trace tin A first.');
+    expect(bench().getAttribute('data-selected-object')).toBe('tin-a');
+  });
+
+  it('three taps in the scene solve the bench, and the camera follows the opened lids to the hood', () => {
+    render(<Chamber {...roomProps({ text: null })} />);
+    fireEvent.click(screen.getByTestId('scene-hit-tin-a'));
+    fireEvent.click(screen.getByTestId('scene-hit-tin-b'));
+    expect(screen.getByTestId('room-scene').getAttribute('data-view')).toBe('bench');
+    fireEvent.click(screen.getByTestId('scene-hit-lid-handle'));
+    expect(status()).toBe('Matching outlines. Different contents.');
+    expect(screen.getByTestId('room-scene').getAttribute('data-view')).toBe('hood');
+  });
+
+  it('a tap on a fitting at another station travels there first and shows its verbs, then acts on the next tap', () => {
+    render(<Chamber {...roomProps({ text: null })} />);
+    fireEvent.click(screen.getByTestId('scene-hit-service-drawer'));
+    expect(screen.getByTestId('room-scene').getAttribute('data-view')).toBe('drawer');
+    expect(screen.getByRole('button', { name: 'Open service drawer' })).toBeTruthy();
+    expect(status()).toBe('Service drawer');
+    fireEvent.click(screen.getByTestId('scene-hit-service-drawer'));
+    expect(status()).toBe('Trial record under the metal clip.');
+  });
+
+  it('an inspection holds its close view until the visitor leaves it', () => {
+    render(<Chamber {...roomProps({ text: null })} />);
+    const view = () => screen.getByTestId('room-scene').getAttribute('data-view');
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect rims' }));
+    expect(view()).toBe('rims');
+    expect(status()).toBe('The guide touches only the rolled rim.');
+    act(() => { vi.useFakeTimers(); vi.advanceTimersByTime(10_000); vi.useRealTimers(); });
+    expect(view()).toBe('rims');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to station' }));
+    expect(view()).toBe('bench');
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect line' }));
+    expect(view()).toBe('pane-left');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(view()).toBe('bench');
+    // A verb that does something leaves the close view for the station's own.
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect line' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trace tin A' }));
+    expect(view()).toBe('bench');
+  });
+
+  it('a tap on the bench base or a wall changes nothing', () => {
+    render(<Chamber {...roomProps({ text: null })} />);
+    const before = bench().innerHTML;
+    fireEvent.click(screen.getByTestId('scene-hit-bench-base'));
+    fireEvent.click(screen.getByTestId('scene-hit-workshop-bay'));
+    expect(bench().innerHTML).toBe(before);
+  });
+
+  it('describes a fitting chosen from the list in plain words, never as an instruction to select it', () => {
+    render(<Chamber {...roomProps()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Objects' }));
+    fireEvent.click(document.getElementById('annex-object-list-bench-base') as HTMLElement);
+    expect(bench().textContent).toContain('The feet beneath the workbench.');
+    expect(bench().textContent).not.toMatch(/Select bench base/i);
+  });
+
+  it('lifts the cloth when the bowl is tapped in the open hood', () => {
     render(<Chamber {...roomProps({ text: null })} />);
     solvePrimary();
 
-    fireEvent.click(screen.getByTestId('scene-hit-blue-bowl'));
+    fireEvent.click(screen.getByTestId('scene-hit-bowl-and-cotton'));
 
-    expect(screen.getByRole('region', { name: 'The Outline Room' }).getAttribute('data-selected-object')).toBe('bowl-and-cotton');
-    expect(screen.getByRole('button', { name: 'Lift cloth edge' })).toBeTruthy();
+    expect(bench().getAttribute('data-selected-object')).toBe('bowl-and-cotton');
+    expect(status()).toBe('Cotton cushions the bowl.');
+    expect(screen.getByRole('button', { name: 'Replace cloth' })).toBeTruthy();
+  });
+
+  it('outlines the selected fitting in the scene while one of its verbs holds keyboard focus', () => {
+    render(<Chamber {...roomProps({ text: null })} />);
+    const verb = screen.getByRole('button', { name: 'Trace tin A' });
+    // A press that lands focus on a verb outlines nothing; arriving there by key does.
+    fireEvent.pointerDown(verb);
+    act(() => { verb.focus(); });
+    expect(screen.getByTestId('room-scene').getAttribute('data-focused')).toBe('');
+    act(() => { verb.blur(); });
+    fireEvent.keyDown(window, { key: 'Tab' });
+    act(() => { verb.focus(); });
+    expect(screen.getByTestId('room-scene').getAttribute('data-focused')).toBe('tin-a');
+    act(() => { verb.blur(); });
+    expect(screen.getByTestId('room-scene').getAttribute('data-focused')).toBe('');
   });
 
   it('refuses a premature B trace and moves focus to the recovery control', async () => {

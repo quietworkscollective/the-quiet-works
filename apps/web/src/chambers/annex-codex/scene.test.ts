@@ -1,271 +1,221 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
-import { createElement, type ReactNode } from 'react';
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
-import type { FittingPose, HitBinding, ScenePose } from './contract.ts';
-import { AnnexCodexScene, applyAnchoredFittingPose, applyFittingPose, attachHitInteractions, mergeStaticMeshesByMaterial, prepareRoomModel, ROOM_MODEL_PLACEMENT, waxInstancesFor } from './scene.tsx';
-import { SCENE_FOV, sceneDollyFor, sceneFovFor, sceneLiftFor } from './scene-model.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
+import { GLOW_NODES, HOTSPOT_NODES, MOVING_NODES, REQUIRED_NODES } from './nodes.ts';
+import { createSetDirector, LID_OPEN_RADIANS } from './pose.ts';
+import { attachScenePointer } from './scene.tsx';
+import { applySetPose, hotspotForRay, hotspotMeshes, mergeStaticMeshesByMaterial, prepareRoomSet } from './scene-model.ts';
+import { STAGE_DATA } from './stage.ts';
+import type { SceneSet } from './contract.ts';
 
-vi.mock('@react-three/fiber', async () => {
-  const React = await import('react');
-  const three = await import('three');
-  const camera = new three.PerspectiveCamera();
-  const scene = new three.Scene();
-  const gl = { domElement: document.createElement('canvas'), getContext: () => ({}) };
-  const invalidate = vi.fn();
+const REST: SceneSet = {
+  left: 'clear', right: 'clear', service: 'clear', catch: 'held', panesTogether: false, lids: 'shut',
+  grip: 'engaged', shoe: 'arm', drawer: 'shut', boat: 'seated', mast: 'folded', cloth: 'tucked',
+};
 
-  return {
-    Canvas: ({ children, fallback, onCreated }: { children?: ReactNode; fallback?: ReactNode; onCreated?: () => void }) => {
-      React.useEffect(() => { onCreated?.(); }, [onCreated]);
-      return React.createElement('div', { 'data-testid': 'renderer-stub' }, fallback, children);
-    },
-    useThree: () => ({ camera, gl, invalidate, scene, size: { width: 100, height: 100 } }),
-  };
-});
-
-vi.mock('../../baked/BakedSpace.tsx', () => ({ BakedSpace: () => null }));
-// The finishing stack needs a real renderer; this file tests fittings and input only.
-vi.mock('../../look/index.ts', async (original) => ({ ...await original<typeof import('../../look/index.ts')>(), LookStack: () => null }));
-
-function fittingPose(overrides: Partial<FittingPose> = {}): FittingPose {
-  return {
-    id: 'node-a',
-    shape: 'box',
-    material: 'neutral',
-    position: [1, 2, 3],
-    rotation: [0.1, 0.2, 0.3],
-    scale: [2, 3, 4],
-    ...overrides,
-  };
+/** A stand-in model: every named node as a small box where the build puts it, static walls beside them. */
+function standInModel(): Group {
+  const root = new Group();
+  const shared = new MeshStandardMaterial();
+  for (const [index, name] of REQUIRED_NODES.entries()) {
+    const node = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new MeshStandardMaterial());
+    // The loader hands back spaces as underscores and keeps the authored name beside them.
+    node.name = name.replaceAll(' ', '_');
+    node.userData['name'] = name;
+    node.position.set(index * 0.3, 1, 0);
+    root.add(node);
+  }
+  for (let index = 0; index < 3; index += 1) {
+    const wall = new Mesh(new BoxGeometry(1, 1, 0.1), shared);
+    wall.name = `wall_${index}`;
+    wall.position.set(index * 2, 1, 5);
+    root.add(wall);
+  }
+  return root;
 }
 
-function pointer(type: string, pointerId: number, pointerType: string, x = 50, y = 50): PointerEvent {
-  const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
-  Object.defineProperties(event, {
-    pointerId: { value: pointerId },
-    pointerType: { value: pointerType },
-  });
-  return event as PointerEvent;
+function poseFor(set: SceneSet) {
+  const director = createSetDirector();
+  director.update(set, null, 0, false);
+  return director.sample(0).pose;
 }
 
-function interactionFixture() {
-  const surface = document.createElement('canvas');
-  vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({
-    x: 0,
-    y: 0,
-    left: 0,
-    top: 0,
-    right: 100,
-    bottom: 100,
-    width: 100,
-    height: 100,
-    toJSON: () => ({}),
-  } as DOMRect);
-
-  const camera = new PerspectiveCamera(48, 1, 0.1, 50);
-  camera.position.set(0, 0, 5);
-  camera.lookAt(0, 0, 0);
-  camera.updateProjectionMatrix();
-  camera.updateMatrixWorld(true);
-
-  const scene = new Scene();
-  const namedNode = new Group();
-  namedNode.name = 'node-a';
-  namedNode.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial()));
-  scene.add(namedNode);
-  scene.updateMatrixWorld(true);
-  const binding: HitBinding = { fittingId: 'node-a', objectId: 'object-a' };
-  return { surface, camera, scene, bindings: [binding] as const, binding };
-}
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
-describe('annex-codex scene fitting and hit input', () => {
-  it('applies a fitting pose to its named node', () => {
-    const node = new Group();
-    node.name = 'node-a';
-
-    applyFittingPose(node, fittingPose({ visible: false }));
-
-    expect(node.position.toArray()).toEqual([1, 2, 3]);
-    expect(node.rotation.toArray().slice(0, 3)).toEqual([0.1, 0.2, 0.3]);
-    expect(node.scale.toArray()).toEqual([2, 3, 4]);
-    expect(node.visible).toBe(false);
+describe('the loaded room set', () => {
+  it('restores the authored node names and joins only the static meshes', () => {
+    const root = standInModel();
+    const set = prepareRoomSet(root);
+    expect(root.getObjectByName('Left ground-glass leaf')).toBeDefined();
+    expect(root.getObjectByName('annex-static-0')).toBeInstanceOf(Mesh);
+    expect(root.getObjectByName('wall_0')).toBeUndefined();
+    for (const name of [...MOVING_NODES, ...GLOW_NODES]) {
+      expect(set.nodes.get(name)?.userData['bake'], name).toBe('dynamic');
+      expect(set.nodes.get(name)?.parent, name).not.toBeNull();
+    }
+    for (const nodes of Object.values(HOTSPOT_NODES)) for (const name of nodes) expect(root.getObjectByName(name), name).toBeDefined();
   });
 
-  it('carries an anchored proxy with its model node pose delta', () => {
-    const roomFrame = new Group();
-    roomFrame.position.fromArray(ROOM_MODEL_PLACEMENT.position);
-    roomFrame.rotation.set(...ROOM_MODEL_PLACEMENT.rotation);
-    roomFrame.scale.fromArray(ROOM_MODEL_PLACEMENT.scale);
-    const modelRoot = new Group();
-    const anchor = new Group();
-    anchor.name = 'anchor-node';
-    anchor.position.set(1, 1, 0);
-    anchor.add(new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
-    modelRoot.add(anchor);
-    roomFrame.add(modelRoot);
-    roomFrame.updateMatrixWorld(true);
-
-    const bindPose = prepareRoomModel(modelRoot, {
-      camera: { frame: 'test', position: [0, 0, 5], target: [0, 0, 0] },
-      fittings: [],
-      modelNodeByFitting: { proxy: 'anchor-node' },
-      marks: [],
-      hitBindings: [],
-    }, []);
-    const proxy = new Group();
-    const pose = fittingPose({ id: 'proxy', position: [1, 1, 2], rotation: [0.1, 0.2, 0.3], scale: [0.4, 0.3, 0.2] });
-
-    applyAnchoredFittingPose(proxy, pose, modelRoot, 'anchor-node', bindPose);
-    const firstPosition = new Vector3().setFromMatrixPosition(proxy.matrix).toArray();
-    anchor.position.x += 0.5;
-    anchor.updateMatrix();
-    modelRoot.updateMatrixWorld(true);
-    applyAnchoredFittingPose(proxy, pose, modelRoot, 'anchor-node', bindPose);
-    const secondPosition = new Vector3().setFromMatrixPosition(proxy.matrix).toArray();
-
-    expect(firstPosition).toEqual([1, 1, 2]);
-    expect(secondPosition[0] - firstPosition[0]).toBeCloseTo(-0.5);
-    expect(secondPosition[1]).toBeCloseTo(firstPosition[1]);
-    expect(secondPosition[2]).toBeCloseTo(firstPosition[2]);
+  it('fails loudly when the model lacks a node the scene moves', () => {
+    const root = standInModel();
+    root.getObjectByName('TinA_Lid')?.removeFromParent();
+    expect(() => prepareRoomSet(root)).toThrow(/TinA_Lid/);
   });
 
-  it('batches wax points into one instanced draw per colour', () => {
-    const points = [[1, 2, 3], [-1, 0, 4]] as const;
-    const instances = waxInstancesFor(points, 'dark');
-    expect(instances).toBeInstanceOf(InstancedMesh);
-    expect(instances?.count).toBe(2);
-    const transform = new Matrix4();
-    instances?.getMatrixAt(0, transform);
-    expect(new Vector3().setFromMatrixPosition(transform).toArray()).toEqual([1, 2, 3]);
-    instances?.geometry.dispose();
-    if (instances?.material instanceof MeshBasicMaterial) instances.material.dispose();
-  });
-
-  it('merges opaque static meshes by material and leaves action targets out', () => {
+  it('leaves a static mesh with live children as their parent', () => {
     const root = new Group();
     const material = new MeshStandardMaterial();
-    const first = new Mesh(new BoxGeometry(), material);
-    first.position.x = -1;
-    const second = new Mesh(new BoxGeometry(), material);
-    second.position.x = 1;
-    const action = new Group();
-    action.userData['actionTarget'] = 'opaque';
-    const actionMesh = new Mesh(new BoxGeometry(), material);
-    action.add(actionMesh);
-    root.add(first, second, action);
-
+    const bench = new Mesh(new BoxGeometry(1, 1, 1), material);
+    bench.name = 'bench';
+    bench.position.set(0, 1, 0);
+    const leg = new Mesh(new BoxGeometry(1, 1, 1), material);
+    const live = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new MeshStandardMaterial());
+    live.name = 'live';
+    live.userData['bake'] = 'dynamic';
+    bench.add(live);
+    root.add(bench, leg);
     mergeStaticMeshesByMaterial(root);
-
-    expect(first.parent).toBeNull();
-    expect(second.parent).toBeNull();
-    expect(root.getObjectByName('annex-static-0')).toBeInstanceOf(Mesh);
-    expect(action.visible).toBe(true);
-    expect(actionMesh.parent).toBe(action);
-    expect(root.getObjectByName('annex-static-0')?.parent).toBe(root);
+    expect(live.getWorldPosition(new Vector3()).y).toBeCloseTo(1, 9);
+    expect(root.getObjectByName('bench')).not.toBeInstanceOf(Mesh);
   });
 
-  it('raycasts mouse input to the bound fitting and shows a pointer cursor', () => {
-    const fixture = interactionFixture();
-    const onHit = vi.fn();
-    const cleanup = attachHitInteractions({
-      ...fixture,
-      getBindings: () => fixture.bindings,
-      onHit,
-      invalidate: vi.fn(),
-    });
-
-    fixture.surface.dispatchEvent(pointer('pointermove', 1, 'mouse'));
-    expect(fixture.surface.style.cursor).toBe('pointer');
-    fixture.surface.dispatchEvent(pointer('pointerdown', 1, 'mouse'));
-    fixture.surface.dispatchEvent(pointer('pointerup', 1, 'mouse'));
-
-    expect(onHit).toHaveBeenCalledExactlyOnceWith(fixture.binding);
-    cleanup();
-    expect(fixture.surface.style.cursor).toBe('');
+  it('swings both lids and their handle about the hinge, and slides the drawer toward the visitor', () => {
+    const set = prepareRoomSet(standInModel());
+    const drawerRest = set.rest.get('ServiceDrawer')?.position.z ?? 0;
+    applySetPose(set, poseFor({ ...REST, catch: 'free', lids: 'open', drawer: 'open' }));
+    for (const name of ['TinA_Lid', 'TinB_Lid', 'LidHandle']) {
+      const node = set.nodes.get(name);
+      // The lid's front edge, toward the visitor, rises as it opens back.
+      const front = new Vector3(0, 0, -1).applyQuaternion(node?.quaternion ?? new Object3D().quaternion);
+      expect(front.y, name).toBeCloseTo(Math.sin(LID_OPEN_RADIANS), 6);
+    }
+    expect(set.nodes.get('ServiceDrawer')?.position.z).toBeCloseTo(drawerRest - STAGE_DATA.drawer.travel, 9);
+    expect(set.nodes.get('LidCatch')?.position.y).toBeCloseTo(1 + STAGE_DATA.catch.lift, 9);
   });
 
-  it('raycasts a touch tap on the same bound fitting', () => {
-    const fixture = interactionFixture();
-    const onHit = vi.fn();
-    const cleanup = attachHitInteractions({
-      ...fixture,
-      getBindings: () => fixture.bindings,
-      onHit,
-      invalidate: vi.fn(),
-    });
-
-    fixture.surface.dispatchEvent(pointer('pointerdown', 2, 'touch'));
-    fixture.surface.dispatchEvent(pointer('pointerup', 2, 'touch'));
-
-    expect(onHit).toHaveBeenCalledExactlyOnceWith(fixture.binding);
-    cleanup();
+  it('shows only the traced outline and slides the leaves together on their own tracks', () => {
+    const set = prepareRoomSet(standInModel());
+    applySetPose(set, poseFor(REST));
+    for (const name of ['WaxLine_TinA', 'WaxLine_Wingnut', 'WaxLine_TinB', 'WaxLine_Service', 'GlassHaze_Left']) expect(set.nodes.get(name)?.visible, name).toBe(false);
+    const left = set.nodes.get('Left ground-glass leaf');
+    const right = set.nodes.get('Right ground-glass leaf');
+    const apart = (left?.position.x ?? 0) - (right?.position.x ?? 0);
+    applySetPose(set, poseFor({ ...REST, left: 'a', right: 'b', panesTogether: true }));
+    expect(set.nodes.get('WaxLine_TinA')?.visible).toBe(true);
+    expect(set.nodes.get('WaxLine_TinB')?.visible).toBe(true);
+    expect(set.nodes.get('WaxLine_Wingnut')?.visible).toBe(false);
+    const together = (left?.position.x ?? 0) - (right?.position.x ?? 0);
+    expect(apart - together).toBeCloseTo(2 * STAGE_DATA.leaves.togetherTravel, 9);
   });
 
-  it('lets a touch that just misses a fitting take it, and leaves a mouse exact', () => {
-    const fixture = interactionFixture();
-    const onHit = vi.fn();
-    const cleanup = attachHitInteractions({
-      ...fixture,
-      getBindings: () => fixture.bindings,
-      onHit,
-      invalidate: vi.fn(),
-    });
+  it('keeps the arms joined: the forearm starts at the elbow and the pencil sits at its end', () => {
+    const set = prepareRoomSet(standInModel());
+    const director = createSetDirector();
+    director.update(REST, null, 0, false);
+    director.update({ ...REST, left: 'a' }, null, 0, false);
+    for (const time of [200, 500, 800, 1100]) {
+      applySetPose(set, director.sample(time).pose);
+      const fore = set.nodes.get('PantographArmFore');
+      const follower = set.nodes.get('PantographFollower');
+      if (!fore || !follower) throw new Error('the stand-in has no arms');
+      const tip = new Vector3(STAGE_DATA.pantograph.foreArm, 0, 0).applyQuaternion(fore.quaternion).add(fore.position);
+      expect(tip.x).toBeCloseTo(follower.position.x, 6);
+      expect(tip.y).toBeCloseTo(follower.position.y, 6);
+    }
+  });
+});
 
-    // The fitting spans about 39 to 61 px of the 100 px canvas; 70 px is a fingertip's miss.
-    fixture.surface.dispatchEvent(pointer('pointerdown', 3, 'mouse', 70, 50));
-    fixture.surface.dispatchEvent(pointer('pointerup', 3, 'mouse', 70, 50));
-    expect(onHit).not.toHaveBeenCalled();
+describe('pointing at the scene', () => {
+  function staged() {
+    const root = new Group();
+    const tin = new Mesh(new BoxGeometry(0.4, 0.4, 0.4), new MeshStandardMaterial());
+    tin.name = 'TIN A enamel body';
+    tin.position.set(0, 0, -3);
+    const bench = new Mesh(new BoxGeometry(1, 0.4, 0.4), new MeshStandardMaterial());
+    bench.name = 'bench';
+    bench.position.set(2, 0, -3);
+    root.add(tin, bench);
+    root.updateMatrixWorld(true);
+    const camera = new PerspectiveCamera(48, 1, 0.1, 50);
+    camera.updateMatrixWorld(true);
+    return { root, camera, tin };
+  }
 
-    fixture.surface.dispatchEvent(pointer('pointerdown', 4, 'touch', 70, 50));
-    fixture.surface.dispatchEvent(pointer('pointerup', 4, 'touch', 70, 50));
-    expect(onHit).toHaveBeenCalledExactlyOnceWith(fixture.binding);
-
-    fixture.surface.dispatchEvent(pointer('pointerdown', 5, 'touch', 95, 50));
-    fixture.surface.dispatchEvent(pointer('pointerup', 5, 'touch', 95, 50));
-    expect(onHit).toHaveBeenCalledTimes(1);
-    cleanup();
+  it('names the fitting under a ray, and nothing for the bench or a wall', () => {
+    const { root, camera } = staged();
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(0, 0), camera);
+    expect(hotspotForRay(ray, root, ['tin-a'])).toBe('tin-a');
+    expect(hotspotForRay(ray, root, [])).toBeNull();
+    const aside = new Raycaster(new Vector3(2, 0, 0), new Vector3(0, 0, -1));
+    expect(hotspotForRay(aside, root, ['tin-a'])).toBeNull();
+    expect(hotspotMeshes(root, ['TIN A enamel body'])).toHaveLength(1);
   });
 
-  it('widens the field of view on a tall canvas and keeps the authored one on a wide canvas', () => {
-    expect(sceneFovFor(16 / 9)).toBe(SCENE_FOV);
-    expect(sceneFovFor(1040 / 844)).toBe(SCENE_FOV);
-    const phone = sceneFovFor(390 / 620);
-    expect(phone).toBeGreaterThan(SCENE_FOV);
-    const horizontal = (2 * Math.atan(Math.tan((phone * Math.PI) / 360) * (390 / 620)) * 180) / Math.PI;
-    expect(horizontal).toBeCloseTo(50, 5);
-    expect(sceneFovFor(0.2)).toBe(78);
-    expect(sceneFovFor(0)).toBe(SCENE_FOV);
-    expect(sceneLiftFor(390 / 620)).toBeGreaterThan(0);
-    expect(sceneLiftFor(1040 / 844)).toBe(0);
-    expect(sceneDollyFor(390 / 620, 3.9)).toBeCloseTo(0.34, 5);
-    expect(sceneDollyFor(390 / 620, 0.93)).toBe(0);
-    expect(sceneDollyFor(1040 / 844, 3.9)).toBe(0);
+  it('does not reach a fitting through something solid in front of it', () => {
+    const { root, camera } = staged();
+    const screen = new Mesh(new BoxGeometry(1, 1, 0.1), new MeshStandardMaterial());
+    screen.position.set(0, 0, -1.5);
+    root.add(screen);
+    root.updateMatrixWorld(true);
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(0, 0), camera);
+    expect(hotspotForRay(ray, root, ['tin-a'])).toBeNull();
   });
 
-  it('does not report a Canvas fallback as a presentation failure when the renderer is ready', () => {
-    const pose: ScenePose = {
-      camera: { frame: 'test', position: [0, 0, 5], target: [0, 0, 0] },
-      fittings: [],
-      marks: [],
-      hitBindings: [],
-    };
-    const onError = vi.fn();
+  function pointer(type: string, x: number, y: number, pointerType = 'mouse'): PointerEvent {
+    const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }) as PointerEvent;
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    Object.defineProperty(event, 'pointerType', { value: pointerType });
+    return event;
+  }
 
-    const mounted = render(createElement(AnnexCodexScene, {
-      pose,
-      reducedMotion: false,
-      onHit: vi.fn(),
-      onReady: vi.fn(),
-      onContextLost: vi.fn(),
-      onError,
-    }));
+  function wired(pointerType = 'mouse') {
+    const { root, camera } = staged();
+    const surface = document.createElement('canvas');
+    surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200, right: 200, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    const onHotspot = vi.fn();
+    const onLook = vi.fn();
+    const onLight = vi.fn();
+    const detach = attachScenePointer({ surface, camera, pick: (ray) => hotspotForRay(ray, root, ['tin-a']), onHotspot, onLook, onLight });
+    const send = (type: string, x: number, y: number) => surface.dispatchEvent(pointer(type, x, y, pointerType));
+    return { surface, onHotspot, onLook, onLight, detach, send };
+  }
 
-    expect(onError).not.toHaveBeenCalled();
-    mounted.unmount();
+  it('a press that lifts where it went down taps the fitting under it', () => {
+    const { send, onHotspot, onLook, surface } = wired();
+    send('pointermove', 100, 100);
+    expect(surface.style.cursor).toBe('pointer');
+    send('pointerdown', 100, 100);
+    send('pointermove', 103, 102);
+    send('pointerup', 103, 102);
+    expect(onHotspot).toHaveBeenCalledExactlyOnceWith('tin-a');
+    expect(onLook).not.toHaveBeenCalled();
+  });
+
+  it('a press that travels looks around and taps nothing, even when it began on a fitting', () => {
+    const { send, onHotspot, onLook } = wired();
+    send('pointerdown', 100, 100);
+    send('pointermove', 130, 100);
+    send('pointermove', 160, 104);
+    send('pointerup', 160, 104);
+    expect(onHotspot).not.toHaveBeenCalled();
+    expect(onLook).toHaveBeenCalledTimes(2);
+    // Each report carries the pixels moved since the one before, so the turn follows the finger.
+    expect(onLook.mock.calls.reduce((sum, call) => sum + (call[0] as number), 0)).toBe(60);
+  });
+
+  it('a touch that just misses a fitting takes it, and a drag from bare wall still looks', () => {
+    const touch = wired('touch');
+    // The tin spans about 85 to 115 px; 20 px to its right is within a fingertip.
+    touch.send('pointerdown', 132, 100);
+    touch.send('pointerup', 132, 100);
+    expect(touch.onHotspot).toHaveBeenCalledExactlyOnceWith('tin-a');
+    const mouse = wired();
+    mouse.send('pointerdown', 132, 100);
+    mouse.send('pointerup', 132, 100);
+    expect(mouse.onHotspot).not.toHaveBeenCalled();
+    mouse.send('pointerdown', 10, 10);
+    mouse.send('pointermove', 80, 10);
+    mouse.send('pointerup', 80, 10);
+    expect(mouse.onLook).toHaveBeenCalled();
   });
 });

@@ -1,237 +1,162 @@
-import { Canvas, useThree } from '@react-three/fiber';
-import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
-import { BufferGeometry, Color, Group, type Camera, InstancedMesh, Material, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Raycaster, SphereGeometry, SpotLight, Texture, Vector2 } from 'three';
+import { Canvas, useFrame, useThree, type RootState } from '@react-three/fiber';
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type RefObject } from 'react';
+import {
+  ACESFilmicToneMapping, BackSide, BufferGeometry, Color, Group, InstancedMesh, Material, Mesh, Object3D, PerspectiveCamera, Raycaster,
+  ShaderMaterial, SpotLight, SRGBColorSpace, Texture, Vector2, type Camera, type WebGLRenderer,
+} from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BakedSpace } from '../../baked/BakedSpace.tsx';
-import { EXCHANGE_LOOK, LookStack, type AtmosphereLamp } from '../../look/index.ts';
 import { usesLightmaps } from '../../baked/runtime.ts';
 import { chooseQuality, rendererName } from '../../corridor/world/quality.ts';
-import type { FittingPose, HitBinding, SceneMark, SceneMaterial, SceneRendererProps, SceneShape, Vector3 } from './contract.ts';
-import { applyAnchoredFittingPose, applyFittingPose, applyModelFittingPoses, applyModelNodeVisibility, createRoomDracoLoader, fittingDrawingState, hitBindingForRay, parseRoomModel, prepareRoomModel, proceduralMarksForModel, ROOM_LIGHTING, ROOM_MODEL_PLACEMENT, SCENE_FOV, sceneDollyFor, sceneFovFor, sceneLiftFor } from './scene-model.ts';
-import type { ModelBindPose } from './scene-model.ts';
+import { kelvinToLinear } from '../../look/colour.ts';
+import { LookStack } from '../../look/index.ts';
+import { gazeTarget, LEVEL_GAZE, type Gaze } from '../gaze.ts';
+import type { OutlineViewId, SceneRendererProps } from './contract.ts';
+import { ROOM_MODEL_PLACEMENT } from './contract.ts';
+import { LookControl } from './look.ts';
+import { OUTLINE_AMBIENCE, OUTLINE_LIGHTING, OUTLINE_ROOM_LOOK } from './lighting.ts';
+import { HOTSPOT_NODES } from './nodes.ts';
+import { createSetDirector } from './pose.ts';
+import { applySetPose, createRoomDracoLoader, hotspotForRay, hotspotMeshes, parseRoomModel, prepareRoomSet, releaseRoomSet, type RoomSet } from './scene-model.ts';
+import { bindHouseSurfaces, type BoundSurfaces } from './surfaces.ts';
+import {
+  OUTLINE_VIEW_MS, OUTLINE_VIEWS, SCENE_FOV, sceneDollyFor, sceneFovFor, sceneLiftFor, travelPose, type CameraPose,
+} from './stage.ts';
 
-export { applyAnchoredFittingPose, applyFittingPose, applyModelFittingPoses, applyModelNodeVisibility, fittingDrawingState, hitBindingForRay, mergeStaticMeshesByMaterial, modelPointToRoom, prepareRoomModel, proceduralMarksForModel, ROOM_MODEL_PLACEMENT } from './scene-model.ts';
-
-const MATERIALS: Record<SceneMaterial, { colour: string; roughness: number; metalness: number }> = {
-  wood: { colour: '#776247', roughness: 0.8, metalness: 0.04 },
-  brass: { colour: '#b3935b', roughness: 0.36, metalness: 0.72 },
-  glass: { colour: '#aabfc1', roughness: 0.2, metalness: 0.05 },
-  paper: { colour: '#d8d3c5', roughness: 0.94, metalness: 0 },
-  neutral: { colour: '#888782', roughness: 0.7, metalness: 0.08 },
-};
-
-const TAP_SLOP_PIXELS = 8;
+const TAP_SLOP_PIXELS = 10;
 /** A fingertip covers more than a pixel: a touch that misses every fitting takes the nearest one on these rings. */
 const TOUCH_REACH_PIXELS = [12, 24] as const;
 const TOUCH_REACH_STEPS = 8;
+const OUTLINE_PIXELS = 1.6;
+const OUTLINE_COLOUR = '#F2C27A';
+const BACKGROUND = '#020201';
+const lightColour = (kelvin: number) => new Color(...kelvinToLinear(kelvin));
 
-function Shape({ shape }: { shape: SceneShape }) {
-  if (shape === 'sphere') return <sphereGeometry args={[0.5, 16, 12]} />;
-  if (shape === 'cylinder') return <cylinderGeometry args={[0.45, 0.45, 1, 16]} />;
-  return <boxGeometry args={[1, 1, 1]} />;
+function poseOf(view: OutlineViewId): CameraPose {
+  const { position, target } = OUTLINE_VIEWS[view];
+  return { position, target };
 }
 
-function Fitting({ pose, modelLoaded, modelRoot, modelBindPose, modelNodeByFitting, modelProxyFittingIds }: {
-  readonly pose: FittingPose;
-  readonly modelLoaded: boolean;
-  readonly modelRoot: Object3D | null;
-  readonly modelBindPose: ModelBindPose | null;
-  readonly modelNodeByFitting: Readonly<Record<string, string>>;
-  readonly modelProxyFittingIds?: readonly string[] | undefined;
-}) {
-  const material = MATERIALS[pose.material];
-  const drawing = fittingDrawingState(pose.id, modelLoaded, modelNodeByFitting, modelProxyFittingIds);
-  const group = useRef<Group>(null);
-  const { invalidate } = useThree();
-
-  useLayoutEffect(() => {
-    if (!group.current) return;
-    const anchorName = modelProxyFittingIds?.includes(pose.id) ? undefined : modelNodeByFitting[pose.id];
-    if (modelLoaded && modelRoot && modelBindPose && anchorName) {
-      applyAnchoredFittingPose(group.current, pose, modelRoot, anchorName, modelBindPose);
-    } else {
-      applyFittingPose(group.current, pose);
-    }
-    invalidate();
-  }, [invalidate, modelBindPose, modelLoaded, modelNodeByFitting, modelProxyFittingIds, modelRoot, pose]);
-
-  return (
-    <group ref={group} name={pose.id} userData={{ fittingId: pose.id, bake: 'dynamic' }}>
-      <mesh>
-        <Shape shape={pose.shape} />
-        <meshStandardMaterial
-          color={material.colour}
-          roughness={material.roughness}
-          metalness={material.metalness}
-          transparent={pose.opacity !== undefined && pose.opacity < 1}
-          opacity={pose.opacity ?? 1}
-          colorWrite={drawing.colorWrite}
-          depthWrite={drawing.depthWrite}
-        />
-      </mesh>
-    </group>
-  );
-}
-
-interface HitInteractionOptions {
-  readonly surface: HTMLCanvasElement;
-  readonly camera: Camera;
-  readonly scene: Object3D;
-  getBindings(): readonly HitBinding[];
-  getModel?(): {
-    readonly root: Object3D | null;
-    readonly nodeByFitting: Readonly<Record<string, string>>;
-    readonly proxyFittingIds?: readonly string[] | undefined;
-  };
-  onHit(binding: HitBinding): void;
-  invalidate(): void;
-}
-
-export function attachHitInteractions({ surface, camera, scene, getBindings, getModel, onHit, invalidate }: HitInteractionOptions): () => void {
-  const raycaster = new Raycaster();
-  const pointer = new Vector2();
-  let held: { readonly pointerId: number; readonly x: number; readonly y: number; readonly binding: HitBinding } | null = null;
-
-  function bindingAtPoint(clientX: number, clientY: number): HitBinding | null {
-    const bounds = surface.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return null;
-    pointer.set(
-      ((clientX - bounds.left) / bounds.width) * 2 - 1,
-      1 - ((clientY - bounds.top) / bounds.height) * 2,
-    );
-    raycaster.setFromCamera(pointer, camera);
-    const model = getModel?.();
-    return hitBindingForRay(raycaster, scene, getBindings(), model?.root ?? null, model?.nodeByFitting, model?.proxyFittingIds);
-  }
-
-  function bindingAt(event: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>): HitBinding | null {
-    const direct = bindingAtPoint(event.clientX, event.clientY);
-    if (direct || event.pointerType !== 'touch') return direct;
-    for (const reach of TOUCH_REACH_PIXELS) {
-      for (let step = 0; step < TOUCH_REACH_STEPS; step += 1) {
-        const angle = (step / TOUCH_REACH_STEPS) * Math.PI * 2;
-        const near = bindingAtPoint(event.clientX + Math.cos(angle) * reach, event.clientY + Math.sin(angle) * reach);
-        if (near) return near;
-      }
-    }
-    return null;
-  }
-
-  function clearHeld(): void {
-    held = null;
-  }
-
-  function pointerMove(event: PointerEvent): void {
-    if (held !== null || event.pointerType !== 'mouse') return;
-    surface.style.cursor = bindingAt(event) ? 'pointer' : 'default';
-  }
-
-  function pointerDown(event: PointerEvent): void {
-    if (event.button !== 0) return;
-    const binding = bindingAt(event);
-    if (!binding) return;
-    held = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, binding };
-    surface.setPointerCapture?.(event.pointerId);
-  }
-
-  function pointerUp(event: PointerEvent): void {
-    if (held === null || held.pointerId !== event.pointerId) return;
-    const original = held;
-    clearHeld();
-    const dx = event.clientX - original.x;
-    const dy = event.clientY - original.y;
-    const binding = bindingAt(event);
-    if (Math.hypot(dx, dy) <= TAP_SLOP_PIXELS
-      && binding?.fittingId === original.binding.fittingId
-      && binding.objectId === original.binding.objectId
-      && binding.controlId === original.binding.controlId) {
-      onHit(original.binding);
-      invalidate();
-    }
-    if (event.pointerType === 'mouse') surface.style.cursor = bindingAt(event) ? 'pointer' : 'default';
-  }
-
-  function pointerCancel(): void {
-    clearHeld();
-  }
-
-  function pointerLeave(): void {
-    if (held === null) surface.style.cursor = 'default';
-  }
-
-  surface.addEventListener('pointermove', pointerMove);
-  surface.addEventListener('pointerdown', pointerDown);
-  surface.addEventListener('pointerup', pointerUp);
-  surface.addEventListener('pointercancel', pointerCancel);
-  surface.addEventListener('pointerleave', pointerLeave);
-  return () => {
-    clearHeld();
-    surface.style.cursor = '';
-    surface.removeEventListener('pointermove', pointerMove);
-    surface.removeEventListener('pointerdown', pointerDown);
-    surface.removeEventListener('pointerup', pointerUp);
-    surface.removeEventListener('pointercancel', pointerCancel);
-    surface.removeEventListener('pointerleave', pointerLeave);
-  };
-}
-
-function SceneHitTesting({
-  bindings,
-  onHit,
-  modelRoot,
-  modelNodeByFitting,
-  modelProxyFittingIds,
-}: Pick<SceneRendererProps, 'onHit'> & {
-  readonly bindings: readonly HitBinding[];
-  readonly modelRoot: Object3D | null;
-  readonly modelNodeByFitting: Readonly<Record<string, string>>;
-  readonly modelProxyFittingIds?: readonly string[] | undefined;
-}) {
-  const { camera, gl, invalidate, scene } = useThree();
-  const latest = useRef({ bindings, onHit, modelRoot, modelNodeByFitting, modelProxyFittingIds });
-  useEffect(() => { latest.current = { bindings, onHit, modelRoot, modelNodeByFitting, modelProxyFittingIds }; }, [bindings, modelNodeByFitting, modelProxyFittingIds, modelRoot, onHit]);
-  useEffect(() => attachHitInteractions({
-    surface: gl.domElement,
-    camera,
-    scene,
-    getBindings: () => latest.current.bindings,
-    getModel: () => ({
-      root: latest.current.modelRoot,
-      nodeByFitting: latest.current.modelNodeByFitting,
-      proxyFittingIds: latest.current.modelProxyFittingIds,
-    }),
-    onHit: (binding) => latest.current.onHit(binding),
-    invalidate,
-  }), [camera, gl, invalidate, scene]);
-  return null;
-}
-
-function frameCamera(camera: Camera, position: Vector3, target: Vector3, width: number, height: number): void {
+/** Places the camera at a pose, turned by the gaze. A tall canvas steps in, widens and lifts the picture. */
+export function placeCamera(camera: Camera, pose: CameraPose, width: number, height: number, gaze: Gaze = LEVEL_GAZE): void {
+  const { position, target } = pose;
   const reach = Math.hypot(target[0] - position[0], target[1] - position[1], target[2] - position[2]);
-  const dolly = height > 0 ? sceneDollyFor(width / height, reach) : 0;
-  camera.position.set(
+  const aspect = height > 0 ? width / height : 1;
+  const dolly = sceneDollyFor(aspect, reach);
+  const eye: readonly [number, number, number] = [
     position[0] + (target[0] - position[0]) * dolly,
     position[1] + (target[1] - position[1]) * dolly,
     position[2] + (target[2] - position[2]) * dolly,
-  );
-  camera.lookAt(...target);
+  ];
+  camera.position.set(...eye);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(...gazeTarget(eye, target, gaze));
   if (camera instanceof PerspectiveCamera) {
-    if (height > 0) {
-      camera.fov = sceneFovFor(width / height);
-      const lift = sceneLiftFor(width / height);
-      if (lift > 0) camera.setViewOffset(width, height, 0, Math.round(height * lift), width, height);
-      else camera.clearViewOffset();
-    }
+    camera.aspect = aspect;
+    camera.fov = sceneFovFor(aspect);
+    const lift = sceneLiftFor(aspect);
+    if (lift > 0) camera.setViewOffset(width, height, 0, Math.round(height * lift), width, height);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
+  camera.updateMatrixWorld(true);
 }
 
-function SceneCamera({ position, target }: { position: Vector3; target: Vector3 }) {
+/** Publishes scene state on the host element, where a test or a stylesheet can read it. */
+function mark(element: HTMLElement | null, values: Readonly<Record<string, string>>): void {
+  if (element) Object.assign(element.dataset, values);
+}
+
+function followSource(hull: Object3D): void {
+  const source = hull.userData['source'] as Object3D;
+  hull.visible = source.visible;
+  hull.matrix.copy(source.matrixWorld);
+  hull.matrixWorldNeedsUpdate = true;
+}
+
+interface Travel {
+  readonly start: number;
+  readonly ms: number;
+  at(t: number): CameraPose;
+}
+
+/**
+ * Carries the camera between views: stations, close views and inspections alike, each held until
+ * the visitor leaves it. With reduced motion the same views are shown as cuts. Every drawn frame
+ * places the camera, so a drag or a held key that only asks for a frame turns the view.
+ */
+function CameraRig({ view, reducedMotion, host, look }: {
+  readonly view: OutlineViewId;
+  readonly reducedMotion: boolean;
+  readonly host: RefObject<HTMLDivElement | null>;
+  readonly look: RefObject<LookControl>;
+}) {
   const { camera, invalidate, size } = useThree();
-  useEffect(() => {
-    frameCamera(camera, position, target, size.width, size.height);
+  const shown = useRef<CameraPose>(poseOf(view));
+  const move = useRef<Travel | null>(null);
+  const previousView = useRef(view);
+  const aspect = size.width / Math.max(1, size.height);
+
+  useLayoutEffect(() => {
+    if (previousView.current !== view) {
+      previousView.current = view;
+      look.current.level();
+      const from = shown.current;
+      const goal = poseOf(view);
+      // An interrupted travel starts again from the pose on screen.
+      move.current = { start: performance.now(), ms: reducedMotion ? 0 : OUTLINE_VIEW_MS, at: (t) => travelPose(from, goal, t) };
+    }
     invalidate();
-  }, [camera, invalidate, position, size.height, size.width, target]);
+  }, [invalidate, look, reducedMotion, view]);
+
+  useFrame((_, delta) => {
+    const active = move.current;
+    if (active) {
+      const progress = active.ms > 0 ? Math.min(1, Math.max(0, (performance.now() - active.start) / active.ms)) : 1;
+      shown.current = active.at(progress);
+      if (progress >= 1) move.current = null;
+      else invalidate();
+    }
+    const control = look.current;
+    const settled = move.current === null;
+    control.rest(view, settled, aspect);
+    if (control.step(delta)) invalidate();
+    placeCamera(camera, shown.current, size.width, size.height, control.gaze);
+    mark(host.current, {
+      view,
+      travelling: String(!settled),
+      gaze: `${control.gaze.yaw.toFixed(3)},${control.gaze.pitch.toFixed(3)}`,
+      yawLimit: control.limit.yaw.toFixed(3),
+    });
+  });
+  return null;
+}
+
+/** Eases the set toward the room's truth and applies the pose on every drawn frame. */
+function SetMotion({ set, pose, reducedMotion, host }: {
+  readonly set: RoomSet | null;
+  readonly pose: SceneRendererProps['pose'];
+  readonly reducedMotion: boolean;
+  readonly host: RefObject<HTMLDivElement | null>;
+}) {
+  const invalidate = useThree((root) => root.invalidate);
+  const director = useMemo(() => createSetDirector(), []);
+  const started = useRef(false);
+
+  useLayoutEffect(() => {
+    director.update(pose.set, pose.cue, performance.now(), reducedMotion);
+    started.current = true;
+    if (set) applySetPose(set, director.sample(performance.now()).pose);
+    invalidate();
+  }, [director, invalidate, pose.cue, pose.set, reducedMotion, set]);
+
+  useFrame(() => {
+    if (!set || !started.current) return;
+    const { pose: current, moving } = director.sample(performance.now());
+    applySetPose(set, current);
+    mark(host.current, { motion: String(moving) });
+    if (moving) invalidate();
+  });
   return null;
 }
 
@@ -277,56 +202,40 @@ function releaseModel(gltf: GLTF): void {
   for (const texture of textures) texture.dispose();
 }
 
-function RoomModel({ dataUrl, pose, restFittings, onLoaded, onFailed }: {
+function RoomModel({ dataUrl, onLoaded, onFailed }: {
   readonly dataUrl: string;
-  readonly pose: SceneRendererProps['pose'];
-  readonly restFittings: readonly FittingPose[];
-  onLoaded(modelRoot: Object3D, bindPose: ModelBindPose): void;
+  onLoaded(set: RoomSet): void;
   onFailed(): void;
 }) {
+  const gl = useThree((root) => root.gl);
   const [gltf, setGltf] = useState<GLTF | null>(null);
-  const bindPose = useRef<ModelBindPose | null>(null);
-  const latest = useRef({ onLoaded, onFailed, pose, restFittings });
-  useLayoutEffect(() => {
-    latest.current = { onLoaded, onFailed, pose, restFittings };
-  }, [onFailed, onLoaded, pose, restFittings]);
-  useLayoutEffect(() => {
-    if (!gltf || !bindPose.current) return;
-    const current = latest.current;
-    applyModelFittingPoses(
-      gltf.scene,
-      current.pose.fittings,
-      current.pose.modelNodeByFitting ?? {},
-      current.pose.modelPoseFittingIds ?? [],
-      current.restFittings,
-      bindPose.current,
-    );
-    applyModelNodeVisibility(gltf.scene, current.pose.modelNodeVisibilityByName ?? {});
-  }, [gltf, pose, restFittings]);
+  const latest = useRef({ onLoaded, onFailed });
+  useLayoutEffect(() => { latest.current = { onLoaded, onFailed }; }, [onFailed, onLoaded]);
   useEffect(() => {
     let cancelled = false;
-    let loaded: GLTF | null = null;
+    let loaded: { gltf: GLTF; set: RoomSet; surfaces: BoundSurfaces } | null = null;
     const draco = createRoomDracoLoader();
-    void modelBuffer(dataUrl).then((buffer) => parseRoomModel(buffer, draco)).then((result) => {
+    void modelBuffer(dataUrl).then((buffer) => parseRoomModel(buffer, draco)).then(async (result) => {
       draco.dispose();
       if (cancelled) {
         releaseModel(result);
         return;
       }
-      const current = latest.current;
-      const capturedBindPose = prepareRoomModel(result.scene, current.pose, current.restFittings);
-      bindPose.current = capturedBindPose;
-      loaded = result;
+      // The scans go on before the static meshes are joined, and before the first frame is drawn.
+      const surfaces = bindHouseSurfaces(result.scene, chooseQuality(rendererName(gl.getContext())) === 'lite');
+      const set = prepareRoomSet(result.scene);
+      loaded = { gltf: result, set, surfaces };
+      await surfaces.ready;
+      if (cancelled) return;
       setGltf(result);
-      current.onLoaded(result.scene, capturedBindPose);
+      latest.current.onLoaded(set);
     }).catch(() => { draco.dispose(); if (!cancelled) latest.current.onFailed(); });
     return () => {
       cancelled = true;
       draco.dispose();
-      if (loaded) releaseModel(loaded);
-      bindPose.current = null;
+      if (loaded) { loaded.surfaces.release(); releaseRoomSet(loaded.set); releaseModel(loaded.gltf); }
     };
-  }, [dataUrl]);
+  }, [dataUrl, gl]);
 
   if (!gltf) return null;
   return (
@@ -341,100 +250,259 @@ function RoomModel({ dataUrl, pose, restFittings, onLoaded, onFailed }: {
   );
 }
 
-function createWaxInstanceMesh(count: number, colour: SceneMark['colour']): InstancedMesh | null {
-  if (count === 0) return null;
-  const mesh = new InstancedMesh(
-    new SphereGeometry(1, 6, 4),
-    new MeshBasicMaterial({ color: colour === 'dark' ? '#393833' : '#e8e4d8' }),
-    count,
-  );
-  mesh.name = `wax-${colour}`;
-  return mesh;
+type SpotSpec = typeof OUTLINE_LIGHTING.task | typeof OUTLINE_LIGHTING.window;
+
+function createSpot(spec: SpotSpec): SpotLight {
+  const light = new SpotLight(lightColour(spec.kelvin), spec.intensity, spec.distance, spec.angle, spec.penumbra, 2);
+  light.position.fromArray(spec.position);
+  light.target.position.fromArray(spec.target);
+  // The task lamp alone casts: the arms shade the bed. The window's glow is soft and casts nothing.
+  light.castShadow = spec.shadow;
+  light.shadow.mapSize.set(spec.shadowMap, spec.shadowMap);
+  light.shadow.camera.near = 0.3;
+  light.shadow.camera.far = 9;
+  light.shadow.bias = -0.0006;
+  light.shadow.normalBias = 0.02;
+  light.shadow.radius = 4;
+  return light;
 }
 
-function updateWaxInstanceMesh(mesh: InstancedMesh, points: readonly Vector3[]): void {
-  const marker = new Object3D();
-  points.forEach((point, index) => {
-    marker.position.fromArray(point);
-    marker.scale.setScalar(0.025);
-    marker.updateMatrix();
-    mesh.setMatrixAt(index, marker.matrix);
-  });
-  mesh.count = points.length;
-  mesh.instanceMatrix.needsUpdate = true;
-}
-
-export function waxInstancesFor(points: readonly Vector3[], colour: SceneMark['colour']): InstancedMesh | null {
-  const mesh = createWaxInstanceMesh(points.length, colour);
-  if (!mesh) return null;
-  const marker = new Object3D();
-  points.forEach((point, index) => {
-    marker.position.fromArray(point);
-    marker.scale.setScalar(0.025);
-    marker.updateMatrix();
-    mesh.setMatrixAt(index, marker.matrix);
-  });
-  mesh.instanceMatrix.needsUpdate = true;
-  return mesh;
-}
-
-function WaxInstances({ marks, colour }: { marks: readonly SceneMark[]; colour: SceneMark['colour'] }) {
-  const points = useMemo(() => marks.filter((mark) => mark.colour === colour).flatMap((mark) => mark.points), [colour, marks]);
-  const instances = useMemo(() => createWaxInstanceMesh(points.length, colour), [colour, points.length]);
-  const { invalidate } = useThree();
-  useEffect(() => () => {
-    instances?.geometry.dispose();
-    const materials = instances ? (Array.isArray(instances.material) ? instances.material : [instances.material]) : [];
-    for (const material of materials) material.dispose();
-  }, [instances]);
-  useLayoutEffect(() => {
-    if (!instances) return;
-    updateWaxInstanceMesh(instances, points);
-    invalidate();
-  }, [instances, invalidate, points]);
-  return instances ? <primitive object={instances} dispose={null} /> : null;
-}
-
-/** The room's fixed lights (see ROOM_LIGHTING). All are static, so they stay in the bake's hash. */
+/** The room's fixed lights (see OUTLINE_LIGHTING). All are static, so they stay in the bake's hash. */
 function RoomLights() {
-  const lamp = useMemo(() => {
-    const light = new SpotLight(ROOM_LIGHTING.lamp.colour, ROOM_LIGHTING.lamp.intensity, 0, ROOM_LIGHTING.lamp.angle, 1, 2);
-    light.position.fromArray(ROOM_LIGHTING.lamp.position);
-    light.target.position.fromArray(ROOM_LIGHTING.lamp.target);
-    // The lamp alone casts: the bench top shades its drawers, its foot shelf and the floor below.
-    light.castShadow = true;
-    light.shadow.mapSize.set(1024, 1024);
-    light.shadow.camera.near = 0.4;
-    light.shadow.camera.far = 6;
-    light.shadow.bias = -0.0006;
-    light.shadow.normalBias = 0.02;
-    light.shadow.radius = 4;
-    return light;
-  }, []);
-  useEffect(() => () => lamp.dispose(), [lamp]);
+  const { points } = OUTLINE_LIGHTING;
+  const spots = useMemo(() => [createSpot(OUTLINE_LIGHTING.task), createSpot(OUTLINE_LIGHTING.window)], []);
+  useEffect(() => () => { for (const spot of spots) spot.dispose(); }, [spots]);
+  const colours = useMemo(() => points.map((light) => lightColour(light.kelvin)), [points]);
   return (
     <>
-      <hemisphereLight args={[ROOM_LIGHTING.fill.sky, ROOM_LIGHTING.fill.ground, ROOM_LIGHTING.fill.intensity]} />
-      <primitive object={lamp} dispose={null} />
-      <primitive object={lamp.target} dispose={null} />
-      {([ROOM_LIGHTING.hood, ROOM_LIGHTING.shelf, ROOM_LIGHTING.entry] as const).map((light) => (
-        <pointLight key={light.position.join(',')} color={light.colour} position={light.position} intensity={light.intensity} distance={light.distance} decay={2} />
+      {spots.map((spot, index) => (
+        <group key={index}>
+          <primitive object={spot} dispose={null} />
+          <primitive object={spot.target} dispose={null} />
+        </group>
+      ))}
+      {points.map((light, index) => (
+        <pointLight key={light.id} color={colours[index] ?? '#ffffff'} position={light.position} intensity={light.intensity} distance={light.distance} decay={2} />
       ))}
     </>
   );
 }
 
-/** The shared finishing stack with the room's own numbers: a warm lamp pool, light air, brass that answers. */
-const OUTLINE_ROOM_LOOK = {
-  ...EXCHANGE_LOOK,
-  ao: { ...EXCHANGE_LOOK.ao, radius: 0.24, intensity: 0.34 },
-  bloom: { ...EXCHANGE_LOOK.bloom, strength: 0.12, threshold: 1.25 },
-  environment: { ...EXCHANGE_LOOK.environment, intensity: 0.16 },
+const OUTLINE_VERTEX = `
+  uniform vec2 resolution;
+  uniform float pixels;
+  void main() {
+    vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec3 facing = normalize(normalMatrix * normal);
+    vec2 away = length(facing.xy) > 0.0001 ? normalize(facing.xy) : vec2(0.0);
+    clip.xy += away * pixels * 2.0 / resolution * clip.w;
+    gl_Position = clip;
+  }`;
+const OUTLINE_FRAGMENT = `
+  uniform vec3 colour;
+  void main() { gl_FragColor = vec4(colour, 1.0); }`;
+
+/** A thin hull behind the fitting, a constant width on screen, and nothing else about it changes. */
+function Outline({ set, nodes }: { set: RoomSet | null; nodes: readonly string[] }) {
+  const { gl, invalidate, size } = useThree();
+  const group = useRef<Group>(null);
+  const material = useMemo(() => new ShaderMaterial({
+    side: BackSide,
+    toneMapped: false,
+    vertexShader: OUTLINE_VERTEX,
+    fragmentShader: OUTLINE_FRAGMENT,
+    uniforms: { resolution: { value: new Vector2(1, 1) }, pixels: { value: OUTLINE_PIXELS }, colour: { value: new Color(OUTLINE_COLOUR) } },
+  }), []);
+  useEffect(() => () => material.dispose(), [material]);
+
+  useEffect(() => {
+    const resolution = material.uniforms['resolution'];
+    if (resolution) gl.getDrawingBufferSize(resolution.value as Vector2);
+    invalidate();
+  }, [gl, invalidate, material, size]);
+
+  useEffect(() => {
+    const holder = group.current;
+    if (!holder) return;
+    holder.clear();
+    if (set) {
+      for (const source of hotspotMeshes(set.root, nodes)) {
+        const hull = new Mesh(source.geometry as BufferGeometry, material);
+        hull.matrixAutoUpdate = false;
+        hull.userData['source'] = source;
+        holder.add(hull);
+      }
+    }
+    invalidate();
+  }, [invalidate, material, nodes, set]);
+
+  useFrame(() => {
+    for (const hull of group.current?.children ?? []) followSource(hull);
+  });
+  return <group ref={group} userData={{ bake: 'dynamic' }} />;
+}
+
+interface PointerOptions {
+  readonly surface: HTMLElement;
+  readonly camera: Camera;
+  /** The fitting under a ray, or none. */
+  pick(raycaster: Raycaster): string | null;
+  /** The pointer is over, or has left, a fitting. */
+  onLight(hotspot: string | null): void;
+  onHotspot(hotspot: string): void;
+  /** A drag past the tap slop: the pixels moved since the last report. */
+  onLook(dx: number, dy: number): void;
+}
+
+/**
+ * One pointer on the scene. A press that lifts where it went down is a tap on what lay under it; a
+ * press that travels looks around and taps nothing. A mouse with no button down only hovers.
+ */
+export function attachScenePointer({ surface, camera, pick, onLight, onHotspot, onLook }: PointerOptions): () => void {
+  const raycaster = new Raycaster();
+  const point = new Vector2();
+  let held: { pointer: number; x: number; y: number; lastX: number; lastY: number; hotspot: string | null; looking: boolean } | null = null;
+
+  function at(clientX: number, clientY: number): string | null {
+    const bounds = surface.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return null;
+    point.set(((clientX - bounds.left) / bounds.width) * 2 - 1, 1 - ((clientY - bounds.top) / bounds.height) * 2);
+    raycaster.setFromCamera(point, camera);
+    return pick(raycaster);
+  }
+
+  function under(event: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>): string | null {
+    const direct = at(event.clientX, event.clientY);
+    if (direct || event.pointerType !== 'touch') return direct;
+    for (const reach of TOUCH_REACH_PIXELS) {
+      for (let step = 0; step < TOUCH_REACH_STEPS; step += 1) {
+        const angle = (step / TOUCH_REACH_STEPS) * Math.PI * 2;
+        const near = at(event.clientX + Math.cos(angle) * reach, event.clientY + Math.sin(angle) * reach);
+        if (near) return near;
+      }
+    }
+    return null;
+  }
+
+  function light(hotspot: string | null): void {
+    surface.style.cursor = hotspot === null ? (held?.looking ? 'grabbing' : 'grab') : 'pointer';
+    onLight(hotspot);
+  }
+
+  function pointerMove(event: PointerEvent): void {
+    if (held === null) {
+      if (event.pointerType === 'mouse') light(under(event));
+      return;
+    }
+    if (held.pointer !== event.pointerId) return;
+    if (!held.looking && Math.hypot(event.clientX - held.x, event.clientY - held.y) <= TAP_SLOP_PIXELS) return;
+    if (!held.looking) { held.looking = true; light(null); }
+    onLook(event.clientX - held.lastX, event.clientY - held.lastY);
+    held.lastX = event.clientX;
+    held.lastY = event.clientY;
+  }
+
+  function pointerDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    held = { pointer: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, hotspot: under(event), looking: false };
+    surface.setPointerCapture?.(event.pointerId);
+    light(held.hotspot);
+  }
+
+  function pointerUp(event: PointerEvent): void {
+    if (held === null || held.pointer !== event.pointerId) return;
+    const tapped = !held.looking && Math.hypot(event.clientX - held.x, event.clientY - held.y) <= TAP_SLOP_PIXELS ? held.hotspot : null;
+    held = null;
+    light(event.pointerType === 'mouse' ? under(event) : null);
+    if (tapped !== null) onHotspot(tapped);
+  }
+
+  function drop(): void {
+    held = null;
+    light(null);
+  }
+
+  const wiring = new AbortController();
+  const listen = (type: string, handler: (event: PointerEvent) => void) => surface.addEventListener(type, handler as EventListener, { signal: wiring.signal });
+  listen('pointermove', pointerMove);
+  listen('pointerdown', pointerDown);
+  listen('pointerup', pointerUp);
+  listen('pointercancel', drop);
+  listen('pointerleave', drop);
+  return () => {
+    wiring.abort();
+    surface.style.cursor = '';
+  };
+}
+
+const LOOK_KEYS: Readonly<Record<string, readonly [yaw: number, pitch: number]>> = {
+  ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
 };
 
-const OUTLINE_ROOM_AMBIENCE: readonly AtmosphereLamp[] = [
-  { id: 'task-lamp', kind: 'desk-lamp', position: ROOM_LIGHTING.lamp.position, direction: [0, -1, 0] },
-];
+/** True when an arrow key belongs to what holds focus: a field, or a paper or list that scrolls. */
+function keyBelongsToFocus(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement
+    && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.closest('.annex-codex-detail, [role="dialog"]') !== null);
+}
+
+function Pointer({ scene: props, set, host, look }: {
+  readonly scene: SceneRendererProps;
+  readonly set: RoomSet | null;
+  readonly host: RefObject<HTMLDivElement | null>;
+  readonly look: RefObject<LookControl>;
+}) {
+  const { camera, gl, invalidate } = useThree();
+  const [lit, setLit] = useState<string | null>(null);
+  const latest = useRef({ props, set });
+  useEffect(() => { latest.current = { props, set }; });
+
+  useEffect(() => attachScenePointer({
+    surface: gl.domElement,
+    camera,
+    pick: (raycaster) => {
+      const current = latest.current;
+      return current.set ? hotspotForRay(raycaster, current.set.root, current.props.pose.hotspots) : null;
+    },
+    onLight: (hotspot) => {
+      mark(host.current, { hotspot: hotspot ?? '' });
+      setLit(hotspot);
+    },
+    onHotspot: (hotspot) => latest.current.props.onHotspot(hotspot),
+    onLook: (dx, dy) => {
+      look.current.drag(dx, dy);
+      invalidate();
+    },
+  }), [camera, gl, host, invalidate, look]);
+
+  // Keyboard look: the arrow keys turn the view while no field, paper or list holds them.
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => {
+      const turn = LOOK_KEYS[event.key];
+      if (!turn || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || keyBelongsToFocus(event.target)) return;
+      event.preventDefault();
+      look.current.key(turn[0], turn[1], true);
+      invalidate();
+    };
+    const up = (event: KeyboardEvent) => {
+      const turn = LOOK_KEYS[event.key];
+      if (turn) look.current.key(turn[0], turn[1], false);
+    };
+    const release = () => look.current.releaseKeys();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', release);
+    };
+  }, [invalidate, look]);
+
+  const outlined = lit ?? props.focused ?? null;
+  const nodes = useMemo(() => outlined ? HOTSPOT_NODES[outlined] ?? [] : [], [outlined]);
+  useEffect(() => { invalidate(); }, [invalidate, nodes]);
+  return <Outline set={set} nodes={nodes} />;
+}
 
 function DevBakeHooks() {
   const { scene, gl, setFrameloop } = useThree();
@@ -453,19 +521,6 @@ function DevBakeHooks() {
   return null;
 }
 
-function ContextSignals({ onContextLost }: { onContextLost(): void }) {
-  const { gl } = useThree();
-  useEffect(() => {
-    const lost = (event: Event) => {
-      event.preventDefault();
-      onContextLost();
-    };
-    gl.domElement.addEventListener('webglcontextlost', lost);
-    return () => gl.domElement.removeEventListener('webglcontextlost', lost);
-  }, [gl, onContextLost]);
-  return null;
-}
-
 function AnnexCodexLighting({ loadAssets, onReady, onError }: {
   readonly loadAssets?: SceneRendererProps['loadBakedAssets'];
   onReady(): void;
@@ -481,7 +536,7 @@ function AnnexCodexLighting({ loadAssets, onReady, onError }: {
     scene.traverse((node) => {
       if (!(node instanceof Mesh) || node instanceof InstancedMesh) return;
       const material = Array.isArray(node.material) ? node.material[0] : node.material;
-      const solid = material !== undefined && !material.transparent && material.opacity >= 1;
+      const solid = material !== undefined && !material.transparent && material.opacity >= 1 && !(material instanceof ShaderMaterial);
       node.castShadow = solid;
       node.receiveShadow = solid;
     });
@@ -507,73 +562,57 @@ class SceneErrorBoundary extends Component<{ onError(): void; readonly children:
   }
 }
 
-/** Data-only scene renderer. It contains no room labels, object order, or interaction rules. */
-export function AnnexCodexScene({ pose, reducedMotion, onHit, onReady, onContextLost, onError, modelDataUrl, loadBakedAssets }: SceneRendererProps) {
-  const [modelReady, setModelReady] = useState(modelDataUrl === undefined);
-  const [modelLoaded, setModelLoaded] = useState(false);
-  const [modelRoot, setModelRoot] = useState<Object3D | null>(null);
-  const [modelBindPose, setModelBindPose] = useState<ModelBindPose | null>(null);
+/** The direct render's output; the look stack takes over tone mapping while it runs and hands it back. */
+const OUTPUT = { toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1, outputColorSpace: SRGBColorSpace } as const;
+
+function finishRenderer(gl: WebGLRenderer, onLost: () => void): void {
+  Object.assign(gl, OUTPUT);
+  gl.domElement.addEventListener('webglcontextlost', (lost) => { lost.preventDefault(); onLost(); });
+}
+
+/** Data-only scene renderer. It holds no room labels, object order or interaction rules. */
+export function AnnexCodexScene(props: SceneRendererProps) {
+  const { pose, reducedMotion, onReady, onError, modelDataUrl, loadBakedAssets } = props;
+  const [set, setSet] = useState<RoomSet | null>(null);
   const [rendererCreated, setRendererCreated] = useState(false);
-  const latestOnError = useRef(onError);
-  const restFittings = pose.restFittings ?? pose.fittings;
-  const marks = useMemo(
-    () => proceduralMarksForModel(pose.marks, modelLoaded, pose.modelNodeByMark ?? {}),
-    [modelLoaded, pose.marks, pose.modelNodeByMark],
-  );
-  useLayoutEffect(() => { latestOnError.current = onError; }, [onError]);
+  const host = useRef<HTMLDivElement>(null);
+  const [control] = useState(() => new LookControl(pose.view));
+  const look = useRef(control);
+  const latest = useRef(props);
+  useLayoutEffect(() => { latest.current = props; });
   useEffect(() => {
     if (rendererCreated) return;
-    const timeout = window.setTimeout(() => latestOnError.current(), 5000);
+    const timeout = window.setTimeout(() => latest.current.onError(), 5000);
     return () => window.clearTimeout(timeout);
   }, [rendererCreated]);
-  const markModelReady = useCallback((root: Object3D, bindPose: ModelBindPose) => { setModelRoot(root); setModelBindPose(bindPose); setModelLoaded(true); setModelReady(true); }, []);
-  const markModelFailed = useCallback(() => { setModelRoot(null); setModelBindPose(null); setModelLoaded(false); onError(); }, [onError]);
+  const modelFailed = useCallback(() => { setSet(null); latest.current.onError(); }, []);
+  const created = useCallback(({ gl, scene }: RootState) => {
+    finishRenderer(gl, () => latest.current.onContextLost());
+    scene.background = new Color(BACKGROUND);
+    setRendererCreated(true);
+    const current = latest.current;
+    if (!current.modelDataUrl && !current.loadBakedAssets) current.onReady();
+  }, []);
   return (
     <SceneErrorBoundary onError={onError}>
-      <div className="annex-codex-scene" aria-hidden="true">
+      <div ref={host} className="annex-codex-scene" aria-hidden="true" data-ready={set !== null}>
         <Canvas
           frameloop="demand"
           shadows
           dpr={[1, 1.5]}
-          camera={{ position: pose.camera.position, fov: SCENE_FOV, near: 0.1, far: 50 }}
-          onCreated={() => {
-            setRendererCreated(true);
-            if (!modelDataUrl && !loadBakedAssets) onReady();
-          }}
+          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          camera={{ position: [...OUTLINE_VIEWS[pose.view].position], fov: SCENE_FOV, near: 0.05, far: 40 }}
+          onCreated={created}
           fallback={<div role="img" aria-label="3D view unavailable" />}
         >
-          <color attach="background" args={[new Color('#0b0907')]} />
           <RoomLights />
-          <SceneCamera position={pose.camera.position} target={pose.camera.target} />
-          <ContextSignals onContextLost={onContextLost} />
+          <CameraRig view={pose.view} reducedMotion={reducedMotion} host={host} look={look} />
           <DevBakeHooks />
-          <SceneHitTesting
-            bindings={pose.hitBindings}
-            onHit={onHit}
-            modelRoot={modelRoot}
-            modelNodeByFitting={pose.modelNodeByFitting ?? {}}
-            modelProxyFittingIds={pose.modelProxyFittingIds}
-          />
-          {modelDataUrl ? <RoomModel
-            dataUrl={modelDataUrl}
-            pose={pose}
-            restFittings={restFittings}
-            onLoaded={markModelReady}
-            onFailed={markModelFailed}
-          /> : null}
-          {modelReady ? <AnnexCodexLighting loadAssets={loadBakedAssets} onReady={onReady} onError={onError} /> : null}
-          {pose.fittings.map((fitting) => <Fitting
-            key={fitting.id}
-            pose={fitting}
-            modelLoaded={modelLoaded}
-            modelRoot={modelRoot}
-            modelBindPose={modelBindPose}
-            modelNodeByFitting={pose.modelNodeByFitting ?? {}}
-            modelProxyFittingIds={pose.modelProxyFittingIds}
-          />)}
-          <WaxInstances marks={marks} colour="dark" />
-          <WaxInstances marks={marks} colour="light" />
-          <LookStack profile={OUTLINE_ROOM_LOOK} reducedMotion={reducedMotion} lamps={OUTLINE_ROOM_AMBIENCE} />
+          {modelDataUrl ? <RoomModel dataUrl={modelDataUrl} onLoaded={setSet} onFailed={modelFailed} /> : null}
+          <SetMotion set={set} pose={pose} reducedMotion={reducedMotion} host={host} />
+          <Pointer scene={props} set={set} host={host} look={look} />
+          {set || !modelDataUrl ? <AnnexCodexLighting loadAssets={loadBakedAssets} onReady={onReady} onError={onError} /> : null}
+          <LookStack profile={OUTLINE_ROOM_LOOK} reducedMotion={reducedMotion} lamps={OUTLINE_AMBIENCE} />
         </Canvas>
       </div>
     </SceneErrorBoundary>

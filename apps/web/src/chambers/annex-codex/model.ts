@@ -1,6 +1,7 @@
 import { ARCHIVE_RECORDS } from './contract.ts';
 import type {
   BenchAction,
+  SceneCue,
   BenchControlView,
   BenchEffect,
   BenchObjectView,
@@ -9,10 +10,11 @@ import type {
   Finding,
   ItemId,
   PoseV2,
+  OutlineViewId,
   SealedItem,
   ViewContext,
 } from './contract.ts';
-import { sceneFor } from './scene.ts';
+import { sceneFor, viewFor } from './scene.ts';
 
 export const GUIDE_SHOE_TOKEN = 'annex-codex/v2/service-shoe/0af53d5a3b44ce11';
 export const BOAT_UNDERSIDE_TOKEN = 'annex-codex/v2/boat/9347afd026e46ca9';
@@ -94,6 +96,10 @@ export interface BenchStateInternal extends BenchState {
   readonly pending: { readonly id: ItemId; readonly requestId: string; readonly token: string } | null;
   readonly requestSerial: number;
   readonly actionSerial: number;
+  /** The last request's answer in the scene. Presentation only: it is never saved or restored. */
+  readonly cue: SceneCue | null;
+  /** The close view an inspection holds until the visitor leaves it. Presentation only: never saved. */
+  readonly inspect: OutlineViewId | null;
 }
 
 type MutableBenchState = { -readonly [Key in keyof BenchStateInternal]: BenchStateInternal[Key] };
@@ -166,7 +172,7 @@ function freshState(): BenchStateInternal {
     caption: 'Can the drawings tell these tins apart?', observation: null,
     deliberatePriority: null, obstruction: null, hintRung: 0, hintTarget: null,
     focusTarget: null, overflowOpen: false, panel: null, reader: null, readerOpener: null, pending: null,
-    requestSerial: 0, actionSerial: 0,
+    requestSerial: 0, actionSerial: 0, cue: null, inspect: null,
   };
 }
 
@@ -260,6 +266,8 @@ export function restore(snapshot: unknown, visit: BenchState | null, found: read
         pending: null,
         panel: null,
         focusTarget: null,
+        cue: null,
+        inspect: null,
         hintTarget: null,
         hintRung: 0,
         overflowOpen: false,
@@ -271,6 +279,8 @@ export function restore(snapshot: unknown, visit: BenchState | null, found: read
   if (!usablePose && validState(visit)) {
     restored = {
       ...visit,
+      cue: null,
+      inspect: null,
       reader: null,
       readerOpener: null,
       pending: null,
@@ -525,7 +535,7 @@ function objectCaptionPrefix(state: BenchStateInternal, target: BenchStateIntern
   return prefix;
 }
 
-function refusal(state: BenchStateInternal, objectId: ObjectId, _controlId: string, caption: string, recoveryControl: string): { state: BenchStateInternal; effects: BenchEffect[] } {
+function refusal(state: BenchStateInternal, objectId: ObjectId, controlId: string, caption: string, recoveryControl: string): { state: BenchStateInternal; effects: BenchEffect[] } {
   const overflowOpen = allControlIds({ ...state, selectedObject: objectId }).includes(recoveryControl)
     && overflowControls({ ...state, selectedObject: objectId }).some((item) => item.controlId === recoveryControl);
   const next = {
@@ -535,6 +545,8 @@ function refusal(state: BenchStateInternal, objectId: ObjectId, _controlId: stri
     focusTarget: recoveryControl,
     overflowOpen,
     panel: overflowOpen ? 'overflow' as const : null,
+    // The fitting that was asked for rattles; the rail names what frees it.
+    cue: { kind: 'nudge' as const, target: controlId, serial: state.actionSerial + 1 },
   };
   return setCaption(next, caption, [{ type: 'focus', controlId: recoveryControl }]);
 }
@@ -555,12 +567,13 @@ function verificationRequest(state: BenchStateInternal, id: ItemId, token: strin
 }
 
 function activate(state: BenchStateInternal, objectId: ObjectId, controlId: string): { state: BenchStateInternal; effects: BenchEffect[] } {
-  const current: BenchStateInternal = { ...clearCue(state), obstruction: null, panel: null, overflowOpen: false };
+  const current: BenchStateInternal = { ...clearCue(state), obstruction: null, panel: null, overflowOpen: false, inspect: null };
   const effects: BenchEffect[] = [];
   let caption = '';
   let target: MutableBenchState = { ...current };
   let prefixesHandledByCaption = false;
-  const repeat = (value: string) => { caption = value; };
+  let repeated = false;
+  const repeat = (value: string) => { caption = value; repeated = true; };
 
   switch (controlId) {
     case 'trace-tin-a': {
@@ -576,7 +589,7 @@ function activate(state: BenchStateInternal, objectId: ObjectId, controlId: stri
       break;
     }
     case 'trace-tin-b': {
-      if (current.catch === 'held' && current.left !== 'a') return refusal(current, 'tin-a', 'trace-tin-a', 'Trace tin A first.', 'trace-tin-a');
+      if (current.catch === 'held' && current.left !== 'a') return refusal(current, 'tin-a', controlId, 'Trace tin A first.', 'trace-tin-a');
       if (current.shoe === 'socket') target.shoe = 'arm';
       if (current.grip === 'parked') target.grip = 'engaged';
       if (current.right === 'b') repeat('Tin B traced again. Line replaced.');
@@ -606,7 +619,7 @@ function activate(state: BenchStateInternal, objectId: ObjectId, controlId: stri
       break;
     case 'open-lids':
       if (current.lids === 'open') repeat('Both lids already open.');
-      else if (current.catch === 'held') return refusal(current, 'lid-handle', 'lift-catch', 'Handle caught. Lift catch.', 'lift-catch');
+      else if (current.catch === 'held') return refusal(current, 'lid-handle', controlId, 'Handle caught. Lift catch.', 'lift-catch');
       else {
         const opened = firstOpen(current);
         target = opened.state;
@@ -616,14 +629,14 @@ function activate(state: BenchStateInternal, objectId: ObjectId, controlId: stri
       break;
     case 'close-lids':
       if (current.lids === 'shut') repeat('Both lids already shut.');
-      else if (current.boat !== 'seated') return refusal(current, 'wooden-boat', 'replace-boat', 'Replace boat first.', 'replace-boat');
-      else if (current.mast !== 'folded') return refusal(current, 'wooden-boat', 'fold-mast', 'Fold mast first.', 'fold-mast');
-      else if (current.cloth !== 'tucked') return refusal(current, 'bowl-and-cotton', 'replace-cloth', 'Replace cloth first.', 'replace-cloth');
+      else if (current.boat !== 'seated') return refusal(current, 'wooden-boat', controlId, 'Replace boat first.', 'replace-boat');
+      else if (current.mast !== 'folded') return refusal(current, 'wooden-boat', controlId, 'Fold mast first.', 'fold-mast');
+      else if (current.cloth !== 'tucked') return refusal(current, 'bowl-and-cotton', controlId, 'Replace cloth first.', 'replace-cloth');
       else { target.lids = 'shut'; target.station = 'specimen-hood'; target.frame = 'wide'; caption = 'Both lids shut.'; }
       break;
     case 'compare-outlines':
-      if (current.left !== 'a') return refusal(current, 'tin-a', 'trace-tin-a', 'Trace tin A first.', 'trace-tin-a');
-      if (current.right !== 'b') return refusal(current, 'tin-b', 'trace-tin-b', 'Trace tin B first.', 'trace-tin-b');
+      if (current.left !== 'a') return refusal(current, 'tin-a', controlId, 'Trace tin A first.', 'trace-tin-a');
+      if (current.right !== 'b') return refusal(current, 'tin-b', controlId, 'Trace tin B first.', 'trace-tin-b');
       if (current.panesTogether) repeat('The lines already coincide.');
       else { target.panesTogether = true; caption = 'The lines fit exactly.'; }
       break;
@@ -692,7 +705,7 @@ function activate(state: BenchStateInternal, objectId: ObjectId, controlId: stri
       }
       break;
     case 'read-trial-record':
-      if (current.drawer === 'shut') return refusal(current, 'service-drawer', 'open-drawer', 'Open service drawer first.', 'open-drawer');
+      if (current.drawer === 'shut') return refusal(current, 'service-drawer', controlId, 'Open service drawer first.', 'open-drawer');
       target.trialRead = true; target.reader = TRIAL_RECORD; target.readerOpener = 'read-trial-record'; target.panel = 'reader'; target.selectedObject = 'trial-record';
       target.focusTarget = 'reader-close'; target.cueDismissOnNextInput = current.revealed;
       target = addFound(target, 'trial-record');
@@ -700,8 +713,8 @@ function activate(state: BenchStateInternal, objectId: ObjectId, controlId: stri
       caption = 'Trial record open. Only the outlines are on file.';
       break;
     case 'trace-shoe':
-      if (current.drawer === 'shut') return refusal(current, 'service-drawer', 'open-drawer', 'Open service drawer first.', 'open-drawer');
-      if (current.grip === 'engaged') return refusal(current, 'pencil-rest', 'park-pencil', 'Park the pencil first.', 'park-pencil');
+      if (current.drawer === 'shut') return refusal(current, 'service-drawer', controlId, 'Open service drawer first.', 'open-drawer');
+      if (current.grip === 'engaged') return refusal(current, 'pencil-rest', controlId, 'Park the pencil first.', 'park-pencil');
       if (current.shoe === 'socket') repeat('Shoe traced again.');
       else {
         target.shoe = 'socket'; target.service = 'shoe'; target.eligible = { ...target.eligible, shoe: true };
@@ -714,47 +727,47 @@ function activate(state: BenchStateInternal, objectId: ObjectId, controlId: stri
       else { target.shoe = 'arm'; caption = 'Shoe back on the arm.'; prefixesHandledByCaption = true; }
       break;
     case 'read-shoe-note':
-      if (current.drawer === 'shut') return refusal(current, 'service-drawer', 'open-drawer', 'Open service drawer first.', 'open-drawer');
+      if (current.drawer === 'shut') return refusal(current, 'service-drawer', controlId, 'Open service drawer first.', 'open-drawer');
       if (!current.eligible.shoe && !current.found.includes('service-shoe-note')) {
-        if (current.grip === 'engaged') return refusal(current, 'pencil-rest', 'park-pencil', 'Park the pencil first.', 'park-pencil');
-        return refusal(current, 'guide-shoe', 'trace-shoe', 'Trace the shoe first.', 'trace-shoe');
+        if (current.grip === 'engaged') return refusal(current, 'pencil-rest', controlId, 'Park the pencil first.', 'park-pencil');
+        return refusal(current, 'guide-shoe', controlId, 'Trace the shoe first.', 'trace-shoe');
       }
       if (current.pending?.id === 'service-shoe-note') return setCaption(current, 'Opening shoe note.');
       return verificationRequest(current, 'service-shoe-note', GUIDE_SHOE_TOKEN, 'Opening shoe note.');
     case 'lift-boat':
-      if (current.lids === 'shut') return refusal(current, 'lid-handle', current.catch === 'held' ? 'lift-catch' : 'open-lids', current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
+      if (current.lids === 'shut') return refusal(current, 'lid-handle', controlId, current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
       if (current.boat !== 'seated') repeat('Boat already in the cradle.');
       else { target.boat = 'cradled'; target.selectedObject = 'wooden-boat'; target.frame = 'boat-close'; caption = 'Boat in the cradle.'; }
       break;
     case 'replace-boat':
-      if (current.lids === 'shut') return refusal(current, 'lid-handle', current.catch === 'held' ? 'lift-catch' : 'open-lids', current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
+      if (current.lids === 'shut') return refusal(current, 'lid-handle', controlId, current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
       if (current.boat === 'seated') repeat('Boat already in tin A.');
       else { target.boat = 'seated'; target.selectedObject = 'wooden-boat'; target.frame = 'wide'; caption = 'Boat back in tin A.'; }
       break;
     case 'inspect-underside':
-      if (current.lids === 'shut') return refusal(current, 'lid-handle', current.catch === 'held' ? 'lift-catch' : 'open-lids', current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
-      if (current.boat === 'seated') return refusal(current, 'wooden-boat', 'lift-boat', 'Lift boat first.', 'lift-boat');
+      if (current.lids === 'shut') return refusal(current, 'lid-handle', controlId, current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
+      if (current.boat === 'seated') return refusal(current, 'wooden-boat', controlId, 'Lift boat first.', 'lift-boat');
       target.boat = 'turned'; target.eligible = { ...target.eligible, boat: true }; target.selectedObject = 'wooden-boat'; target.frame = 'boat-close';
       caption = 'Two screws hold the hinge. A note is clipped to the cradle.';
       break;
     case 'read-boat-note':
-      if (current.lids === 'shut') return refusal(current, 'lid-handle', current.catch === 'held' ? 'lift-catch' : 'open-lids', current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
+      if (current.lids === 'shut') return refusal(current, 'lid-handle', controlId, current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
       if (!current.eligible.boat && !current.found.includes('boat-hinge-note')) {
-        if (current.boat === 'seated') return refusal(current, 'wooden-boat', 'lift-boat', 'Lift boat first.', 'lift-boat');
-        return refusal(current, 'wooden-boat', 'inspect-underside', 'Inspect underside first.', 'inspect-underside');
+        if (current.boat === 'seated') return refusal(current, 'wooden-boat', controlId, 'Lift boat first.', 'lift-boat');
+        return refusal(current, 'wooden-boat', controlId, 'Inspect underside first.', 'inspect-underside');
       }
       if (current.pending?.id === 'boat-hinge-note') return setCaption(current, 'Opening boat note.');
       return verificationRequest(current, 'boat-hinge-note', BOAT_UNDERSIDE_TOKEN, 'Opening boat note.');
     case 'raise-mast':
     case 'fold-mast':
-      if (current.lids === 'shut') return refusal(current, 'lid-handle', current.catch === 'held' ? 'lift-catch' : 'open-lids', current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
+      if (current.lids === 'shut') return refusal(current, 'lid-handle', controlId, current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
       if (controlId === 'raise-mast' && current.mast === 'raised') repeat('Mast already upright.');
       else if (controlId === 'fold-mast' && current.mast === 'folded') repeat('Mast already folded.');
       else { target.mast = controlId === 'raise-mast' ? 'raised' : 'folded'; caption = target.mast === 'raised' ? 'Boat mast upright.' : 'Boat mast folded.'; }
       break;
     case 'lift-cloth':
     case 'replace-cloth':
-      if (current.lids === 'shut') return refusal(current, 'lid-handle', current.catch === 'held' ? 'lift-catch' : 'open-lids', current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
+      if (current.lids === 'shut') return refusal(current, 'lid-handle', controlId, current.catch === 'held' ? 'Handle caught. Lift catch.' : 'Open lids first.', current.catch === 'held' ? 'lift-catch' : 'open-lids');
       if (controlId === 'lift-cloth' && current.cloth === 'lifted') repeat('Cloth already lifted.');
       else if (controlId === 'replace-cloth' && current.cloth === 'tucked') repeat('Cloth already tucked.');
       else { target.cloth = controlId === 'lift-cloth' ? 'lifted' : 'tucked'; caption = target.cloth === 'lifted' ? 'Cotton cushions the bowl.' : 'Cotton tucked around the bowl.'; }
@@ -788,10 +801,87 @@ function activate(state: BenchStateInternal, objectId: ObjectId, controlId: stri
     : availableControls(target).some((item) => item.controlId === controlId) ? controlId
       : overflowControls(target).some((item) => item.controlId === controlId) ? 'more-actions' : target.selectedObject;
   target.obstruction = null;
+  target.cue = cueFor(current, controlId, repeated);
+  target.inspect = inspectionFor(objectId, controlId);
   const committed = setCaption(target, caption, effects);
   const focus = { type: 'focus', controlId } as const;
   committed.effects.push(focus);
   return committed;
+}
+
+const INSPECT_BY_CONTROL: Readonly<Record<string, OutlineViewId>> = {
+  'inspect-left-line': 'pane-left', 'inspect-right-line': 'pane-right', 'inspect-rims': 'rims', 'inspect-service-line': 'shoe',
+};
+const INSPECT_BY_OBJECT: Readonly<Record<string, OutlineViewId>> = {
+  'ratio-plate': 'plate-ratio', 'portrait-plate': 'plate-portrait', 'hood-plate': 'plate-hood', 'inner-rail': 'plate-rail',
+  'maker-plate': 'plate-maker', 'wing-nut': 'wing-nut', 'workshop-bay': 'wall', 'oak-workbench': 'bench-top',
+  'bench-base': 'bench-base', 'bench-light': 'lamp', 'glass-guide-rail': 'glass-rail',
+};
+
+/** The close view an inspecting verb takes the camera to. It is held until the visitor leaves it. */
+function inspectionFor(objectId: ObjectId, controlId: string): OutlineViewId | null {
+  return INSPECT_BY_CONTROL[controlId]
+    ?? (controlId === 'read-plate' || controlId === 'examine-surface' ? INSPECT_BY_OBJECT[objectId] ?? null : null);
+}
+
+/** What a repeated request shows in the room: a trace is drawn again, anything else rattles. */
+function cueFor(state: BenchStateInternal, controlId: string, repeated: boolean): SceneCue | null {
+  if (!repeated) return null;
+  const serial = state.actionSerial + 1;
+  return controlId.startsWith('trace-') ? { kind: 'replay', target: controlId, serial } : { kind: 'nudge', target: controlId, serial };
+}
+
+const PLATES: readonly string[] = ['ratio-plate', 'portrait-plate', 'hood-plate', 'inner-rail', 'maker-plate'];
+
+/** The verb a tap on a fitting carries out. Fittings with no verb of their own are not listed. */
+function primaryControl(state: BenchStateInternal, id: string): { readonly objectId: ObjectId; readonly controlId: string } | null {
+  switch (id) {
+    case 'tin-a': return { objectId: 'tin-a', controlId: state.left !== 'a' ? 'trace-tin-a' : 'inspect-rims' };
+    case 'tin-b': return { objectId: 'tin-b', controlId: state.right !== 'b' ? 'trace-tin-b' : 'inspect-rims' };
+    case 'pane-left': return { objectId: 'tin-a', controlId: 'inspect-left-line' };
+    case 'pane-right': return { objectId: 'tin-b', controlId: 'inspect-right-line' };
+    case 'lid-handle': return { objectId: 'lid-handle', controlId: state.lids === 'open' ? 'close-lids' : state.catch === 'held' ? 'lift-catch' : 'open-lids' };
+    case 'wing-nut': return { objectId: 'wing-nut', controlId: 'trace-wing-nut' };
+    case 'pencil-rest': return { objectId: 'pencil-rest', controlId: state.grip === 'engaged' ? 'park-pencil' : 'resume-tracing' };
+    case 'eraser': return { objectId: 'eraser', controlId: state.left === 'clear' && state.right !== 'clear' ? 'wipe-right' : 'wipe-left' };
+    case 'service-drawer': return { objectId: 'service-drawer', controlId: state.drawer === 'shut' ? 'open-drawer' : 'close-drawer' };
+    case 'trial-record': return { objectId: 'trial-record', controlId: 'read-trial-record' };
+    case 'guide-shoe': return { objectId: 'guide-shoe', controlId: state.drawer === 'shut' ? 'open-drawer' : state.shoe === 'socket' ? 'return-shoe' : 'trace-shoe' };
+    case 'wooden-boat': return { objectId: 'wooden-boat', controlId: state.boat === 'seated' ? 'lift-boat' : state.boat === 'cradled' ? 'inspect-underside' : 'replace-boat' };
+    case 'boat-mast': return { objectId: 'wooden-boat', controlId: state.mast === 'folded' ? 'raise-mast' : 'fold-mast' };
+    case 'bowl-and-cotton': return { objectId: 'bowl-and-cotton', controlId: state.cloth === 'tucked' ? 'lift-cloth' : 'replace-cloth' };
+    default: return PLATES.includes(id) ? { objectId: id as ObjectId, controlId: 'read-plate' } : null;
+  }
+}
+
+/** The fittings that answer a tap in the scene now. Walls, the bench and the lamp are only looked at. */
+export function sceneHotspots(state: BenchStateInternal): string[] {
+  const open = state.lids === 'open';
+  return [
+    'tin-a', 'tin-b', 'pane-left', 'pane-right', 'lid-handle', 'wing-nut', 'pencil-rest', 'eraser', 'service-drawer',
+    ...(state.drawer === 'open' ? ['trial-record', 'guide-shoe'] : []),
+    ...(open ? ['wooden-boat', 'boat-mast', 'bowl-and-cotton', 'inner-rail'] : []),
+    'ratio-plate', 'portrait-plate', 'hood-plate', 'maker-plate',
+  ];
+}
+
+/**
+ * What a tap on a fitting in the scene does, as the same actions the rail dispatches. A fitting at
+ * another station is travelled to first, and its verbs shown; a fitting already in view carries out
+ * its primary verb. A tap never only changes the rail.
+ */
+export function hotspotActions(stateInput: BenchState, id: string): BenchAction[] {
+  const state = stateInput as BenchStateInternal;
+  if (!sceneHotspots(state).includes(id)) return [];
+  const primary = primaryControl(state, id);
+  if (!primary) return [];
+  const select: BenchAction = { type: 'selectObject', id: primary.objectId };
+  const act: BenchAction = { type: 'activate', objectId: primary.objectId, controlId: primary.controlId };
+  if (PLATES.includes(id)) return [select, act];
+  const selected = step(state, select).state;
+  const travels = viewFor(selected) !== viewFor(state);
+  if (travels) return [select];
+  return state.selectedObject === primary.objectId ? [act] : [select, act];
 }
 
 function objectDescription(object: (typeof OBJECTS)[number], state: BenchStateInternal): string {
@@ -826,7 +916,6 @@ export function objectCatalog(state: BenchStateInternal): { readonly id: Station
 
 export function view(stateInput: BenchState, context: ViewContext): BenchView {
   const state = stateInput as BenchStateInternal;
-  const restFittings = sceneFor(restore(null, null, []), context.reducedMotion).fittings;
   const target = currentHintTarget(state);
   let hint: string | null = null;
   if (target && state.hintRung > 0) {
@@ -854,7 +943,7 @@ export function view(stateInput: BenchState, context: ViewContext): BenchView {
     reader: state.reader,
     foundTitles,
     acknowledgement: null,
-    scene: sceneFor(state, context.reducedMotion, restFittings),
+    scene: sceneFor(state),
   };
 }
 
@@ -926,7 +1015,7 @@ export function step(stateInput: BenchState, action: BenchAction): { state: Benc
     const selected = station.id === 'pantograph'
       ? state.left !== 'a' ? 'tin-a' : state.right !== 'b' ? 'tin-b' : 'tin-a'
       : station.id === 'specimen-hood' ? 'lid-handle' : state.drawer === 'open' ? 'trial-record' : 'service-drawer';
-    const next = { ...clearCue(state), station: station.id, frame: 'wide' as const, selectedObject: selected as ObjectId, deliberatePriority: null, obstruction: null, panel: null, overflowOpen: false };
+    const next = { ...clearCue(state), inspect: null, station: station.id, frame: 'wide' as const, selectedObject: selected as ObjectId, deliberatePriority: null, obstruction: null, panel: null, overflowOpen: false };
     const done = setCaption(next, station.label);
     return { state: done.state, effects: done.effects };
   }
@@ -936,7 +1025,7 @@ export function step(stateInput: BenchState, action: BenchAction): { state: Benc
     const frame: FrameId = object.id === 'wooden-boat' ? 'boat-close' : object.id === 'guide-shoe' ? 'shoe-close'
       : ['ratio-plate', 'portrait-plate', 'hood-plate', 'inner-rail', 'maker-plate'].includes(object.id) ? 'plate-close' : 'wide';
     const next = {
-      ...clearCue(state), selectedObject: object.id, station: object.station as StationId, frame,
+      ...clearCue(state), inspect: null, selectedObject: object.id, station: object.station as StationId, frame,
       deliberatePriority: object.id === 'guide-shoe' || object.id === 'wooden-boat' || object.id === 'pencil-rest' || object.id === 'lid-handle' || object.id === 'service-drawer' ? object.id : state.deliberatePriority,
       obstruction: null, panel: null, overflowOpen: false,
     };

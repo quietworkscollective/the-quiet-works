@@ -6,13 +6,13 @@ import type {
   BenchState,
   ChamberComponent,
   Finding,
-  HitBinding,
   ItemId,
 } from './contract.ts';
 import type { ChamberProps } from './contract.ts';
 import { ARCHIVE_RECORDS } from './contract.ts';
 import { verify as verifySealed } from './sealed.ts';
 import {
+  hotspotActions,
   objectCatalog,
   restore,
   snapshot,
@@ -74,14 +74,14 @@ function isItemId(value: string): value is ItemId {
   return ARCHIVE_RECORDS.some((record) => record.id === value);
 }
 
-function ariaDescription(id: string): string {
+function ariaDescription(id: string, described: string | undefined): string {
   return id === 'wooden-boat'
     ? 'A fictional wooden boat in Tin A.'
     : id === 'bowl-and-cotton'
       ? 'A fictional blue bowl packed in cotton in Tin B.'
       : id === 'tin-a' || id === 'tin-b'
         ? `Closed specimen ${id === 'tin-a' ? 'Tin A' : 'Tin B'} with a rolled rim.`
-        : `Select ${id.replaceAll('-', ' ')}.`;
+        : described ?? '';
 }
 
 function currentFindingTitle(finding: Finding): string {
@@ -113,12 +113,15 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
   const [ack, setAck] = useState<{ readonly title: string; readonly stored: boolean } | null>(null);
   const [systemCaption, setSystemCaption] = useState<string | null>(null);
   const [sceneLost, setSceneLost] = useState(false);
+  const [focusedObject, setFocusedObject] = useState<string | null>(null);
   const textMode = text !== null || sceneLost;
   const controllers = useRef(new Map<string, AbortController>());
   const elementMap = useRef(new Map<string, HTMLElement>());
   const pointerActivation = useRef<BenchControlView | null>(null);
   const keyboardActivation = useRef<{ readonly key: 'Enter' | ' '; readonly control: BenchControlView } | null>(null);
   const activateControlRef = useRef<(control: BenchControlView) => void>(() => {});
+  /** True while the last input was a key: focus then came from the keyboard, not from a press. */
+  const keyboardInput = useRef(false);
   const leaveOnce = useRef(false);
   const readyOnce = useRef(false);
   const presentationLostOnce = useRef(false);
@@ -260,6 +263,7 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
 
   useEffect(() => {
     const keydown = (event: globalThis.KeyboardEvent) => {
+      keyboardInput.current = true;
       if ((event.key === 'Enter' || event.key === ' ') && event.repeat && keyboardActivation.current?.key === event.key) {
         event.preventDefault();
         activateControlRef.current(keyboardActivation.current.control);
@@ -272,7 +276,7 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
         sound.unlock();
         sound.play({ type: 'object', kind: 'paper' });
         dispatchRef.current({ type: 'panelNavigation', panel: current.panel ?? 'overflow', direction: 'close' });
-      } else if (current.frame !== 'wide') {
+      } else if (current.frame !== 'wide' || current.inspect !== null) {
         event.preventDefault();
         sound.unlock();
         sound.play({ type: 'object', kind: 'wood' });
@@ -282,11 +286,14 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
     const keyup = (event: globalThis.KeyboardEvent) => {
       if ((event.key === 'Enter' || event.key === ' ') && keyboardActivation.current?.key === event.key) keyboardActivation.current = null;
     };
+    const pointerdown = () => { keyboardInput.current = false; };
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
+    window.addEventListener('pointerdown', pointerdown, true);
     return () => {
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
+      window.removeEventListener('pointerdown', pointerdown, true);
     };
   }, [sound]);
 
@@ -363,16 +370,18 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
     dispatch({ type: 'activate', objectId: 'door', controlId: 'leave' });
   }
 
-  function handleSceneHit(binding: HitBinding): void {
-    if (binding.controlId) {
-      const control = [...controls, ...projected.overflow].find((item) => (
-        item.objectId === binding.objectId && item.controlId === binding.controlId
-      ));
-      if (control) activate(control);
-      return;
-    }
-    const objectExists = catalog.some((group) => group.objects.some((object) => object.id === binding.objectId));
-    if (objectExists) chooseObject(binding.objectId);
+  /** A tap on a fitting in the scene: the same actions the rail dispatches, through the same reducer. */
+  function handleSceneHit(objectId: string): void {
+    const actions = hotspotActions(stateRef.current, objectId);
+    if (actions.length === 0) return;
+    const verb = actions.find((action) => action.type === 'activate');
+    play(verb?.type === 'activate' ? soundKind(verb.controlId) : 'wood');
+    for (const action of actions) dispatch(action);
+  }
+
+  /** Keyboard focus on a fitting's chip or one of its verbs outlines that fitting in the scene. */
+  function focusWithin(objectId: string): void {
+    setFocusedObject(keyboardInput.current ? objectId : null);
   }
 
   function doRetry(): void {
@@ -456,16 +465,17 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
             <AnnexCodexScene
               pose={projected.scene}
               reducedMotion={settings.reducedMotion}
+              focused={focusedObject}
               modelDataUrl={modelDataUrl}
               loadBakedAssets={loadBakedAssets}
-              onHit={handleSceneHit}
+              onHotspot={handleSceneHit}
               onReady={markReady}
               onContextLost={sceneContextLost}
               onError={sceneFailed}
             />
           </div>
         )}
-        {state.frame !== 'wide' ? (
+        {state.frame !== 'wide' || state.inspect !== null ? (
           <button id="annex-control-back-to-station" className="annex-codex-back" type="button" onClick={() => chooseStation(state.station)}>Back to station</button>
         ) : null}
       </section>
@@ -477,7 +487,9 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
             id={`annex-object-${object.id}`}
             type="button"
             aria-pressed={state.selectedObject === object.id}
-            aria-label={`${object.label}. ${objectDescription(object.id, state)}`}
+            aria-label={`${object.label}. ${objectDescription(object.id, state, object.description)}`}
+            onFocus={() => focusWithin(object.id)}
+            onBlur={() => setFocusedObject(null)}
             onClick={() => chooseObject(object.id)}
           >{object.label}</button>
         ))}
@@ -493,10 +505,16 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
           {ack ? <p className="annex-codex-ack"><strong>{ack.title}</strong> {ack.stored ? 'Added to Archive' : 'Found — available this visit'}</p> : null}
         </section>
 
-        <section className="annex-codex-actions" aria-label={`Actions for ${selected?.label ?? 'the selected object'}`} data-overflow={projected.overflow.length > 0}>
+        <section
+          className="annex-codex-actions"
+          aria-label={`Actions for ${selected?.label ?? 'the selected object'}`}
+          data-overflow={projected.overflow.length > 0}
+          onFocus={() => focusWithin(state.selectedObject)}
+          onBlur={() => setFocusedObject(null)}
+        >
           <div className="annex-codex-selected">
             {selected ? <h2>{selected.label}</h2> : null}
-            <p>{selected ? objectDescription(selected.id, state) : 'A small working bench with three stations.'}</p>
+            <p>{selected ? objectDescription(selected.id, state, selected.description) : 'A small working bench with three stations.'}</p>
           </div>
           <div className="annex-codex-action-grid">
             {controls.map((control, index) => (
@@ -585,7 +603,7 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
                   {group.objects.map((object) => (
                     <li key={object.id}>
                       <button id={`annex-object-list-${object.id}`} type="button" onClick={() => chooseObject(object.id)}>
-                        <strong>{object.label}</strong><span>{objectDescription(object.id, state)}</span>
+                        <strong>{object.label}</strong><span>{objectDescription(object.id, state, object.description)}</span>
                       </button>
                     </li>
                   ))}
@@ -627,12 +645,12 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
   return shell;
 };
 
-function objectDescription(id: string, state: BenchStateInternal): string {
+function objectDescription(id: string, state: BenchStateInternal, described?: string): string {
   if (id === 'tin-a') return state.lids === 'open' ? 'Tin A contains a wooden boat.' : 'A closed specimen tin with a rolled rim.';
   if (id === 'tin-b') return state.lids === 'open' ? 'Tin B contains a blue bowl packed in cotton.' : 'A closed specimen tin with a rolled rim.';
   if (id === 'guide-shoe') return state.shoe === 'socket' ? 'The shoe rests in the spare socket.' : 'The guide shoe is fastened to the arm.';
   if (id === 'trial-record') return 'A paper held under the metal clip.';
-  return ariaDescription(id);
+  return ariaDescription(id, described);
 }
 
 const runtimeVerify = verifySealed;
