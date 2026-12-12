@@ -2,8 +2,8 @@
   "version": 1,
   "space": "annex-codex",
   "hash": "5395242c8c76fc091e19f5991aaf7459a08ecca259a41992cbb8fd8783314774",
-  "materialHash": "945910673344f0913a59aaec167a7f293ea07c829c90d83b84833aac1a02c768",
-  "baselineHash": "44023121578551e84dcaaa4d94498d280bb05e95769e2b2b784737dea814aca2",
+  "materialHash": "e35df2b258fecc52e9681cc1d8dd55694261c1cfc834a4212924bcf8f5f71654",
+  "baselineHash": "6ae8093a47fe927534d0a243eda52279061d4780c04877c096ff789370349637",
   "meshes": [
     "12d6e899dee14f036776ec2af1803561249eeda4e49519e88e6cf2969618ae5d",
     "12f88fac415a2274d38b512c3187d52b6b953ba99e3f15899d6dc7377c82dd08",
@@ -127,25 +127,25 @@
       "file": "annex-codex-0.webp",
       "width": 1840,
       "height": 1840,
-      "scale": 9.628844261169434,
+      "scale": 9.603827476501465,
       "encoding": "srgb-scale",
-      "bytes": 169710,
+      "bytes": 169506,
       "density": {
         "foreground": {
-          "min": 31.995782672844943,
-          "max": 32.00586875372742,
-          "area": 738.7020480574823,
+          "min": 31.995067052326334,
+          "max": 32.003883167142874,
+          "area": 738.7020480574846,
           "target": 32
         },
         "desk": {
-          "min": 63.99966079960841,
-          "max": 63.99966079960841,
+          "min": 63.99982103842035,
+          "max": 63.99982103842035,
           "area": 0.012545018791503066,
           "target": 64
         }
       }
     }
   ],
-  "sourceHash": "90cc57fe0f4f4fa78db292a99d64fde4bc2449c394f0fe344e3b3e4d525c1c26",
-  "runtimeModelHash": "1277cd43f9ea011e26a47a4e82d6e65597abb879e1744323774a243557646cbc"
+  "sourceHash": "ffdc164bf9d42025bd20e11344828c9fc3ffc2869b8483442dbe65c7333d009c",
+  "runtimeModelHash": "4ddc523c9fead1d29022affe64278cda33ffd6ffeb7a1be7bdd28d87636cf2a4"
 }
