@@ -6,8 +6,9 @@ import { bindBake, usesLightmaps, type BakeAssets, type BakeBinding } from './ru
 
 const apartmentAssets = import.meta.glob<{ default: BakeAssets }>('./assets/apartment.ts')['./assets/apartment.ts'];
 const tomorrowEngineAssets = import.meta.glob<{ default: BakeAssets }>('./assets/tomorrow-engine.ts')['./assets/tomorrow-engine.ts'];
+const greatAtriumAssets = import.meta.glob<{ default: BakeAssets }>('./assets/great-atrium.ts')['./assets/great-atrium.ts'];
 
-export function BakedSpace({ space, onReady, allowLazyMissing = false, loadAssets }: { space: 'corridor' | 'office' | 'annex-codex' | 'exchange' | 'apartment' | 'tomorrow-engine'; onReady?: () => void; allowLazyMissing?: boolean; loadAssets?: () => Promise<{ default: BakeAssets }> }) {
+export function BakedSpace({ space, onReady, allowLazyMissing = false, loadAssets }: { space: 'corridor' | 'office' | 'annex-codex' | 'great-atrium' | 'exchange' | 'apartment' | 'tomorrow-engine'; onReady?: () => void; allowLazyMissing?: boolean; loadAssets?: () => Promise<{ default: BakeAssets }> }) {
   const { scene, gl, invalidate } = useThree();
   useEffect(() => {
     const bakeDisabled = import.meta.env.DEV && new URLSearchParams(location.search).get('bake') === 'off';
@@ -21,11 +22,13 @@ export function BakedSpace({ space, onReady, allowLazyMissing = false, loadAsset
         ? import('./assets/office.ts')
         : space === 'annex-codex'
           ? loadAssets?.() ?? Promise.reject(new Error('Annex Codex lightmaps are unavailable in this build'))
-          : space === 'exchange'
-            ? import('./assets/exchange.ts')
-            : space === 'apartment'
-              ? apartmentAssets?.() ?? Promise.reject(new Error('Apartment lightmaps have not been baked'))
-              : tomorrowEngineAssets?.() ?? Promise.reject(new Error('Tomorrow Engine lightmaps have not been baked'));
+          : space === 'great-atrium'
+            ? loadAssets?.() ?? greatAtriumAssets?.() ?? Promise.reject(new Error('Great Atrium lightmaps have not been baked'))
+            : space === 'exchange'
+              ? import('./assets/exchange.ts')
+              : space === 'apartment'
+                ? apartmentAssets?.() ?? Promise.reject(new Error('Apartment lightmaps have not been baked'))
+                : tomorrowEngineAssets?.() ?? Promise.reject(new Error('Tomorrow Engine lightmaps have not been baked'));
     void load.then(async ({ default: assets }) => {
       if (cancelled) return;
       if (!assets) throw new Error('Missing baked assets');

@@ -1,5 +1,6 @@
 import { CHAMBERS, createSpineStore, spineInitial, type ChamberId } from '@tqw/engine';
 import { describe, expect, it } from 'vitest';
+import { isChamberOpenInBuild } from '../../chambers/registry.ts';
 import { SITE_SCROLL, SPINE_TIMING } from '../../timing.ts';
 import { createCorridorAnimation } from '../animation.ts';
 import { createProgress } from '../progress.ts';
@@ -24,6 +25,7 @@ const at = (t: number) => t * SITE_SCROLL.handoverAt;
 /** Spelled out, so these tests do not lean on the functions under test. */
 const DESKTOP_START = { x: 0, z: 7, yawDeg: -13, pitchDeg: -1 };
 const PHONE_START = { x: 0, z: 9.8, yawDeg: -10, pitchDeg: -1 };
+const PRODUCTION_OPEN = (id: ChamberId) => isChamberOpenInBuild(id, false);
 
 describe('landing walk-in', () => {
   it('starts at the landing view: eye height, at the back of the lobby, looking down the axis', () => {
@@ -701,41 +703,41 @@ describe('opening a door', () => {
 
 describe('a sealed door', () => {
   it('rattles for 420 ms, stays shut, and the visitor stays where they were', () => {
-    const r = inCorridor();
+    const r = inCorridor({ isOpen: PRODUCTION_OPEN });
     r.settle();
-    r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'great-atrium' });
+    r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'apartment' });
     r.settle();
-    r.settle(); // The Atrium is the corridor's far door: the walk there outlasts one settle.
+    r.settle();
     const pose = { ...r.d.pose };
-    r.spine.dispatch({ type: 'OPEN_DOOR', id: 'great-atrium', via: 'door' });
+    r.spine.dispatch({ type: 'OPEN_DOOR', id: 'apartment', via: 'door' });
     expect(r.spine.getState().phase).toBe('corridor');
     const phases: number[] = [];
-    r.run(600, () => phases.push(r.animation['great-atrium'].rattle));
+    r.run(600, () => phases.push(r.animation.apartment.rattle));
     expect(phases.some((p) => p > 0 && p <= 1)).toBe(true);
     expect(Math.max(...phases)).toBeLessThanOrEqual(1);
     expect(phases.filter((p) => p > 0).length).toBeCloseTo(SPINE_TIMING.rattleMs / FRAME, -1);
-    expect(r.animation['great-atrium'].rattle).toBe(0);
-    expect(r.animation['great-atrium'].open).toBe(0);
+    expect(r.animation.apartment.rattle).toBe(0);
+    expect(r.animation.apartment.open).toBe(0);
     expect(r.d.pose).toEqual(pose);
     expect(r.log.seams).toHaveLength(0);
   });
 
   it('does not rattle under reduced motion (the caption and the DOM say it is sealed)', () => {
-    const r = inCorridor({ reduced: true });
-    r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'great-atrium' });
-    r.spine.dispatch({ type: 'OPEN_DOOR', id: 'great-atrium', via: 'door' });
-    r.run(600, () => expect(r.animation['great-atrium'].rattle).toBe(0));
+    const r = inCorridor({ reduced: true, isOpen: PRODUCTION_OPEN });
+    r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'apartment' });
+    r.spine.dispatch({ type: 'OPEN_DOOR', id: 'apartment', via: 'door' });
+    r.run(600, () => expect(r.animation.apartment.rattle).toBe(0));
   });
 
   it('can be tried again to rattle again', () => {
-    const r = inCorridor();
+    const r = inCorridor({ isOpen: PRODUCTION_OPEN });
     r.settle();
-    r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'great-atrium' });
+    r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'apartment' });
     r.settle();
     for (let i = 0; i < 2; i += 1) {
-      r.spine.dispatch({ type: 'OPEN_DOOR', id: 'great-atrium', via: 'door' });
+      r.spine.dispatch({ type: 'OPEN_DOOR', id: 'apartment', via: 'door' });
       let seen = false;
-      r.run(500, () => (seen ||= r.animation['great-atrium'].rattle > 0));
+      r.run(500, () => (seen ||= r.animation.apartment.rattle > 0));
       expect(seen).toBe(true);
     }
   });
@@ -788,12 +790,13 @@ describe('returning from a chamber', () => {
   });
 
   it('a deep link to a sealed chamber stands in front of its closed door', () => {
-    const r = rig({ route: { kind: 'chamber', id: 'great-atrium' } });
+    const r = rig({ route: { kind: 'chamber', id: 'apartment' }, isOpen: PRODUCTION_OPEN });
     expect(r.spine.getState().phase).toBe('corridor');
-    const frame = doorFrame('great-atrium');
+    r.settle();
+    const frame = doorFrame('apartment');
     expect(r.d.pose.x).toBe(frame.x);
     expect(r.d.pose.z).toBe(frame.z);
-    expect(r.animation['great-atrium'].open).toBe(0);
+    expect(r.animation.apartment.open).toBe(0);
   });
 
   it('opening again while the door is still closing takes over the door from shut', () => {

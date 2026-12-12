@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import test from 'node:test';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,6 +32,34 @@ test('check:public catches an indexed marker hidden by an unstaged edit', () => 
     assert.notEqual(result.status, 0, 'check:public passed although the Git index still contains the marker');
     assert.match(`${result.stdout}${result.stderr}`, /private sealed record hash #\d+/i);
     assert.doesNotMatch(`${result.stdout}${result.stderr}`, new RegExp(phrase, 'i'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('check:public finds synthetic sealed lines in emitted gzip and Brotli artifacts', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-compressed-marker-'));
+  try {
+    const phrase = 'synthetic compressed record marker 48b2';
+    const gzipPath = path.join(root, 'public', 'sample.gz');
+    const brotliPath = path.join(root, 'public', 'sample.br');
+    mkdirSync(path.dirname(gzipPath), { recursive: true });
+    writeFileSync(gzipPath, gzipSync(Buffer.from(phrase, 'utf8')));
+    writeFileSync(brotliPath, brotliCompressSync(Buffer.from(phrase, 'utf8')));
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['add', 'public/sample.gz', 'public/sample.br'], { cwd: root }).status, 0);
+    const digest = createHash('sha256').update(phrase, 'utf8').digest('hex');
+
+    const result = spawnSync(process.execPath, [checker], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, TQW_ADDITIONAL_SEALED_LINE_SHA256: digest },
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    assert.notEqual(result.status, 0, 'check:public passed although compressed artifacts contained the marker');
+    assert.match(output, /public\/sample\.gz: private sealed record hash #\d+/i);
+    assert.match(output, /public\/sample\.br: private sealed record hash #\d+/i);
+    assert.doesNotMatch(output, new RegExp(phrase, 'i'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -1,5 +1,16 @@
 import { CHAMBERS, isChamberId, type ChamberId } from './chambers.ts';
 import { ID_PATTERN } from './sealed/source.ts';
+import {
+  GREAT_ATRIUM_ID,
+  GREAT_ATRIUM_RECORDS,
+  greatAtriumRecord,
+  greatAtriumRecordForLegacyTitle,
+  isGreatAtriumRecordId,
+  normalizeGreatAtriumSnapshot,
+  type GreatAtriumFindingKind,
+  type GreatAtriumRecordId,
+  type GreatAtriumSnapshotV1,
+} from './greatAtriumProgress.ts';
 
 /**
  * What a visitor has found, remembered on their device only (ADR 0003, R-1). One versioned key in
@@ -29,11 +40,19 @@ export interface DiscoveryState {
   /** Named recognitions earned by how the visitor explored (ids, e.g. `listener`). */
   recognitions: readonly string[];
   /** Small resettable room payloads, held by Tomorrow Engine and The Exchange; Forget clears them. */
-  roomState?: Partial<Record<ChamberId, RoomStateRecord>>;
+  roomState?: DiscoveryRoomState;
 }
 
 export type RoomStateScalar = string | number | boolean;
 export type RoomStateRecord = Readonly<Record<string, RoomStateScalar>>;
+export type DiscoveryRoomState = {
+  [C in ChamberId]?: C extends typeof GREAT_ATRIUM_ID ? GreatAtriumSnapshotV1 : RoomStateRecord;
+};
+export type RoomStatePayload<C extends ChamberId = ChamberId> = C extends typeof GREAT_ATRIUM_ID
+  ? GreatAtriumSnapshotV1
+  : RoomStateRecord;
+
+export type WriteResult = 'device' | 'visit' | 'stale-epoch';
 
 export interface RoomCount {
   chamber: ChamberId;
@@ -59,8 +78,12 @@ export interface DiscoveryStore {
   /** True when the finding is present in this visit and its device write succeeded. */
   isStored(chamber: ChamberId, id: string): boolean;
   /** Reads or updates a room's small scalar payload within the same unheld.v1 document. */
-  getRoomState(chamber: ChamberId): RoomStateRecord | null;
-  setRoomState(chamber: ChamberId, value: RoomStateRecord | null): void;
+  getRoomState(chamber: typeof GREAT_ATRIUM_ID): GreatAtriumSnapshotV1 | null;
+  getRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID>): RoomStateRecord | null;
+  getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | null;
+  setRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID>, value: RoomStateRecord | null): void;
+  /** Atrium progress and its Archive projection are mirrored in one operation. */
+  commitAtrium(snapshot: GreatAtriumSnapshotV1, expectedArchiveEpoch: number): WriteResult;
   /** Ephemeral revision for invalidating a room visit after Archive import or Forget. */
   getArchiveEpoch(): number;
   /** One entry per open chamber except the Exchange, which shows no count, from `CHAMBERS[n].findings`. */
@@ -86,6 +109,7 @@ const MAX_RECOGNITIONS = 64;
 const KINDS: readonly FindingKind[] = ['memo', 'secret', 'payoff', 'line', 'specimen'];
 const DOCUMENT_KEYS: readonly string[] = ['version', 'found', 'recognitions', 'roomState'];
 const ARCHIVE_TITLES: Partial<Record<ChamberId, Readonly<Record<string, string>>>> = {
+  'great-atrium': Object.fromEntries(GREAT_ATRIUM_RECORDS.map((record) => [record.id, record.title])),
   'outline-room': {
     'matching-outlines': 'Matching outlines, different contents',
     'trial-record': 'Trial record',
@@ -116,13 +140,14 @@ function isFinding(value: unknown): value is Finding {
 }
 
 /** Chambers in corridor order and empty ones dropped, so the same findings always serialise the same way. */
-function makeState(found: Found, recognitions: readonly string[], roomState?: Partial<Record<ChamberId, RoomStateRecord>>): DiscoveryState {
+function makeState(found: Found, recognitions: readonly string[], roomState?: DiscoveryRoomState): DiscoveryState {
   const ordered: Found = {};
   for (const { id } of CHAMBERS) {
     const list = found[id];
     if (list === undefined || list.length === 0) continue;
+    const orderedList = id === GREAT_ATRIUM_ID ? orderAtriumFindings(list) : list;
     // Only the finding identity and an optional short title can reach device storage.
-    ordered[id] = Object.freeze(list.map((f) => {
+    ordered[id] = Object.freeze(orderedList.map((f) => {
       const title = f.title ?? ARCHIVE_TITLES[id]?.[f.id];
       return Object.freeze({
         id: f.id,
@@ -131,17 +156,19 @@ function makeState(found: Found, recognitions: readonly string[], roomState?: Pa
       });
     }));
   }
-  const orderedRoomState: Partial<Record<ChamberId, RoomStateRecord>> = {};
+  const orderedRoomState: Record<string, unknown> = {};
   for (const { id } of CHAMBERS) {
     const payload = roomState?.[id];
     if (payload === undefined) continue;
-    orderedRoomState[id] = Object.freeze({ ...payload });
+    orderedRoomState[id] = id === GREAT_ATRIUM_ID
+      ? Object.freeze({ ...payload, found: Object.freeze([...(payload as GreatAtriumSnapshotV1).found]) })
+      : Object.freeze({ ...payload });
   }
   return Object.freeze({
     version: 1,
     found: Object.freeze(ordered),
     recognitions: Object.freeze([...recognitions]),
-    ...(Object.keys(orderedRoomState).length > 0 ? { roomState: Object.freeze(orderedRoomState) } : {}),
+    ...(Object.keys(orderedRoomState).length > 0 ? { roomState: Object.freeze(orderedRoomState) as DiscoveryRoomState } : {}),
   });
 }
 
@@ -155,6 +182,7 @@ function hasFinding(state: DiscoveryState, chamber: ChamberId, id: string): bool
 
 function isRoomStateRecord(chamber: ChamberId, value: unknown): value is RoomStateRecord {
   if (!isRecord(value) || Object.keys(value).length === 0 || Object.keys(value).length > 12) return false;
+  if (chamber === GREAT_ATRIUM_ID) return false;
   for (const [key, entry] of Object.entries(value)) {
     if (!/^[a-z][a-zA-Z0-9-]{0,31}$/.test(key)) return false;
     if (typeof entry === 'string') {
@@ -172,6 +200,24 @@ function isRoomStateRecord(chamber: ChamberId, value: unknown): value is RoomSta
     && typeof value['stopTabOpen'] === 'boolean'
     && typeof value['completed'] === 'boolean'
     && (value['phase'] !== 'withdrawn' || value['completed'] === true);
+}
+
+function orderAtriumFindings(list: readonly Finding[]): readonly Finding[] {
+  const remaining = [...list];
+  const ordered: Finding[] = [];
+  for (const record of GREAT_ATRIUM_RECORDS) {
+    const index = remaining.findIndex((finding) => finding.id === record.id);
+    if (index < 0) continue;
+    const finding = remaining.splice(index, 1)[0];
+    if (finding !== undefined) ordered.push(finding);
+  }
+  return [...ordered, ...remaining];
+}
+
+function atriumFinding(id: GreatAtriumRecordId): Finding {
+  const record = greatAtriumRecord(id);
+  if (record === null) throw new Error('Unknown Great Atrium record id');
+  return { id: record.id, kind: record.kind as GreatAtriumFindingKind, title: record.title };
 }
 
 /**
@@ -201,18 +247,39 @@ function readState(text: unknown): DiscoveryState | null {
       if (!isFinding(entry)
         || (Object.keys(entry).length !== 2 && Object.keys(entry).length !== 3)
         || Object.keys(entry).some((key) => key !== 'id' && key !== 'kind' && key !== 'title')) return null;
-      if (findings.some((f) => f.id === entry.id)) return null;
-      findings.push(entry);
+      const migrated = chamber === GREAT_ATRIUM_ID
+        ? greatAtriumRecord(entry.id) ?? greatAtriumRecordForLegacyTitle(entry.title)
+        : null;
+      const normalized: Finding = migrated === null
+        ? entry
+        : { id: migrated.id, kind: migrated.kind, title: migrated.title };
+      if (findings.some((finding) => finding.id === normalized.id)) {
+        if (isGreatAtriumRecordId(normalized.id)) continue;
+        return null;
+      }
+      findings.push(normalized);
     }
     found[chamber] = findings;
   }
 
-  let roomState: Partial<Record<ChamberId, RoomStateRecord>> | undefined;
+  let roomState: DiscoveryRoomState | undefined;
   if (raw['roomState'] !== undefined) {
     if (!isRecord(raw['roomState'])) return null;
     roomState = {};
     for (const [chamber, payload] of Object.entries(raw['roomState'])) {
-      if (!isChamberId(chamber) || !isRoomStateRecord(chamber, payload)) return null;
+      if (!isChamberId(chamber)) return null;
+      if (chamber === GREAT_ATRIUM_ID) {
+        const localIds = (found[chamber] ?? []).map((finding) => finding.id);
+        const normalized = normalizeGreatAtriumSnapshot(payload, localIds);
+        roomState[chamber] = normalized;
+        const existing = [...(found[chamber] ?? [])];
+        for (const id of normalized.found) {
+          if (!existing.some((finding) => finding.id === id)) existing.push(atriumFinding(id));
+        }
+        found[chamber] = existing;
+        continue;
+      }
+      if (!isRoomStateRecord(chamber, payload)) return null;
       roomState[chamber] = payload;
     }
   }
@@ -275,19 +342,64 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
   function mirror(next: DiscoveryState): boolean {
     if (storage === null) return false;
     try {
-      if (isEmpty(next)) storage?.removeItem(DISCOVERY_STORAGE_KEY);
-      else storage?.setItem(DISCOVERY_STORAGE_KEY, JSON.stringify(next));
-      return true;
+      if (isEmpty(next)) {
+        storage.removeItem(DISCOVERY_STORAGE_KEY);
+        return true;
+      }
+      const document = JSON.stringify(next);
+      storage.setItem(DISCOVERY_STORAGE_KEY, document);
+      // The browser adapter swallows a refused write, so a write counts only once it reads back.
+      return storage.getItem(DISCOVERY_STORAGE_KEY) === document;
     } catch {
       // Quota or blocked storage: this visit keeps what it found in memory; the next write retries.
       return false;
     }
   }
 
-  function change(next: DiscoveryState): void {
+  function change(next: DiscoveryState): boolean {
     state = next;
     mirrored = mirror(next);
     for (const listener of [...listeners]) listener();
+    return mirrored;
+  }
+
+  function getRoomState(chamber: typeof GREAT_ATRIUM_ID): GreatAtriumSnapshotV1 | null;
+  function getRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID>): RoomStateRecord | null;
+  function getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | null;
+  function getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | null {
+    if (!isChamberId(chamber)) return null;
+    return (state.roomState?.[chamber] as unknown as RoomStateRecord | GreatAtriumSnapshotV1 | undefined) ?? null;
+  }
+
+  function setRoomState(chamber: ChamberId, value: RoomStateRecord | GreatAtriumSnapshotV1 | null): void {
+    if (!isChamberId(chamber) || chamber === GREAT_ATRIUM_ID) return;
+    if (value !== null && !isRoomStateRecord(chamber, value)) return;
+    const kept = Object.entries(state.roomState ?? {}).filter(([id]) => id !== chamber);
+    const roomState = Object.fromEntries(value === null ? kept : [...kept, [chamber, value]]) as DiscoveryRoomState;
+    const next = makeState(state.found, state.recognitions, roomState);
+    if (JSON.stringify(next) !== JSON.stringify(state)) change(next);
+  }
+
+  function commitAtrium(snapshot: GreatAtriumSnapshotV1, expectedArchiveEpoch: number): WriteResult {
+    if (expectedArchiveEpoch !== archiveEpoch) return 'stale-epoch';
+    if (!isRecord(snapshot) || snapshot['version'] !== 1) return 'visit';
+
+    const priorFindings = state.found[GREAT_ATRIUM_ID] ?? [];
+    const priorIds = priorFindings.map((finding) => finding.id).filter(isGreatAtriumRecordId);
+    const normalized = normalizeGreatAtriumSnapshot(snapshot, priorIds);
+    const merged = normalizeGreatAtriumSnapshot(normalized, priorIds);
+    const found: Finding[] = [...priorFindings];
+    for (const id of merged.found) {
+      if (!found.some((finding) => finding.id === id)) found.push(atriumFinding(id));
+    }
+    const nextFound = { ...state.found, [GREAT_ATRIUM_ID]: found };
+    const nextRoomState: DiscoveryRoomState = {
+      ...state.roomState,
+      [GREAT_ATRIUM_ID]: merged,
+    };
+    const next = makeState(nextFound, state.recognitions, nextRoomState);
+    if (JSON.stringify(next) === JSON.stringify(state)) return mirrored ? 'device' : 'visit';
+    return change(next) ? 'device' : 'visit';
   }
 
   return {
@@ -318,17 +430,13 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
 
     isStored: (chamber, id) => mirrored && isChamberId(chamber) && hasFinding(state, chamber, id),
 
-    getRoomState: (chamber) => isChamberId(chamber) ? state.roomState?.[chamber] ?? null : null,
+    getRoomState,
 
     getArchiveEpoch: () => archiveEpoch,
 
-    setRoomState(chamber, value) {
-      if (!isChamberId(chamber) || (value !== null && !isRoomStateRecord(chamber, value))) return;
-      const kept = Object.entries(state.roomState ?? {}).filter(([id]) => id !== chamber);
-      const roomState = Object.fromEntries(value === null ? kept : [...kept, [chamber, value]]) as typeof state.roomState;
-      const next = makeState(state.found, state.recognitions, roomState);
-      if (JSON.stringify(next) !== JSON.stringify(state)) change(next);
-    },
+    setRoomState,
+
+    commitAtrium,
 
     counts() {
       if (counted?.state !== state) counted = { state, counts: countsOf(state) };

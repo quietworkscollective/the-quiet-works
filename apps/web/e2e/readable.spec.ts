@@ -11,7 +11,7 @@ const routes = [
   ['/the-exchange', 'The Exchange'], ['/outline-room', 'The Outline Room'],
 ] as const;
 const introduction = 'UNHELD is an interactive artwork about the expectations men carry without saying so, and the inner lives that go on underneath them.';
-const privacy = 'UNHELD has no accounts, no cookies, no analytics and no advertising. Until you find something, it stores nothing in your browser.';
+const privacy = 'UNHELD has no accounts, no cookies, no analytics and no advertising. Until you deliberately change room progress, it stores nothing in your browser.';
 const chambers = chambersForBuild(REPO_ROOT, false);
 const rooms = chambers.map((room) => room.title);
 const openRooms = chambers.filter((room) => room.status === 'open').map((room) => room.title);

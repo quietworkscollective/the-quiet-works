@@ -1,0 +1,1796 @@
+{
+  "schemaVersion": 1,
+  "model": "great-atrium",
+  "units": "metres",
+  "coordinateSystem": {
+    "fabrication": {
+      "handedness": "right",
+      "up": "Z",
+      "right": "X",
+      "intoBay": "Y"
+    },
+    "gltf": "Y-up",
+    "runtimeConversion": "[x, z, -y]",
+    "cameraRollDegrees": 0
+  },
+  "modelNodes": {
+    "root": "GA_Root",
+    "required": [
+      "GA_Root",
+      "GA_Floor",
+      "GA_ExitJamb",
+      "GA_ExitDoor",
+      "GA_Beam_North",
+      "GA_Beam_South",
+      "GA_Beam_East",
+      "GA_Beam_West",
+      "GA_Column_NW",
+      "GA_Column_NE",
+      "GA_Column_SW",
+      "GA_Column_SE",
+      "GA_Foot_NW",
+      "GA_Foot_NE",
+      "GA_Foot_SW",
+      "GA_Foot_SE",
+      "GA_Squares_A",
+      "GA_Squares_B",
+      "GA_Straps",
+      "GA_Rivets",
+      "GA_Table",
+      "GA_Plate",
+      "GA_LeftSheet",
+      "GA_PencilShoe",
+      "GA_KeyExchange",
+      "GA_KeyTomorrow",
+      "GA_KeyOfficeReturn",
+      "GA_OfficeClip",
+      "GA_MemoSlip",
+      "GA_ExchangeCard",
+      "GA_TomorrowHolder",
+      "GA_TicketSlip",
+      "GA_CoverPivot",
+      "GA_Cover",
+      "GA_Catch",
+      "GA_Felt",
+      "GA_SupportSection",
+      "GA_BracketPivot",
+      "GA_BracketSheet",
+      "GA_ArmPivot",
+      "GA_LeatherFold",
+      "GA_Ledger",
+      "GA_Bench",
+      "GA_BenchClip",
+      "GA_BenchPage",
+      "GA_BearingFoot",
+      "GA_InstalledShim",
+      "GA_RepairTagPivot",
+      "GA_BlueStitch",
+      "GA_SparePivot",
+      "GA_BlueStitchTag",
+      "GA_CoverHingeBase",
+      "GA_CoverHingePin",
+      "GA_CoverHingeLeaf"
+    ],
+    "auxiliary": [
+      "GA_ExitLeaf_L",
+      "GA_ExitLeaf_R",
+      "GA_RingPull_L",
+      "GA_RingPull_R",
+      "GA_DoorChain",
+      "GA_EntryLamp",
+      "GA_Foliage",
+      "GA_SquarePrototype_A",
+      "GA_SquarePrototype_B",
+      "GA_StrapPrototype",
+      "GA_RivetPrototype",
+      "GA_ArmLedge",
+      "GA_Planter",
+      "GA_HighStrapEdge",
+      "GA_ShimHighlight",
+      "GA_CeilingBeams",
+      "GA_Shell",
+      "GA_Windows",
+      "GA_ScreenWall",
+      "GA_ExitSign",
+      "GA_DeskDressing",
+      "GA_Bracket",
+      "GA_LeatherPad",
+      "GA_TableLamp",
+      "GA_PlanChest",
+      "GA_FramedElevation",
+      "GA_DrawingHorse",
+      "GA_Foreground",
+      "GA_Soffit",
+      "GA_ArmLamp",
+      "GA_RepairLamp",
+      "GA_EastWall",
+      "GA_BenchSconce"
+    ],
+    "parentContracts": {
+      "GA_DoorChain": "GA_ExitLeaf_R",
+      "GA_Cover": "GA_CoverPivot",
+      "GA_CoverHingeLeaf": "GA_CoverPivot",
+      "GA_BlueStitch": "GA_SparePivot",
+      "GA_BlueStitchTag": "GA_RepairTagPivot"
+    }
+  },
+  "stage": {
+    "bounds": {
+      "min": [
+        -7,
+        -2.4,
+        0
+      ],
+      "max": [
+        7,
+        8,
+        5.5
+      ]
+    },
+    "visitorSide": "negative-Y",
+    "stageArcDegrees": 180,
+    "travelClearance": 0.08,
+    "table": {
+      "center": [
+        0,
+        3.5,
+        0.92
+      ],
+      "size": [
+        3.6,
+        2.4,
+        0.08
+      ],
+      "rearRightCorner": [
+        1.8,
+        4.7,
+        0.96
+      ]
+    },
+    "repairFoot": {
+      "position": [
+        2.05,
+        4.7,
+        0.28
+      ],
+      "distanceBeyondRearRightCorner": 0.25
+    },
+    "roof": {
+      "bounds": {
+        "min": [
+          -6,
+          0.5
+        ],
+        "max": [
+          6,
+          6.5
+        ]
+      },
+      "height": 4.6
+    },
+    "exit": {
+      "center": [
+        -4.1,
+        0.3,
+        1.45
+      ],
+      "supportedLeaf": "GA_ExitLeaf_R",
+      "chainClearOfSwing": true
+    },
+    "farBayColour": "#100c08",
+    "cameraBoundsModel": {
+      "min": [
+        -7,
+        0,
+        -8
+      ],
+      "max": [
+        7,
+        6,
+        8
+      ]
+    }
+  },
+  "cameras": {
+    "inspectionTable": {
+      "role": "wide",
+      "finale": true,
+      "desktop": {
+        "position": [
+          0,
+          1.9,
+          0.85
+        ],
+        "target": [
+          0,
+          0.98,
+          -3.3
+        ],
+        "pitchDegrees": 12.5,
+        "rollDegrees": 0,
+        "fieldOfViewDegrees": 48
+      },
+      "phone": {
+        "position": [
+          0,
+          1.95,
+          1.3
+        ],
+        "target": [
+          0,
+          1.25,
+          -3.3
+        ],
+        "pitchDegrees": 8.7,
+        "rollDegrees": 0,
+        "fieldOfViewDegrees": 64
+      }
+    },
+    "lowArm": {
+      "role": "wide",
+      "desktop": {
+        "position": [
+          -1.35,
+          2.05,
+          -3.45
+        ],
+        "target": [
+          -3.2,
+          0.85,
+          -3.45
+        ],
+        "pitchDegrees": 33.0,
+        "rollDegrees": 0,
+        "fieldOfViewDegrees": 46
+      },
+      "phone": {
+        "position": [
+          -0.9,
+          2.5,
+          -3.5
+        ],
+        "target": [
+          -3.2,
+          0.85,
+          -3.5
+        ],
+        "pitchDegrees": 35.7,
+        "rollDegrees": 0,
+        "fieldOfViewDegrees": 54
+      }
+    },
+    "repairAnchor": {
+      "role": "wide",
+      "desktop": {
+        "position": [
+          3.3,
+          1.6,
+          -3.0
+        ],
+        "target": [
+          2.15,
+          0.5,
+          -4.7
+        ],
+        "pitchDegrees": 28.2,
+        "rollDegrees": 0,
+        "fieldOfViewDegrees": 34
+      },
+      "phone": {
+        "position": [
+          3.6,
+          2.0,
+          -2.9
+        ],
+        "target": [
+          2.15,
+          0.5,
+          -4.7
+        ],
+        "pitchDegrees": 33.0,
+        "rollDegrees": 0,
+        "fieldOfViewDegrees": 42
+      }
+    },
+    "bench": {
+      "role": "wide",
+      "desktop": {
+        "position": [
+          -3.3,
+          1.45,
+          -0.75
+        ],
+        "target": [
+          -5.55,
+          0.9,
+          -0.9
+        ],
+        "pitchDegrees": 13.7,
+        "rollDegrees": 0,
+        "fieldOfViewDegrees": 44
+      },
+      "phone": {
+        "position": [
+          -3.3,
+          1.5,
+          -0.75
+        ],
+        "target": [
+          -5.55,
+          0.9,
+          -0.9
+        ],
+        "pitchDegrees": 14.9,
+        "rollDegrees": 0,
+        "fieldOfViewDegrees": 50
+      }
+    }
+  },
+  "closeUps": [
+    {
+      "id": "inspection-documents",
+      "position": [
+        0,
+        2.5,
+        0.6
+      ],
+      "target": [
+        0,
+        1.02,
+        -3.75
+      ],
+      "rollDegrees": 0
+    },
+    {
+      "id": "cover-pivot",
+      "position": [
+        1.8,
+        3.1,
+        0.6
+      ],
+      "target": [
+        1,
+        1.08,
+        -4
+      ],
+      "rollDegrees": 0
+    },
+    {
+      "id": "low-arm-stop",
+      "position": [
+        -1.95,
+        1.6,
+        -2.55
+      ],
+      "target": [
+        -3.18,
+        0.85,
+        -3.6
+      ],
+      "rollDegrees": 0
+    },
+    {
+      "id": "repair-cuts",
+      "position": [
+        3.72,
+        1.81,
+        -4.11
+      ],
+      "target": [
+        2.25,
+        0.72,
+        -4.69
+      ],
+      "rollDegrees": 0
+    },
+    {
+      "id": "bench-clip",
+      "position": [
+        -4.0,
+        1.6,
+        -0.66
+      ],
+      "target": [
+        -5.55,
+        0.66,
+        -0.9
+      ],
+      "rollDegrees": 0
+    }
+  ],
+  "anchors": {
+    "A_OfficeStart": {
+      "position": [
+        -1.140428,
+        2.830308,
+        1.018
+      ],
+      "parent": "GA_LeftSheet"
+    },
+    "A_Exchange": {
+      "position": [
+        -1.492264,
+        4.545771,
+        1.018
+      ],
+      "parent": "GA_LeftSheet"
+    },
+    "A_Tomorrow": {
+      "position": [
+        -0.311019,
+        4.199622,
+        1.018
+      ],
+      "parent": "GA_LeftSheet"
+    },
+    "A_OfficeReturn": {
+      "position": [
+        -1.091899,
+        2.830308,
+        1.018
+      ],
+      "parent": "GA_LeftSheet"
+    },
+    "A_Signature": {
+      "position": [
+        -1.42,
+        2.74,
+        1.018
+      ],
+      "parent": "GA_LeftSheet"
+    },
+    "A_ExitMargin": {
+      "position": [
+        1.22,
+        2.55,
+        1.018
+      ],
+      "parent": "GA_Plate"
+    },
+    "A_MemoAddress": {
+      "position": [
+        0.0,
+        3.02,
+        1.018
+      ],
+      "parent": "GA_MemoSlip"
+    },
+    "A_HolderName": {
+      "position": [
+        0.98,
+        4.62,
+        1.07
+      ],
+      "parent": "GA_TomorrowHolder"
+    },
+    "A_ReturnAddress": {
+      "position": [
+        0.98,
+        4.4,
+        1.02
+      ],
+      "parent": "GA_TicketSlip"
+    },
+    "A_DrawnBearing": {
+      "position": [
+        0.85,
+        3,
+        1.02
+      ],
+      "parent": "GA_SupportSection"
+    },
+    "A_RepairIndex": {
+      "position": [
+        0.55,
+        2.9,
+        1.02
+      ],
+      "parent": "GA_SupportSection"
+    },
+    "A_BuckleHoles": {
+      "position": [
+        -3.18,
+        3.48,
+        1.06
+      ],
+      "parent": "GA_LeatherFold"
+    },
+    "A_InkJump": {
+      "position": [
+        -3.33,
+        3.9,
+        0.655
+      ],
+      "parent": "GA_Ledger"
+    },
+    "A_StraightDash": {
+      "position": [
+        -3.333,
+        3.845,
+        0.655
+      ],
+      "parent": "GA_Ledger"
+    },
+    "A_RealShimEdge": {
+      "position": [
+        2.05,
+        4.7,
+        0.57
+      ],
+      "parent": "GA_InstalledShim"
+    },
+    "A_InstalledCut": {
+      "position": [
+        2.05,
+        4.69,
+        0.57
+      ],
+      "parent": "GA_InstalledShim"
+    },
+    "A_SpareCut": {
+      "position": [
+        2.43,
+        4.69,
+        0.8925
+      ],
+      "parent": "GA_SparePivot"
+    },
+    "A_SquareAboveTable": {
+      "position": [
+        0.09375,
+        3.59375,
+        4.6175
+      ],
+      "parent": "GA_Squares_B",
+      "binding": {
+        "batch": "GA_Squares_B",
+        "instanceId": 512,
+        "supportCell": [
+          4,
+          4
+        ]
+      }
+    }
+  },
+  "derivedAnchors": {
+    "A_Line1Mid": {
+      "path": "line1",
+      "fractionByLength": 0.5
+    },
+    "A_Line2Mid": {
+      "path": "line2",
+      "fractionByLength": 0.5
+    },
+    "A_Line3Mid": {
+      "path": "line3",
+      "fractionByLength": 0.5
+    }
+  },
+  "strokePaths": {
+    "line1": {
+      "from": "A_OfficeStart",
+      "to": "A_Exchange",
+      "points": [
+        [
+          -1.140428,
+          2.830308,
+          1.02
+        ],
+        [
+          -1.315,
+          3.69,
+          1.02
+        ],
+        [
+          -1.492264,
+          4.545771,
+          1.02
+        ]
+      ]
+    },
+    "line2": {
+      "from": "A_Exchange",
+      "to": "A_Tomorrow",
+      "points": [
+        [
+          -1.492264,
+          4.545771,
+          1.02
+        ],
+        [
+          -0.9,
+          4.37,
+          1.02
+        ],
+        [
+          -0.311019,
+          4.199622,
+          1.02
+        ]
+      ]
+    },
+    "line3": {
+      "from": "A_Tomorrow",
+      "to": "A_OfficeReturn",
+      "points": [
+        [
+          -0.311019,
+          4.199622,
+          1.02
+        ],
+        [
+          -0.54,
+          3.73,
+          1.02
+        ],
+        [
+          -0.81,
+          3.27,
+          1.02
+        ],
+        [
+          -1.091899,
+          2.830308,
+          1.02
+        ]
+      ]
+    }
+  },
+  "instances": {
+    "prototypes": {
+      "squareA": {
+        "node": "GA_SquarePrototype_A",
+        "dimensions": [
+          0.1875,
+          0.1875,
+          0.025
+        ],
+        "trianglesPerInstance": 20,
+        "totalCount": 1024
+      },
+      "squareB": {
+        "node": "GA_SquarePrototype_B",
+        "dimensions": [
+          0.1875,
+          0.1875,
+          0.025
+        ],
+        "trianglesPerInstance": 20,
+        "totalCount": 1024
+      },
+      "strap": {
+        "node": "GA_StrapPrototype",
+        "dimensions": [
+          0.04,
+          0.016,
+          0.46
+        ],
+        "trianglesPerInstance": 12,
+        "totalCount": 64
+      },
+      "rivet": {
+        "node": "GA_RivetPrototype",
+        "dimensions": [
+          0.035,
+          0.035,
+          0.02
+        ],
+        "trianglesPerInstance": 8,
+        "totalCount": 4096
+      }
+    },
+    "batches": [
+      {
+        "name": "GA_Squares_A",
+        "prototype": "squareA",
+        "count": 1024,
+        "layout": {
+          "shape": "grid",
+          "rows": 32,
+          "columns": 32,
+          "origin": [
+            -5.90625,
+            0.59375,
+            4.6175
+          ],
+          "step": [
+            0.1875,
+            0.1875,
+            0
+          ],
+          "order": "row-major",
+          "firstGlobalRow": 0,
+          "firstGlobalColumn": 0
+        }
+      },
+      {
+        "name": "GA_Squares_B",
+        "prototype": "squareB",
+        "count": 1024,
+        "layout": {
+          "shape": "grid",
+          "rows": 32,
+          "columns": 32,
+          "origin": [
+            0.09375,
+            0.59375,
+            4.6175
+          ],
+          "step": [
+            0.1875,
+            0.1875,
+            0
+          ],
+          "order": "row-major",
+          "firstGlobalRow": 0,
+          "firstGlobalColumn": 32
+        }
+      },
+      {
+        "name": "GA_Straps",
+        "prototype": "strap",
+        "count": 64,
+        "layout": {
+          "shape": "grid",
+          "rows": 8,
+          "columns": 8,
+          "origin": [
+            -5.25,
+            0.875,
+            4.295
+          ],
+          "step": [
+            1.5,
+            0.75,
+            0
+          ],
+          "order": "row-major",
+          "firstGlobalRow": 0,
+          "firstGlobalColumn": 0
+        }
+      },
+      {
+        "name": "GA_Rivets",
+        "prototype": "rivet",
+        "count": 4096,
+        "layout": {
+          "shape": "paired-square-corners",
+          "baseBatches": [
+            "GA_Squares_A",
+            "GA_Squares_B"
+          ],
+          "offsets": [
+            [
+              -0.055,
+              -0.055,
+              0.0225
+            ],
+            [
+              0.055,
+              0.055,
+              0.0225
+            ]
+          ],
+          "order": "base-instance-major"
+        }
+      }
+    ],
+    "supportMap": {
+      "squareRowsPerCell": 4,
+      "squareColumnsPerCell": 8,
+      "cells": [
+        [
+          {
+            "strapInstanceId": 0,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 1,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 2,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 3,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 4,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 5,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 6,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 7,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          }
+        ],
+        [
+          {
+            "strapInstanceId": 8,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 9,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 10,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 11,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 12,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 13,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 14,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 15,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          }
+        ],
+        [
+          {
+            "strapInstanceId": 16,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 17,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 18,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 19,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 20,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 21,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 22,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 23,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          }
+        ],
+        [
+          {
+            "strapInstanceId": 24,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 25,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 26,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 27,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_SW",
+            "foot": "GA_Foot_SW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 28,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 29,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 30,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 31,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_SE",
+            "foot": "GA_Foot_SE",
+            "crossBeam": "GA_CeilingBeams"
+          }
+        ],
+        [
+          {
+            "strapInstanceId": 32,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 33,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 34,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 35,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 36,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 37,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 38,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 39,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          }
+        ],
+        [
+          {
+            "strapInstanceId": 40,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 41,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 42,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 43,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 44,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 45,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 46,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 47,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          }
+        ],
+        [
+          {
+            "strapInstanceId": 48,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 49,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 50,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 51,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 52,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 53,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 54,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 55,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          }
+        ],
+        [
+          {
+            "strapInstanceId": 56,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 57,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 58,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 59,
+            "beam": "GA_Beam_West",
+            "column": "GA_Column_NW",
+            "foot": "GA_Foot_NW",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 60,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 61,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 62,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          },
+          {
+            "strapInstanceId": 63,
+            "beam": "GA_Beam_East",
+            "column": "GA_Column_NE",
+            "foot": "GA_Foot_NE",
+            "crossBeam": "GA_CeilingBeams"
+          }
+        ]
+      ]
+    },
+    "representativeSquare": {
+      "batch": "GA_Squares_B",
+      "instanceId": 512
+    }
+  },
+  "runtimeLights": [
+    {
+      "name": "GA_Light_Pencil",
+      "type": "SpotLight",
+      "position": [
+        0,
+        2.46,
+        -3.5
+      ],
+      "target": [
+        0,
+        0.96,
+        -3.5
+      ],
+      "colour": [
+        1,
+        0.92,
+        0.82
+      ],
+      "intensity": 13.0,
+      "distance": 5,
+      "angleDegrees": 56,
+      "penumbra": 1,
+      "decay": 2,
+      "castShadow": true
+    },
+    {
+      "name": "GA_Light_Arm",
+      "type": "SpotLight",
+      "position": [
+        -3.418,
+        1.426,
+        -2.675
+      ],
+      "target": [
+        -3.1,
+        0.79,
+        -3.76
+      ],
+      "colour": [
+        1,
+        0.86,
+        0.7
+      ],
+      "intensity": 2.4,
+      "distance": 3.2,
+      "angleDegrees": 50,
+      "penumbra": 1,
+      "decay": 2
+    },
+    {
+      "name": "GA_Light_Repair",
+      "type": "SpotLight",
+      "position": [
+        1.8,
+        1.5,
+        -4.4
+      ],
+      "target": [
+        2.14,
+        0.55,
+        -4.74
+      ],
+      "colour": [
+        1,
+        0.86,
+        0.7
+      ],
+      "intensity": 1.8,
+      "distance": 2.6,
+      "angleDegrees": 50,
+      "penumbra": 1,
+      "decay": 2
+    },
+    {
+      "name": "GA_Light_Bench",
+      "type": "PointLight",
+      "position": [
+        -5.55,
+        1.7,
+        -0.5
+      ],
+      "colour": [
+        1,
+        0.84,
+        0.66
+      ],
+      "intensity": 0.3,
+      "distance": 2.2,
+      "decay": 2
+    },
+    {
+      "name": "GA_Light_Entry",
+      "type": "PointLight",
+      "position": [
+        -4.1,
+        3.14,
+        0.32
+      ],
+      "colour": [
+        1,
+        0.84,
+        0.66
+      ],
+      "intensity": 4.5,
+      "distance": 3.6,
+      "decay": 2
+    },
+    {
+      "name": "GA_Light_Window",
+      "type": "PointLight",
+      "position": [
+        5.4,
+        3.3,
+        -3.6
+      ],
+      "colour": [
+        0.62,
+        0.74,
+        1.0
+      ],
+      "intensity": 3.0,
+      "distance": 5,
+      "decay": 2
+    },
+    {
+      "name": "GA_Light_WindowWest",
+      "type": "PointLight",
+      "position": [
+        -5.4,
+        3.3,
+        -4.6
+      ],
+      "colour": [
+        0.62,
+        0.74,
+        1.0
+      ],
+      "intensity": 3.0,
+      "distance": 5,
+      "decay": 2
+    }
+  ],
+  "budget": {
+    "maxCalls": 150,
+    "maxTriangles": 250000,
+    "runtimeLights": 7
+  },
+  "pivots": {
+    "GA_ExitDoor": {
+      "parent": "GA_Root",
+      "position": [
+        -4.1,
+        0.16,
+        0
+      ],
+      "axis": "Z"
+    },
+    "GA_ExitLeaf_L": {
+      "parent": "GA_ExitDoor",
+      "position": [
+        -0.66,
+        0,
+        0
+      ],
+      "axis": "Z"
+    },
+    "GA_ExitLeaf_R": {
+      "parent": "GA_ExitDoor",
+      "position": [
+        0.66,
+        0,
+        0
+      ],
+      "axis": "Z"
+    },
+    "GA_CoverPivot": {
+      "parent": "GA_Root",
+      "position": [
+        0.42,
+        3.45,
+        1.01
+      ],
+      "axis": "Y"
+    },
+    "GA_BracketPivot": {
+      "parent": "GA_Root",
+      "position": [
+        -3.2,
+        2.74,
+        0.9375
+      ],
+      "axis": "Z"
+    },
+    "GA_ArmPivot": {
+      "parent": "GA_Root",
+      "position": [
+        -3.18,
+        3,
+        1.0
+      ],
+      "axis": "X"
+    },
+    "GA_RepairTagPivot": {
+      "parent": "GA_Root",
+      "position": [
+        2.36,
+        4.69,
+        0.86
+      ],
+      "axis": "X"
+    },
+    "GA_SparePivot": {
+      "parent": "GA_RepairTagPivot",
+      "position": [
+        0.02,
+        0,
+        0.0215
+      ],
+      "axis": "Z"
+    }
+  },
+  "supportGeometry": {
+    "contactToleranceMm": 1,
+    "floor": {
+      "center": [
+        0,
+        2.85,
+        -0.12
+      ],
+      "size": [
+        14,
+        10.5,
+        0.24
+      ]
+    },
+    "foot": {
+      "baseSize": [
+        0.62,
+        0.62,
+        0.16
+      ],
+      "baseCenterZ": 0.08,
+      "capSize": [
+        0.32,
+        0.32,
+        0.07
+      ],
+      "capCenterZ": 0.19
+    },
+    "column": {
+      "width": 0.24,
+      "heightAboveRoof": 0.03
+    },
+    "beam": {
+      "width": 0.2,
+      "depth": 0.18
+    },
+    "exitLeaf": {
+      "panel": {
+        "center": [
+          0,
+          0,
+          1.36
+        ],
+        "size": [
+          1.28,
+          0.1,
+          2.68
+        ]
+      },
+      "insetPanel": {
+        "center": [
+          0,
+          -0.065,
+          1.36
+        ],
+        "size": [
+          1.12,
+          0.035,
+          2.46
+        ]
+      },
+      "ringPull": {
+        "center": [
+          0,
+          -0.12,
+          1.35
+        ],
+        "majorRadius": 0.105,
+        "minorRadius": 0.014
+      }
+    },
+    "doorChain": {
+      "start": [
+        -0.36,
+        -0.0905,
+        2.32
+      ],
+      "count": 12,
+      "stepX": 0.066,
+      "sag": 0.18,
+      "majorRadius": 0.04,
+      "minorRadius": 0.008
+    },
+    "leftSheet": {
+      "center": [
+        -0.66,
+        3.72,
+        0.988
+      ],
+      "size": [
+        1.95,
+        2.02,
+        0.012
+      ]
+    },
+    "pencilShoe": {
+      "center": [
+        -1.140428,
+        2.830308,
+        1.0315
+      ],
+      "size": [
+        0.46,
+        0.2,
+        0.075
+      ]
+    },
+    "cover": {
+      "felt": {
+        "center": [
+          1.04,
+          3.45,
+          0.99
+        ],
+        "size": [
+          1.25,
+          1.45,
+          0.016
+        ]
+      },
+      "feltPads": [
+        {
+          "center": [
+            0.4475,
+            3.45,
+            1.004
+          ],
+          "size": [
+            0.065,
+            1.31,
+            0.012
+          ]
+        },
+        {
+          "center": [
+            1.6325,
+            3.45,
+            1.004
+          ],
+          "size": [
+            0.065,
+            1.31,
+            0.012
+          ]
+        },
+        {
+          "center": [
+            1.04,
+            2.76,
+            1.004
+          ],
+          "size": [
+            1.12,
+            0.07,
+            0.012
+          ]
+        },
+        {
+          "center": [
+            1.04,
+            4.14,
+            1.004
+          ],
+          "size": [
+            1.12,
+            0.07,
+            0.012
+          ]
+        }
+      ],
+      "supportSection": {
+        "center": [
+          1.04,
+          3.45,
+          1.004
+        ],
+        "size": [
+          1.12,
+          1.31,
+          0.012
+        ]
+      },
+      "bodyCenterLocal": [
+        0.62,
+        0,
+        0.018
+      ],
+      "bodySize": [
+        1.24,
+        1.46,
+        0.036
+      ]
+    },
+    "hinge": {
+      "baseFoot": {
+        "center": [
+          0.39,
+          3.45,
+          0.964
+        ],
+        "size": [
+          0.08,
+          1.36,
+          0.008
+        ]
+      },
+      "supports": [
+        {
+          "center": [
+            0.42,
+            2.85,
+            0.985
+          ],
+          "size": [
+            0.04,
+            0.04,
+            0.034
+          ]
+        },
+        {
+          "center": [
+            0.42,
+            4.05,
+            0.985
+          ],
+          "size": [
+            0.04,
+            0.04,
+            0.034
+          ]
+        }
+      ],
+      "pin": {
+        "center": [
+          0.42,
+          3.45,
+          1.01
+        ],
+        "size": [
+          0.016,
+          1.42,
+          0.016
+        ]
+      },
+      "movingLeafCenterLocal": [
+        0.08,
+        0,
+        -0.004
+      ],
+      "movingLeafSize": [
+        0.16,
+        1.34,
+        0.008
+      ]
+    },
+    "repair": {
+      "tagSize": [
+        0.42,
+        0.3,
+        0.018
+      ],
+      "spareShimSize": [
+        0.14,
+        0.3,
+        0.025
+      ]
+    },
+    "stitching": {
+      "upper": {
+        "node": "GA_BlueStitch",
+        "parent": "GA_SparePivot",
+        "supportedBy": "GA_SpareShim",
+        "segments": 3,
+        "start": [
+          -0.055,
+          0.095,
+          0.0165
+        ],
+        "endX": 0.045,
+        "stepY": 0.025,
+        "radius": 0.004
+      },
+      "lower": {
+        "node": "GA_BlueStitchTag",
+        "parent": "GA_RepairTagPivot",
+        "supportedBy": "GA_RepairTag",
+        "segments": 5,
+        "start": [
+          -0.14,
+          -0.1,
+          0.014
+        ],
+        "stepY": 0.05,
+        "endOffset": [
+          0.035,
+          0.018,
+          0
+        ],
+        "radius": 0.005
+      }
+    },
+    "ceilingBeams": {
+      "origin": [
+        0,
+        0.875,
+        4.565
+      ],
+      "stepY": 0.75,
+      "count": 8,
+      "size": [
+        12,
+        0.06,
+        0.08
+      ],
+      "endSupportSize": [
+        0.1,
+        0.06,
+        0.025
+      ]
+    }
+  }
+}

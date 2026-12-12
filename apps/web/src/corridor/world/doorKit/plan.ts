@@ -179,8 +179,7 @@ export function planDoor(spec: DoorSpec): DoorPlan {
 
   switch (spec.closure) {
     case 'chain':
-      parts.push({ kind: 'closure-chain', centre: [0, DOOR_GRAMMAR.handleCentreY, zFace], size: [0.5, 0.3] });
-      parts.push({ kind: 'closure-padlock', centre: [0, DOOR_GRAMMAR.handleCentreY - 0.42, zFace], size: [0.06, 0.08] });
+      parts.push({ kind: 'closure-chain', centre: [0, DOOR_GRAMMAR.handleCentreY, zFace], size: [0.5, 0.3], leaf: 0 });
       break;
     case 'padlock':
       parts.push({ kind: 'closure-padlock', centre: [0, DOOR_GRAMMAR.handleCentreY - 0.12, zFace], size: [0.06, 0.08], leaf: 0 });

@@ -935,6 +935,22 @@ describe('ambience', () => {
     desk.dispose();
   });
 
+  it('starts Great Atrium low air only after a gesture and plays its material cues', () => {
+    const desk = createSoundDesk();
+    desk.setRoom('great-atrium');
+    expect(FakeAudioContext.instances).toHaveLength(0);
+    desk.unlock();
+    const ctx = context();
+    const vent = ctx.of(FakeBufferSource).filter((source) => source.loop);
+    expect(vent).toHaveLength(1);
+    expect(ctx.of(FakeBiquad).some((filter) => filter.type === 'lowpass' && filter.frequency.value === 1500)).toBe(true);
+    expect(ctx.of(FakeOscillator)).toHaveLength(0);
+    const beforeCue = ctx.nodes.length;
+    desk.playAtrium?.('finale');
+    expect(ctx.nodes.length).toBeGreaterThan(beforeCue);
+    desk.dispose();
+  });
+
   it('fades in over 3 s: vent noise plus D2 and A2 drones drifting on slow LFOs of +-3 cents', () => {
     const { ctx } = unlockedDesk();
     const fade = ambienceFadeOf(ctx);

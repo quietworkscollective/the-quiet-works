@@ -1,4 +1,5 @@
 import type { ChamberId, Cue, SpineCue } from '@tqw/engine';
+import type { GreatAtriumCue } from './greatAtrium.ts';
 
 /** Where the visitor is, for room tone: the corridor (and lobby) or inside a chamber. */
 export type SoundRoom = 'corridor' | ChamberId;
@@ -14,6 +15,8 @@ export interface SoundDesk {
   setMuted(muted: boolean): void;
   /** Schedule the sound for one engine cue, honouring `TIMING`. No-op before unlock or while muted. */
   play(cue: Cue): void;
+  /** Atrium furniture cues use its local contact vocabulary and the shared procedural voices. */
+  playAtrium?(cue: GreatAtriumCue): void;
   /** Spine sounds: a door opening or rattling, the board, a door closing behind the visitor. */
   playSpine(cue: SpineCue): void;
   /** Footsteps follow walking speed in metres per second; 0 stops them. No-op before unlock. */

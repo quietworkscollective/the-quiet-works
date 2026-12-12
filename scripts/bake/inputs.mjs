@@ -16,6 +16,7 @@ const sharedFiles = [
   'pnpm-lock.yaml',
   'apps/web/bake.html',
   'apps/web/src/baked/contract.ts',
+  'apps/web/src/baked/BakedSpace.tsx',
   'apps/web/src/baked/lights.ts',
   'apps/web/src/main.tsx',
   'apps/web/src/App.tsx',
@@ -34,6 +35,11 @@ const roomInputs = {
     'apps/web/src/chambers/annex-codex',
     'scripts/blender/rooms/annex-codex',
     'apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz',
+  ],
+  'great-atrium': [
+    'apps/web/src/chambers/great-atrium',
+    'scripts/blender/rooms/great-atrium',
+    'apps/web/src/chambers/great-atrium/assets/great-atrium.glb.gz',
   ],
   exchange: [
     'apps/web/src/chambers/exchange',
@@ -86,19 +92,21 @@ export async function hashInputs(root, files) {
 
 export async function sourceInputs(root, space) {
   if (!(space in roomInputs)) throw new Error(`Unknown bake space: ${space}`);
-  // Keep the door in the corridor bake only. The Outline source model is a separate room input;
-  // its compressed runtime model and licence file are generated or supporting assets.
+  // Keep the Outline door in the corridor bake only. Source room models are separate room inputs;
+  // their compressed runtime copies and decoder licence are generated or supporting assets.
   const excludedSharedAssets = new Set();
   if (space !== 'corridor') excludedSharedAssets.add('apps/web/src/assets/outline-door.glb.gz');
   const files = [...sharedFiles];
   for (const directory of sharedDirectories) files.push(...await collect(root, directory, excludedSharedAssets));
   for (const input of roomInputs[space]) {
-    if (space === 'annex-codex' && input === 'apps/web/src/chambers/annex-codex') {
-      const excludedAnnexOutputs = new Set([
+    if ((space === 'annex-codex' && input === 'apps/web/src/chambers/annex-codex')
+      || (space === 'great-atrium' && input === 'apps/web/src/chambers/great-atrium')) {
+      const excludedRoomOutputs = new Set([
         'apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz',
+        'apps/web/src/chambers/great-atrium/assets/great-atrium-runtime.glb.gz',
         'apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt',
       ]);
-      files.push(...await collect(root, input, excludedAnnexOutputs));
+      files.push(...await collect(root, input, excludedRoomOutputs));
     } else {
       files.push(...await collectInput(root, input));
     }
@@ -127,4 +135,10 @@ export function assertSourceFresh(space, manifest, actual) {
   if (manifest.sourceHash !== actual || manifest.atlases.some(a => a.encoding !== 'srgb-scale')) {
     throw new Error(`Stale ${space} bake; run pnpm bake ${space} (sourceHash: committed=${manifest.sourceHash ?? 'missing'}, current=${actual})`);
   }
+}
+
+export function assertRuntimeModelFresh(space, manifest, actual) {
+  const expected = manifest.runtimeModelHash ?? '';
+  if (!/^[\da-f]{64}$/i.test(expected)) throw new Error(`The ${space} bake manifest requires runtimeModelHash`);
+  if (actual !== expected) throw new Error(`Stale ${space} runtime model; run pnpm bake ${space}`);
 }

@@ -34,7 +34,7 @@ export interface DoorSpec {
   hatch?: { width: number; height: number; centreY: number };
   /** Interior light released when the door opens (open chambers only). */
   spill?: { kelvin: number; colour: string };
-  /** Physical signs a sealed door will not open: a chain, a padlock, a seal tape. */
+  /** Closure hardware. A retained chain may rest slack on one leaf of an open door. */
   closure?: 'chain' | 'padlock' | 'seal' | 'bolt';
   /** Small fittings that make it this door: a house number, a gauge, a doormat. */
   fittings?: readonly ('number-4' | 'doormat' | 'pressure-gauge' | 'rivets' | 'letterbox')[];

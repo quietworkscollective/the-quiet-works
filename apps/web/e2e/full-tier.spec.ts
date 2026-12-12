@@ -14,7 +14,7 @@ import { productionOpenRoomIds } from '../playwright-room-selection.ts';
 test.describe('the full rendering tier', () => {
   test.setTimeout(120_000);
 
-  for (const path of ['/certification-office', '/', '/the-exchange', '/outline-room']) {
+  for (const path of ['/certification-office', '/', '/the-exchange', '/outline-room', '/great-atrium']) {
     test(`opens ${path} with the finishing stack mounted`, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));

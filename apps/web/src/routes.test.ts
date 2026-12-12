@@ -8,7 +8,13 @@ describe('public chamber routes', () => {
     expect(parseRoute('/outline-room', (id) => isChamberRouteAvailableInBuild(id, false))).toEqual({ kind: 'chamber', id: 'outline-room' });
   });
 
-  it.each(['/the-exchange', '/outline-room'])('%s opens in development', (path) => {
+  it('exposes the Great Atrium direct route in development and production', () => {
+    expect(isChamberRouteAvailableInBuild('great-atrium', true)).toBe(true);
+    expect(isChamberRouteAvailableInBuild('great-atrium', false)).toBe(true);
+    expect(parseRoute('/great-atrium', (id) => isChamberRouteAvailableInBuild(id, false))).toEqual({ kind: 'chamber', id: 'great-atrium' });
+  });
+
+  it.each(['/the-exchange', '/outline-room', '/great-atrium'])('%s opens in development', (path) => {
     expect(parseRoute(path, () => true)).toMatchObject({ kind: 'chamber' });
   });
 
@@ -19,7 +25,7 @@ describe('public chamber routes', () => {
 
 // Authored fixtures retain known sealed routes so the spine can present their corridor doors.
 describe('authored sealed chamber routes', () => {
-  it.each(['/tomorrow-engine', '/great-atrium'])('%s reaches the authored spine route', path => {
+  it.each(['/apartment'])('%s reaches the authored spine route', path => {
     expect(parseRoute(path)).toMatchObject({ kind: 'chamber' });
   });
 

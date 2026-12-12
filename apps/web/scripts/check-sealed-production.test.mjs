@@ -33,6 +33,8 @@ function artifactFixture(root, emittedText = 'const publicCopy = "UNHELD";') {
   const listing = rooms.map((room) => room.status === 'open'
     ? `${room.title}, open the door: /${room.slug}.md`
     : `${room.title}: Not yet open.`).join('\n');
+  const skillListing = rooms.filter((room) => room.status === 'open')
+    .map((room) => `${room.title}: https://unheld.space/${room.slug}.md`).join('\n');
   const fullListing = rooms.map((room) => room.status === 'open'
     ? `https://unheld.space/${room.slug}\n${room.title}`
     : `https://unheld.space/${room.slug}\n${room.title}: Not yet open.`).join('\n');
@@ -40,7 +42,7 @@ function artifactFixture(root, emittedText = 'const publicCopy = "UNHELD";') {
     .map((room) => `<loc>https://unheld.space/${room.slug}</loc>`).join('');
   writeFileSync(path.join(dist, 'llms.txt'), listing);
   writeFileSync(path.join(dist, 'llms-full.txt'), fullListing);
-  writeFileSync(path.join(dist, 'skill.md'), '# UNHELD\n');
+  writeFileSync(path.join(dist, 'skill.md'), `# UNHELD\n\n## Open rooms\n\n${skillListing}\n`);
   writeFileSync(path.join(dist, 'sitemap.xml'), `<urlset>${sitemap}</urlset>`);
   for (const room of rooms) {
     mkdirSync(path.join(dist, room.slug), { recursive: true });
@@ -94,8 +96,26 @@ test('public artifact check allows Outline runtime files and on-screen room copy
     writeFileSync(path.join(fixture.dist, 'assets', 'outline-room-runtime.glb.gz'), gzipSync(Buffer.from('public runtime model fixture')));
     writeFileSync(path.join(fixture.dist, 'assets', 'annex-codex-geometry-0.js'), 'export const geometry = [];');
     writeFileSync(path.join(fixture.dist, 'assets', 'annex-codex-0.webp'), 'public bake output');
+    writeFileSync(path.join(fixture.dist, 'assets', 'great-atrium.glb.gz'), gzipSync(Buffer.from('public Great Atrium model fixture')));
+    writeFileSync(path.join(fixture.dist, 'assets', 'great-atrium-runtime.glb.gz'), gzipSync(Buffer.from('public Great Atrium runtime fixture')));
+    writeFileSync(path.join(fixture.dist, 'assets', 'great-atrium-0.webp'), 'public Great Atrium bake output');
     const result = runArtifactCheck(root, fixture);
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('publication check requires the Great Atrium open in its static surfaces and sitemap', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-open-atrium-surface-'));
+  try {
+    const fixture = artifactFixture(root);
+    const atrium = fixture.rooms.find((room) => room.id === 'great-atrium');
+    assert.ok(atrium);
+    writeFileSync(path.join(fixture.dist, atrium.slug, 'index.html'), `<h1>${atrium.title}</h1><p>Not yet open.</p>`);
+    const result = runArtifactCheck(root, fixture);
+    assert.notEqual(result.status, 0, 'artifact checker accepted a Great Atrium static page marked closed');
+    assert.match(`${result.stdout}${result.stderr}`, /must invite visitors into The Great Atrium/i);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

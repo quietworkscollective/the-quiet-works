@@ -105,15 +105,18 @@ describe('door plan: the shared grammar', () => {
 });
 
 describe('door plan: states', () => {
-  it('the open chamber has a seam of light and no closure; every sealed chamber has a closure and no seam light', () => {
-    for (const { status, spec } of chamberDoors) {
+  it('released chambers have a seam of light; the Atrium keeps slack chain hardware on one leaf', () => {
+    for (const { id, status, spec } of chamberDoors) {
       const plan = planDoor(spec);
       const closures = plan.parts.filter((p) => p.kind.startsWith('closure-'));
       const seam = partsOf(plan, 'seam-light');
       if (status === 'open') {
         expect(spec.spill).toBeDefined();
         expect(seam).toHaveLength(1);
-        expect(closures).toHaveLength(0);
+        if (id === 'great-atrium') {
+          expect(closures.map((part) => part.kind)).toEqual(['closure-chain']);
+          expect(partsOf(plan, 'closure-chain')[0]?.leaf).toBe(0);
+        } else expect(closures).toHaveLength(0);
       } else {
         expect(spec.spill).toBeUndefined();
         expect(seam).toHaveLength(0);
@@ -128,9 +131,11 @@ describe('door plan: states', () => {
       if (!spec.closure) continue;
       expect(planDoor(spec).parts.map((p) => p.kind)).toContain(want[spec.closure]);
     }
-    // A chain is looped through a padlock.
+    // The released Great Atrium keeps slack chain on its left leaf without a padlock.
     const chained = planDoor({ ...chamberDoors[3]!.spec, closure: 'chain' });
-    expect(chained.parts.map((p) => p.kind)).toEqual(expect.arrayContaining(['closure-chain', 'closure-padlock']));
+    expect(partsOf(chained, 'closure-chain')).toHaveLength(1);
+    expect(partsOf(chained, 'closure-chain')[0]?.leaf).toBe(0);
+    expect(partsOf(chained, 'closure-padlock')).toHaveLength(0);
   });
 
   it('each fitting the spec names appears in the plan, and no others', () => {

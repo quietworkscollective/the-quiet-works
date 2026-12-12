@@ -28,6 +28,16 @@ describe('parseItem', () => {
     expect(parseItem({ ...FULL, kind }).kind).toBe(kind);
   });
 
+  it('accepts a synthetic specimen', () => {
+    const specimen = {
+      id: 'synthetic-specimen',
+      kind: 'specimen',
+      title: 'Synthetic specimen',
+      body: ['Synthetic fixture body.'],
+    };
+    expect(parseItem(specimen)).toStrictEqual(specimen);
+  });
+
   it.each([
     ['a non-object', 'text'],
     ['an array', []],

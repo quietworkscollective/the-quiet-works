@@ -86,3 +86,17 @@ it('passes the lazy-mesh allowance to the corridor binding', async () => {
   expect(state.bind).toHaveBeenCalledWith(state.root.scene, expect.anything(), expect.any(Function), { allowLazyMissing: true });
   if (typeof cleanup === 'function') cleanup();
 });
+
+it('loads Great Atrium bake assets through the chamber loader', async () => {
+  vi.stubGlobal('window', { location: { search: '' } });
+  vi.stubGlobal('location', { search: '' });
+  const assets = { manifest: {}, geometry: 'fixture', images: [] };
+  const loadAssets = vi.fn().mockResolvedValue({ default: assets });
+  state.bind.mockResolvedValue({ dispose: vi.fn() });
+  BakedSpace({ space: 'great-atrium', loadAssets });
+  const cleanup = state.effect?.();
+  await vi.waitFor(() => expect(loadAssets).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(state.bind).toHaveBeenCalledTimes(1));
+  expect(state.bind).toHaveBeenCalledWith(state.root.scene, assets, expect.any(Function), { allowLazyMissing: false });
+  if (typeof cleanup === 'function') cleanup();
+});

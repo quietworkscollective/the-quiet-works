@@ -13,13 +13,14 @@ import { createSpineStore } from './spineStore.ts';
 
 const OPEN: ChamberId = 'certification-office';
 const EXCHANGE: ChamberId = 'exchange';
-const SEALED: ChamberId = 'great-atrium';
+const SEALED: ChamberId = 'apartment';
+const productionOpen = (id: ChamberId) => id !== SEALED;
 
-function run(events: readonly SpineEvent[], from: SpineState = spineInitial({ kind: 'home' })) {
+function run(events: readonly SpineEvent[], from: SpineState = spineInitial({ kind: 'home' }), isOpen = productionOpen) {
   let state = from;
   const cues: SpineCue[] = [];
   for (const event of events) {
-    const result = spineTransition(state, event);
+    const result = spineTransition(state, event, isOpen);
     state = result.state;
     cues.push(...result.cues);
   }
@@ -34,7 +35,7 @@ describe('chamber registry', () => {
   it('has unique ids and slugs, and both Annex rooms and the Office are open', () => {
     expect(new Set(CHAMBERS.map((c) => c.id)).size).toBe(CHAMBERS.length);
     expect(new Set(CHAMBERS.map((c) => c.slug)).size).toBe(CHAMBERS.length);
-    expect(CHAMBERS.filter((c) => c.status === 'open').map((c) => c.id)).toEqual([OPEN, 'apartment', 'tomorrow-engine', EXCHANGE, 'outline-room']);
+    expect(CHAMBERS.filter((c) => c.status === 'open').map((c) => c.id)).toEqual([OPEN, 'apartment', 'tomorrow-engine', 'great-atrium', EXCHANGE, 'outline-room']);
     expect(chamberBySlug('certification-office')?.id).toBe(OPEN);
     expect(chamberBySlug('the-exchange')?.id).toBe(EXCHANGE);
     expect(chamberBySlug('nowhere')).toBeUndefined();
@@ -53,7 +54,7 @@ describe('arrival', () => {
   });
 
   it('a deep link to a sealed chamber stands the visitor at its door in the corridor', () => {
-    expect(spineInitial({ kind: 'chamber', id: SEALED })).toMatchObject({
+    expect(spineInitial({ kind: 'chamber', id: SEALED }, productionOpen)).toMatchObject({
       phase: 'corridor',
       focus: SEALED,
       chamber: null,

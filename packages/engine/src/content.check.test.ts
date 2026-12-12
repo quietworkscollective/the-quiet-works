@@ -28,6 +28,21 @@ import type { MachineLine, Memo, MemoSource } from './copy.ts';
 
 /** CLAUDE.md: memos run 30-70 words typically; up to 90 is tolerated headroom. */
 const MEMO_WORDS = { min: 30, max: 90 } as const;
+/** Founder-approved physical inscriptions in the Great Atrium script may be shorter than a memo. */
+const SHORT_MEMO_EXCEPTIONS = [
+  {
+    chamber: 'great-atrium',
+    id: 'unfinished-section',
+    from: 'Support section',
+    reason: 'Founder-approved script section 7 physical inscription',
+  },
+  {
+    chamber: 'great-atrium',
+    id: 'repair-thread',
+    from: 'Repair tag',
+    reason: 'Founder-approved script section 7 physical inscription',
+  },
+] as const;
 const CAPTION_MAX_WORDS = 7;
 const SCENE_WORDS = { min: 45, max: 80 } as const;
 const SCENE_PARAGRAPHS = { min: 2, max: 3 } as const;
@@ -148,9 +163,14 @@ function sealedMemoProblems(item: SealedItem): string[] {
   if (item.kind !== 'memo') return [];
   const problems: string[] = [];
   const words = item.body.reduce((total, paragraph) => total + wordCount(paragraph), 0);
+  // check:content receives a flat list of items, so bind the approved chamber/id pair to its authored source line.
+  const shortException = SHORT_MEMO_EXCEPTIONS.find((exception) =>
+    exception.id === item.id && exception.from === item.from,
+  );
+  const minWords = shortException === undefined ? MEMO_WORDS.min : 1;
   const maxWords = office ? 70 : MEMO_WORDS.max;
-  if (words < MEMO_WORDS.min || words > maxWords) {
-    problems.push(`body is ${words} words, outside ${MEMO_WORDS.min}-${maxWords}`);
+  if (words < minWords || words > maxWords) {
+    problems.push(`body is ${words} words, outside ${minWords}-${maxWords}`);
   }
   if (office) {
     if (!/^Fictional\b/.test(item.label ?? '')) problems.push('Office memo has no fictional provenance');
@@ -195,6 +215,26 @@ describe('sealed memos (ADR 0002)', () => {
     expect(sealedMemoProblems(memo({ body: body(91) }))).toEqual(['body is 91 words, outside 30-90']);
     expect(sealedMemoProblems(memo({ body: [...body(15), ...body(15)] }))).toEqual([]);
     expect(sealedMemoProblems(withoutFrom as SealedItem)).toEqual(['has an empty from line']);
+  });
+
+  it('allows only the two approved short Great Atrium inscription records below 30 words', () => {
+    expect(SHORT_MEMO_EXCEPTIONS.map(({ chamber, id, reason }) => [chamber, id, reason])).toEqual([
+      ['great-atrium', 'unfinished-section', 'Founder-approved script section 7 physical inscription'],
+      ['great-atrium', 'repair-thread', 'Founder-approved script section 7 physical inscription'],
+    ]);
+    const shortInscription = (id: string, from: string) => memo({
+      id,
+      from,
+      body: ['Synthetic short inscription.'],
+    });
+    expect(sealedMemoProblems(shortInscription('unfinished-section', 'Support section'))).toEqual([]);
+    expect(sealedMemoProblems(shortInscription('repair-thread', 'Repair tag'))).toEqual([]);
+    expect(sealedMemoProblems(shortInscription('unfinished-section', 'Different source')))
+      .toEqual(['body is 3 words, outside 30-90']);
+    expect(sealedMemoProblems(shortInscription('assembly-ledger', 'Assembly ledger')))
+      .toEqual(['body is 3 words, outside 30-90']);
+    expect(sealedMemoProblems(memo({ id: 'unfinished-section', from: 'Support section', body: body(91) })))
+      .toEqual(['body is 91 words, outside 1-90']);
   });
 
   it('wants a Fictional label on first-person text only', () => {

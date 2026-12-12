@@ -4,7 +4,7 @@ import { prepareBakeCapture } from './capture.mjs';
 import { BAKE_GEOMETRY_BITS, quantizeBakeArgs } from './geometry-encoding.mjs';
 import { measureEncoding } from './measure-encoding.mjs';
 import { webpArgs } from './webp.mjs';
-import { sourceInputs, assertSourceFresh } from './inputs.mjs';
+import { sourceInputs, assertSourceFresh, assertRuntimeModelFresh } from './inputs.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile, stat, cp } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 const ansiEscape = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, 'g');
 const checking = process.argv.includes('--check');
-const availableSpaces = ['corridor', 'office', 'annex-codex', 'exchange', 'apartment', 'tomorrow-engine'];
+const availableSpaces = ['corridor', 'office', 'annex-codex', 'great-atrium', 'exchange', 'apartment', 'tomorrow-engine'];
 const requested = process.argv.find(value => availableSpaces.includes(value));
 const spaces = checking ? (requested ? [requested] : availableSpaces) : [process.argv[2]];
 if (spaces.some(space => !availableSpaces.includes(space))) throw new Error(`Usage: pnpm bake ${availableSpaces.join('|')}`);
@@ -27,6 +27,9 @@ const annexAssetDir = path.join(root, 'apps/web/src/chambers/annex-codex/assets'
 const bakedAssetDir = path.join(root, 'apps/web/src/baked/assets');
 const annexSourceModelPath = path.join(annexAssetDir, 'outline-room.glb.gz');
 const annexRuntimeModelPath = path.join(annexAssetDir, 'outline-room-runtime.glb.gz');
+const greatAtriumAssetDir = path.join(root, 'apps/web/src/chambers/great-atrium/assets');
+const greatAtriumSourceModelPath = path.join(greatAtriumAssetDir, 'great-atrium.glb.gz');
+const greatAtriumRuntimeModelPath = path.join(greatAtriumAssetDir, 'great-atrium-runtime.glb.gz');
 
 function documentFromGlb(bytes, label) {
   if (bytes.byteLength < 28 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.byteLength) {
@@ -37,10 +40,13 @@ function documentFromGlb(bytes, label) {
 }
 
 async function assertAnnexRuntimeModelFresh(manifest) {
-  const expected = manifest.runtimeModelHash ?? '';
-  if (!/^[\da-f]{64}$/i.test(expected)) throw new Error('The Outline Room bake manifest requires runtimeModelHash');
   const actual = createHash('sha256').update(await readFile(annexRuntimeModelPath)).digest('hex');
-  if (actual !== expected) throw new Error('Stale Outline Room runtime model; run pnpm bake annex-codex');
+  assertRuntimeModelFresh('annex-codex', manifest, actual);
+}
+
+async function assertGreatAtriumRuntimeModelFresh(manifest) {
+  const actual = createHash('sha256').update(await readFile(greatAtriumRuntimeModelPath)).digest('hex');
+  assertRuntimeModelFresh('great-atrium', manifest, actual);
 }
 
 async function prepareAnnexSourceModel(cacheDir) {
@@ -88,11 +94,74 @@ async function prepareAnnexRuntimeModel(sourceBytes, cacheDir) {
   return createHash('sha256').update(runtimeBytes).digest('hex');
 }
 
+async function prepareGreatAtriumModels(cacheDir) {
+  await mkdir(cacheDir, { recursive: true });
+  await mkdir(greatAtriumAssetDir, { recursive: true });
+  const source = path.join(cacheDir, 'great-atrium-source.glb');
+  const blender = process.env.BLENDER ?? '/Applications/Blender.app/Contents/MacOS/Blender';
+  const built = spawnSync(blender, [
+    '-b', '--factory-startup', '--python-exit-code', '1',
+    '--python', 'scripts/blender/rooms/great-atrium/build.py', '--', source,
+  ], { cwd: root, stdio: 'inherit' });
+  if (built.status !== 0) throw new Error(`Great Atrium Blender source failed: ${built.status}`);
+  const sourceBytes = await readFile(source);
+  const sourceDocument = documentFromGlb(sourceBytes, 'Great Atrium source model');
+  if (sourceDocument.images?.length || sourceDocument.buffers?.some(buffer => buffer.uri !== undefined)) {
+    throw new Error('Great Atrium source model must be self-contained and texture-free');
+  }
+  await writeFile(greatAtriumSourceModelPath, gzipSync(sourceBytes, { level: 9, mtime: 0 }));
+
+  const rig = JSON.parse(await readFile(path.join(root, 'apps/web/src/chambers/great-atrium/rig.json'), 'utf8'));
+  const requiredNodes = new Set([
+    ...rig.modelNodes.required,
+    ...rig.modelNodes.auxiliary,
+    ...Object.keys(rig.anchors),
+    ...Object.keys(rig.derivedAnchors),
+  ]);
+  const assertRequiredNodes = (document, label) => {
+    const names = new Set((document.nodes ?? []).map(node => node.name).filter(Boolean));
+    const missing = [...requiredNodes].filter(name => !names.has(name));
+    if (missing.length) throw new Error(`${label} lost Great Atrium model nodes: ${missing.join(', ')}`);
+  };
+  assertRequiredNodes(sourceDocument, 'Great Atrium source model');
+
+  const pruned = path.join(cacheDir, 'great-atrium-pruned.glb');
+  const encoded = path.join(cacheDir, 'great-atrium-runtime.glb');
+  const pruning = spawnSync('pnpm', [
+    'exec', 'gltf-transform', 'prune', source, pruned, '--keep-leaves', 'true',
+  ], { cwd: root, stdio: 'inherit' });
+  if (pruning.status !== 0) throw new Error('Great Atrium model pruning failed');
+  const optimized = spawnSync('pnpm', [
+    'exec', 'gltf-transform', 'draco', pruned, encoded,
+    '--method', 'edgebreaker', '--encode-speed', '5', '--decode-speed', '5',
+    '--quantize-position', '14', '--quantize-normal', '10', '--quantize-texcoord', '14', '--quantize-color', '8',
+  ], { cwd: root, stdio: 'inherit' });
+  if (optimized.status !== 0) throw new Error('Great Atrium model compression failed');
+  const runtimeBytes = await readFile(encoded);
+  const runtimeDocument = documentFromGlb(runtimeBytes, 'Great Atrium compressed model');
+  const allowedExtensions = new Set(['EXT_texture_webp', 'KHR_draco_mesh_compression', 'KHR_mesh_quantization']);
+  const unsupported = (runtimeDocument.extensionsRequired ?? []).filter(extension => !allowedExtensions.has(extension));
+  if (!runtimeDocument.extensionsRequired?.includes('KHR_draco_mesh_compression')
+    || runtimeDocument.buffers?.some(buffer => buffer.uri !== undefined)
+    || unsupported.length) {
+    throw new Error(`Great Atrium model has unsupported compressed glTF content: ${unsupported.join(', ') || 'invalid decoder extension'}`);
+  }
+  assertRequiredNodes(runtimeDocument, 'Great Atrium runtime model');
+  const runtimeBytesGzip = gzipSync(runtimeBytes, { level: 9, mtime: 0 });
+  await writeFile(greatAtriumRuntimeModelPath, runtimeBytesGzip);
+  return createHash('sha256').update(runtimeBytesGzip).digest('hex');
+}
+
 let annexRuntimeModelHash;
 if (!checking && spaces[0] === 'annex-codex') {
   const modelCache = path.join(cache, 'annex-codex-model');
   const sourceBytes = await prepareAnnexSourceModel(modelCache);
   annexRuntimeModelHash = await prepareAnnexRuntimeModel(sourceBytes, modelCache);
+}
+let greatAtriumRuntimeModelHash;
+if (!checking && spaces[0] === 'great-atrium') {
+  const modelCache = path.join(cache, 'great-atrium-model');
+  greatAtriumRuntimeModelHash = await prepareGreatAtriumModels(modelCache);
 }
 if (!checking && spaces[0] === 'apartment') {
   const built = spawnSync('node', ['scripts/blender/rooms/apartment/run.ts'], { cwd: root, stdio: 'inherit' });
@@ -144,6 +213,7 @@ for (const space of spaces) {
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     assertSourceFresh(space, manifest, input.hash);
     if (space === 'annex-codex') await assertAnnexRuntimeModelFresh(manifest);
+    if (space === 'great-atrium') await assertGreatAtriumRuntimeModelFresh(manifest);
     console.log(`${space}: source fingerprint matches ${input.hash} (${input.files.length} files)`);
   }
 }
@@ -242,11 +312,15 @@ try {
     if (space === 'annex-codex') {
       bakeScript = 'scripts/blender/rooms/annex-codex/bake.py';
       bakeEnv = { ...process.env, TQW_BAKE_HELPERS_DIR: path.join(root, 'scripts/bake') };
+    } else if (space === 'great-atrium') {
+      bakeScript = 'scripts/blender/rooms/great-atrium/bake.py';
+      bakeEnv = { ...process.env, TQW_BAKE_HELPERS_DIR: path.join(root, 'scripts/bake') };
     }
     const bake = spawnSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', bakeScript, '--', dir], { cwd: root, env: bakeEnv, stdio: 'inherit' });
     if (bake.status !== 0) throw new Error(`Blender failed: ${bake.status}`);
     const manifest = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8'));
     if (space === 'annex-codex') manifest.runtimeModelHash = annexRuntimeModelHash;
+    if (space === 'great-atrium') manifest.runtimeModelHash = greatAtriumRuntimeModelHash;
     let bytes = 0;
     const codec = [];
     for (const atlas of manifest.atlases) {
@@ -259,13 +333,15 @@ try {
       bytes += atlas.bytes;
     }
     await writeFile(path.join(dir, 'codec.json'), `${JSON.stringify(codec, null, 2)}\n`);
-    const lightmapBudget = space === 'corridor' || space === 'annex-codex' ? 400_000 : space === 'exchange' ? 1_000_000 : 800_000;
+    const lightmapBudget = space === 'corridor' || space === 'annex-codex' ? 400_000 : space === 'great-atrium' ? 240_000 : space === 'exchange' ? 1_000_000 : 800_000;
     if (bytes > lightmapBudget) throw new Error(`${space} lightmaps exceed budget: ${bytes} > ${lightmapBudget}`);
 
     const out = bakedAssetDir;
     const roomBits = space === 'corridor'
       ? { ...BAKE_GEOMETRY_BITS, texcoord: 12 }
       : space === 'annex-codex'
+      ? { position: 12, normal: 8, texcoord: 12, color: 8 }
+      : space === 'great-atrium'
       ? { position: 12, normal: 8, texcoord: 12, color: 8 }
       : space === 'office'
         ? { position: 16, normal: 12, texcoord: 16, color: 8 }

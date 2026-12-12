@@ -11,6 +11,11 @@ const rooms = [
   ['exchange', '**/exchange.spec.ts'],
   ['apartment', '**/apartment.spec.ts'],
   ['outline-room', '**/outline-room.spec.ts'],
+  ['great-atrium', '**/great-atrium.spec.ts'],
+  ['great-atrium', '**/great-atrium-access.spec.ts'],
+  ['great-atrium', '**/great-atrium-archive.spec.ts'],
+  ['great-atrium', '**/great-atrium-frames.spec.ts'],
+  ['great-atrium', '**/great-atrium-release.spec.ts'],
 ] as const;
 const productionRoomIds = Object.keys(registry.CHAMBER_MODULES) as ChamberId[];
 export const productionOpenRoomIds = productionRoomIds

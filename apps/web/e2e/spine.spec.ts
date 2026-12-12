@@ -117,10 +117,10 @@ test.describe('corridor doors', () => {
     await expect.poll(() => officeDoor.evaluate((element) => element === document.activeElement)).toBe(true);
   });
 
-  test('a sealed door stays shut and the visitor stays in the corridor', async ({ page }) => {
-    await activateDoor(page, 'The Great Atrium', 'sealed');
+  test('the sealed Apartment door stays shut and the visitor stays in the corridor', async ({ page }) => {
+    await activateDoor(page, 'The Apartment', 'sealed');
     await expectSpine(page, 'corridor');
-    await expect(site(page)).toHaveAttribute('data-focus', 'great-atrium');
+    await expect(site(page)).toHaveAttribute('data-focus', 'apartment');
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -168,7 +168,8 @@ test.describe('notice board', () => {
     const board = page.getByRole('dialog', { name: 'Notice board' });
     await expect(board).toBeVisible();
     await expect(board).toContainText('OFFICE SEEKS EVIDENCE OF COMPETENCE');
-    await expect(board).toContainText('The Great Atrium: Not yet open');
+    await expect(board).toContainText('The plan leaves the centre open.');
+    await expect(board.getByRole('button', { name: 'Go in: The Great Atrium' })).toBeVisible();
     await board.getByRole('button', { name: `Go in: ${OFFICE}` }).click();
     await expect(board).toBeHidden();
     await expect(page).toHaveURL(/\/certification-office$/);

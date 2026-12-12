@@ -12,7 +12,7 @@ export const CHAMBER_MODULES: Record<ChamberId, ChamberModule> = {
   'certification-office': { door: OFFICE_DOOR, releaseOpen: true, load: () => import('./certification-office/index.ts') },
   apartment: { door: APARTMENT_DOOR, releaseOpen: false, load: () => import('./apartment/index.ts') },
   'tomorrow-engine': { door: TOMORROW_DOOR, releaseOpen: true, load: () => import('./tomorrow-engine/index.ts') },
-  'great-atrium': { door: ATRIUM_DOOR, releaseOpen: false },
+  'great-atrium': { door: ATRIUM_DOOR, releaseOpen: true, load: () => import('./great-atrium/index.ts') },
   exchange: { door: EXCHANGE_DOOR, releaseOpen: true, load: () => import('./exchange/index.ts') },
   'outline-room': { door: OUTLINE_DOOR, releaseOpen: true, load: () => import('./annex-codex/index.ts') },
 };

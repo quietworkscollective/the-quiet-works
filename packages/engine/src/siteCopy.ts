@@ -141,8 +141,8 @@ export const AUTHOR = {
 export const PRIVACY: SitePage = {
   title: 'Privacy',
   body: [
-    'UNHELD has no accounts, no cookies, no analytics and no advertising. Until you find something, it stores nothing in your browser.',
-    'Once you find something, UNHELD keeps one small record in your browser’s local storage, under the name unheld.v1, so your archive is still there on your next visit. The record never leaves your device. You can export it, import it, or forget everything in your archive.',
+    'UNHELD has no accounts, no cookies, no analytics and no advertising. Until you deliberately change room progress, it stores nothing in your browser.',
+    'The first deliberate change to room progress can write one record in your browser’s local storage as unheld.v1. It keeps your trace and discoveries on this device for your next visit. If saving fails, progress lasts only for this visit. The record never leaves your device. You can export it, import it, or forget everything in your archive.',
     'As you enter rooms, UNHELD may load its own room code, models and written records from the same site. It does not connect to other servers. Your archive stays in this browser. Sound is made here too; nothing is recorded.',
     'The site is served by Cloudflare, which handles standard request data such as IP addresses in order to deliver pages. UNHELD does not receive or keep that data.',
   ],
@@ -273,7 +273,7 @@ export const CONTRIBUTIONS_COPY = {
     },
     {
       title: 'What stays on your device',
-      body: 'What you find is saved in your browser, on this device only, as one small record under the name unheld.v1. There are no accounts, no cookies and no analytics, and nothing is sent anywhere. Forgetting everything erases that record.',
+      body: 'The first deliberate change to room progress can save one small record in your browser, on this device only, under the name unheld.v1, even before a finding. There are no accounts, no cookies and no analytics, and nothing is sent anywhere. Forgetting everything erases that record.',
     },
   ],
 } as const;

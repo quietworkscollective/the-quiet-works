@@ -115,7 +115,7 @@ describe('public route discoverability', () => {
     expect(markdownForPath('/')).toContain(HERO_COPY.newRooms);
     const llms = readFileSync(new URL('../public/llms.txt', import.meta.url), 'utf8');
     const notice = llms.split('\n').find((line) => line.startsWith('New rooms available')) ?? '';
-    expect(notice).toBe('New rooms available: The Tomorrow Engine and The Exchange.');
+    expect(notice).toBe('New rooms available: The Great Atrium, The Tomorrow Engine and The Exchange.');
   });
 
   it('keeps agent-facing copy passive and limits its links to UNHELD and public GitHub', () => {
@@ -150,6 +150,19 @@ describe('route-specific discoverability (issue #22)', () => {
       expect(robots, chamber.id).toBe('noindex, follow');
     }
     expect(metadataForPath('/').robots).toBe('index, follow');
+  });
+
+  it('publishes the Great Atrium as an indexed route in the sitemap and structured data', () => {
+    const atrium = CHAMBERS.find((room) => room.id === 'great-atrium')!;
+    expect(atrium.status).toBe('open');
+    expect(metadataForPath('/great-atrium').robots).toBe('index, follow');
+    expect(staticHtmlForPath('/great-atrium')).toContain(atrium.doorDescription);
+    expect(markdownForPath('/great-atrium')).toContain(atrium.doorDescription);
+    expect(sitemapForChambers(CHAMBERS)).toContain('https://unheld.space/great-atrium');
+    expect(jsonLdForPath('/great-atrium')['@graph']).toEqual(expect.arrayContaining([
+      expect.objectContaining({ '@type': 'CreativeWork', name: atrium.title, url: 'https://unheld.space/great-atrium' }),
+      expect.objectContaining({ '@type': 'WebPage', url: 'https://unheld.space/great-atrium' }),
+    ]));
   });
 
   it('dates the sitemap per route instead of one frozen day', () => {

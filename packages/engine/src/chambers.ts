@@ -95,14 +95,14 @@ export const CHAMBERS: readonly ChamberEntry[] = [
     title: 'The Great Atrium',
     plaque: 'THE GREAT ATRIUM',
     era: 'unfinished',
-    status: 'sealed',
+    status: 'open',
     side: 'right',
     clipping: {
       headline: 'MONUMENT REMAINS UNFINISHED, AS PLANNED',
-      dek: 'Contributions will be accepted when the atrium opens, on a date not yet set.',
+      dek: 'The plan leaves the centre open.',
       dateline: 'Notice No. 003 · Office of Works',
     },
-    doorDescription: 'Tall double doors in bronze and glass, chained shut. Cold air moves behind them.',
+    doorDescription: 'Tall bronze-and-glass double doors with ring pulls; a slack chain rests on one leaf, clear of the other leaf’s swing.',
     findings: { papers: 0, secrets: 0 },
   },
   {
