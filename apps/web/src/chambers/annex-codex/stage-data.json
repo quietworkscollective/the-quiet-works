@@ -1,0 +1,41 @@
+{
+  "note": "Authored stage numbers shared by the Blender build and the runtime. Metres; a point is [x, depth, height]: x toward the visitor's left as seen from the entry, depth away from the entry wall, height above the floor.",
+  "room": { "halfWidth": 3.24, "depth": 7.44, "height": 3.34, "entryWall": 0.1 },
+  "bench": { "top": 0.9, "front": 3.1, "back": 4.0, "halfWidth": 1.125 },
+  "bed": { "halfWidth": 0.53, "front": 3.2, "back": 3.76, "thickness": 0.028 },
+  "leaves": {
+    "width": 0.43, "height": 0.312, "centreHeight": 1.12, "thickness": 0.006,
+    "left": { "x": 0.56, "depth": 3.86 },
+    "right": { "x": -0.56, "depth": 3.874 },
+    "togetherTravel": 0.56
+  },
+  "outline": { "width": 0.36, "height": 0.24, "radius": 0.018, "proud": 0.0008, "thickness": 0.005 },
+  "wingOutline": [
+    [0, -0.07], [0.05, -0.07], [0.056, -0.022], [0.1, -0.036], [0.15, -0.022], [0.176, 0.02], [0.17, 0.06], [0.14, 0.076], [0.1, 0.06], [0.06, 0.026], [0.045, 0.052],
+    [0, 0.056],
+    [-0.045, 0.052], [-0.06, 0.026], [-0.1, 0.06], [-0.14, 0.076], [-0.17, 0.06], [-0.176, 0.02], [-0.15, -0.022], [-0.1, -0.036], [-0.056, -0.022], [-0.05, -0.07], [0, -0.07]
+  ],
+  "pantograph": {
+    "shoulder": [0, 3.8, 1.56],
+    "upperArm": 0.52, "foreArm": 0.52,
+    "pencilReach": 0.057,
+    "foreOffset": -0.014,
+    "rightReach": 0.014,
+    "engaged": [0.2, 1.2],
+    "parked": [0, 1.03]
+  },
+  "sled": { "depth": 3.835, "railHeight": 1.31, "park": 0, "padWidth": 0.05 },
+  "tins": {
+    "depth": 4.27, "base": 0.97, "size": [0.24, 0.16, 0.1], "rimRadius": 0.012,
+    "a": 0.2, "b": -0.2,
+    "hinge": { "depth": 4.352, "height": 1.066 },
+    "lidOpenDegrees": 105
+  },
+  "catch": { "at": [0, 4.185, 1.085], "lift": 0.02 },
+  "stylus": { "railDepth": 4.27, "railHeight": 1.3, "tipHeight": 1.074, "park": 0 },
+  "boat": { "rest": [0.2, 4.27, 1.0], "cradle": [0.2, 4.1, 1.01], "arc": 0.13, "turnDegrees": 168, "mastHinge": [0.2, 4.27, 1.022] },
+  "cloth": { "fold": [-0.2, 4.2, 1.047], "liftDegrees": 68 },
+  "drawer": { "x": -0.78, "front": 3.1, "height": 0.777, "travel": 0.34, "shoeArm": [-0.66, 3.38, 0.8055], "shoeSocket": [-0.7, 3.22, 0.8155], "shoeHop": 0.045 },
+  "lamp": { "at": [0.42, 3.56, 1.52], "aim": [0.05, 3.45, 0.93], "clamp": [1.03, 3.9, 0.9], "elbow": [1.0, 3.7, 1.74] },
+  "window": { "depth": [4.1, 5.5], "height": [2.4, 3.05], "sun": [4.6, 3.9, 2.86], "aim": [-0.8, 7.44, 2.3] }
+}

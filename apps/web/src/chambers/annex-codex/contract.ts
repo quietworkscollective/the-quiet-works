@@ -72,65 +72,59 @@ export function modelPointToRoom(point: Vector3): [number, number, number] {
     ROOM_MODEL_PLACEMENT.position[2] + (-x * sine + z * cosine) * ROOM_MODEL_PLACEMENT.scale[2],
   ];
 }
-export type SceneShape = 'box' | 'sphere' | 'cylinder';
-export type SceneMaterial = 'wood' | 'brass' | 'glass' | 'paper' | 'neutral';
+/** The framed views the scene can stand at. `stage.ts` holds their camera poses. */
+export type OutlineViewId =
+  | 'bench' | 'hood' | 'drawer' | 'boat' | 'shoe'
+  | 'plate-ratio' | 'plate-portrait' | 'plate-hood' | 'plate-rail' | 'plate-maker'
+  | 'pane-left' | 'pane-right' | 'rims' | 'wing-nut'
+  | 'wall' | 'bench-top' | 'bench-base' | 'lamp' | 'glass-rail';
 
-export interface FittingPose {
-  readonly id: string;
-  readonly shape: SceneShape;
-  readonly material: SceneMaterial;
-  readonly position: Vector3;
-  readonly rotation: Vector3;
-  readonly scale: Vector3;
-  readonly visible?: boolean;
-  readonly opacity?: number;
+/** The part of the bench's truth the scene shows. Every field is a settled fact, never a motion. */
+export interface SceneSet {
+  readonly left: 'clear' | 'a' | 'wing';
+  readonly right: 'clear' | 'b';
+  readonly service: 'clear' | 'shoe';
+  readonly catch: 'held' | 'free';
+  readonly panesTogether: boolean;
+  readonly lids: 'shut' | 'open';
+  readonly grip: 'engaged' | 'parked';
+  readonly shoe: 'arm' | 'socket';
+  readonly drawer: 'shut' | 'open';
+  readonly boat: 'seated' | 'cradled' | 'turned';
+  readonly mast: 'folded' | 'raised';
+  readonly cloth: 'tucked' | 'lifted';
 }
 
-export interface SceneMark {
-  readonly id: string;
-  readonly points: readonly Vector3[];
-  readonly colour: 'dark' | 'light';
-}
-
-export interface HitBinding {
-  readonly fittingId: string;
-  readonly objectId: string;
-  readonly controlId?: string;
+/**
+ * The last request's answer in the room, for presentation only: a repeated trace drawn again, or
+ * the rattle of a fitting that refused. `serial` is the action it belongs to, so the scene plays
+ * each cue once.
+ */
+export interface SceneCue {
+  readonly kind: 'replay' | 'nudge';
+  readonly target: string;
+  readonly serial: number;
 }
 
 export interface ScenePose {
-  readonly camera: {
-    readonly frame: string;
-    readonly position: Vector3;
-    readonly target: Vector3;
-  };
-  readonly fittings: readonly FittingPose[];
-  /** Fresh-visit fitting poses, even when the current view restores an already-open scene. */
-  readonly restFittings?: readonly FittingPose[];
-  /** Runtime-owned fitting IDs mapped to named nodes in the optional room model. */
-  readonly modelNodeByFitting?: Readonly<Record<string, string>>;
-  /** Runtime-owned model node visibility for authored mesh variants. */
-  readonly modelNodeVisibilityByName?: Readonly<Record<string, boolean>>;
-  /** Strokes represented by named nodes when the optional room model is loaded. */
-  readonly modelNodeByMark?: Readonly<Record<string, string>>;
-  /** Fittings whose procedural proxies are represented by the loaded room model. */
-  readonly modelProxyFittingIds?: readonly string[];
-  /** Mapped fittings whose current poses should be applied to their model nodes. */
-  readonly modelPoseFittingIds?: readonly string[];
-  readonly marks: readonly SceneMark[];
-  readonly hitBindings: readonly HitBinding[];
-  readonly finishingMotion?: {
-    readonly fittingId: string;
-    readonly target: FittingPose;
-  };
+  /** The view the camera rests at. */
+  readonly view: OutlineViewId;
+  readonly set: SceneSet;
+  readonly cue: SceneCue | null;
+  /** Fittings that answer a pointer in the scene now, by object id. */
+  readonly hotspots: readonly string[];
+  readonly selected: string;
 }
 
 export interface SceneRendererProps {
   readonly pose: ScenePose;
   readonly reducedMotion: boolean;
+  /** The fitting a focused control belongs to: it takes the same outline as a pointer's hover. */
+  readonly focused?: string | null;
   readonly modelDataUrl?: string;
   readonly loadBakedAssets?: () => Promise<{ readonly default: BakeAssets }>;
-  onHit(binding: HitBinding): void;
+  /** A tap on a fitting in the scene, by object id. */
+  onHotspot(objectId: string): void;
   onReady(): void;
   onContextLost(): void;
   onError(): void;
@@ -155,6 +149,8 @@ export interface BenchObjectView {
   readonly id: string;
   readonly label: string;
   readonly anchor?: string;
+  /** One line saying what the fitting is, for the rail and for assistive technology. */
+  readonly description?: string;
 }
 
 export interface BenchControlView {

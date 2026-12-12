@@ -226,7 +226,7 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
   return (
     <group position={matrixPosition} rotation={[0, rotationY, 0]} dispose={null}>
       {customOutlineDoor ? (
-        <OutlineDoorModel leafRef={setOutlineLeaf} onReady={onOutlineReady ?? NOOP} />
+        <OutlineDoorModel materials={materials} leafRef={setOutlineLeaf} onReady={onOutlineReady ?? NOOP} />
       ) : build.leaves.map((leaf, i) => (
         <group
           key={leaf.index}
