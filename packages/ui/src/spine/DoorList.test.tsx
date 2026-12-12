@@ -45,6 +45,7 @@ describe.each(['overlay', 'list'] as const)('DoorList (%s)', (variant) => {
   it('asks the corridor to turn to a door when it takes focus', () => {
     const { onFocusDoor } = setup({ variant });
     const door = doors.find((d) => d.status === 'sealed') ?? doors[doors.length - 1];
+    if (!door) throw new Error('CHAMBERS lists no doors');
     fireEvent.focus(screen.getByRole('button', { name: doorLabel(door.title, door.status) }));
     expect(onFocusDoor).toHaveBeenCalledWith(door.id);
   });
