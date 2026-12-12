@@ -1,9 +1,9 @@
 import { Box3, BufferGeometry, Euler, Material, Matrix4, Mesh, Object3D, Quaternion, Raycaster, Vector3 as ThreeVector3 } from 'three';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import dracoDecoderSource from 'three/addons/libs/draco/gltf/draco_decoder.js?raw';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createGlbLoader } from '../../assets/gltf.ts';
 import { transformGeometry } from '../../baked/contract.ts';
 import { modelPointToRoom, ROOM_MODEL_PLACEMENT, type FittingPose, type HitBinding, type SceneMark, type ScenePose } from './contract.ts';
 
@@ -91,8 +91,13 @@ export function createRoomDracoLoader(): DRACOLoader {
   return draco;
 }
 
+/**
+ * The site's policy is connect-src 'none'. GLTFLoader's default image path fetches each embedded
+ * map through a blob: URL, which production refuses, leaving the oak, plaster and terrazzo bare
+ * white. The shared loader decodes them through an <img> instead (see assets/gltf.ts).
+ */
 export function parseRoomModel(buffer: ArrayBuffer, draco: DRACOLoader): Promise<GLTF> {
-  return new GLTFLoader().setDRACOLoader(draco).parseAsync(buffer, '');
+  return createGlbLoader().setDRACOLoader(draco).parseAsync(buffer, '');
 }
 
 function modelMeshVisible(mesh: Mesh, root: Object3D): boolean {

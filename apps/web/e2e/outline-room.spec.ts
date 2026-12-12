@@ -123,6 +123,22 @@ async function reachable(target: Locator): Promise<boolean> {
   });
 }
 
+test('the production policy lets the room model decode its own textures', async ({ page }) => {
+  // The site's policy is connect-src 'none'. A model whose embedded maps are fetched through a
+  // blob: URL loses them all and renders its oak, plaster and terrazzo as bare white.
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { tqwPolicyViolations: string[] }).tqwPolicyViolations = seen;
+    document.addEventListener('securitypolicyviolation', (event) => seen.push(`${event.violatedDirective} ${event.blockedURI}`));
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await enterRoom(page);
+  await roomReady(page);
+  await expect(room(page)).toHaveAttribute('data-mode', 'visual');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { tqwPolicyViolations: string[] }).tqwPolicyViolations)).toEqual([]);
+});
+
 for (const height of [844, 640]) {
   test(`390 by ${height} puts the scene first with one compact tray`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height });
