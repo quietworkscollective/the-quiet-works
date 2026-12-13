@@ -6,11 +6,13 @@ if (!import.meta.env.DEV) throw new Error('The lighting workbench is development
 const requestedSpace = new URLSearchParams(location.search).get('space');
 const space = requestedSpace === 'office' ? 'office'
   : requestedSpace === 'annex-codex' ? 'annex-codex'
+    : requestedSpace === 'great-atrium' ? 'great-atrium'
     : requestedSpace === 'exchange' ? 'exchange'
       : requestedSpace === 'apartment' ? 'apartment'
         : requestedSpace === 'tomorrow-engine' ? 'tomorrow-engine' : 'corridor';
 const route = space === 'office' ? '/certification-office'
   : space === 'annex-codex' ? '/outline-room'
+    : space === 'great-atrium' ? '/great-atrium'
     : space === 'exchange' ? '/the-exchange'
       : space === 'apartment' ? '/apartment'
         : space === 'tomorrow-engine' ? '/tomorrow-engine' : '/';

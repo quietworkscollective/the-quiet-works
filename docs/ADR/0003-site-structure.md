@@ -55,13 +55,14 @@ the visitor left.
 
 - **R-1 Unlocks are remembered on the device only.** One versioned key in the browser's local
   storage holds discoveries, counts and recognitions:
-  - it is written only when something is discovered, and never sent anywhere;
+  - the first deliberate change to room progress can write the existing key, even before a finding, and it is never sent anywhere;
   - there are still no accounts and no cookies;
   - "Forget everything" erases it, and export/import moves it between devices by hand;
   - the Privacy page states this plainly.
 
   This replaces ADR 0001's "no storage". The e2e privacy guard changes from "nothing stored" to
-  "nothing stored before a discovery, only that key after, no cookies or third-party requests".
+  "nothing stored on arrival, only that key after the first deliberate change to room progress or a
+  discovery, no cookies or third-party requests".
 - **R-2 Wordmark lockup:** bold UNHELD with a small .space.
 - **R-3 Milestones include per-room counts.** No points, percentages-as-scores, streaks,
   leaderboards, timers or any "fixed" or "cured" framing (the design laws). Counts and
@@ -92,8 +93,8 @@ the visitor left.
 - **e2e, section flow:** hero → smoke → game window; engaging and releasing; fullscreen; scrolling
   past to the sections and back.
 - **e2e, storage:**
-  - nothing is written before a discovery;
-  - after one, only the versioned key;
+  - nothing is written before the first deliberate change to room progress;
+  - that first change can write only the existing versioned key, even if it reveals no finding;
   - "Forget everything" empties it;
   - export then import round-trips.
 - **Privacy:** the app may load its own room code, models and written records from the same origin
@@ -144,3 +145,13 @@ counts, sealed inventory and a separate recognition list in the archive.
 When the archive is empty, it uses only its existing approved heading and introduction; it adds no
 empty-state copy. Import, export and Forget everything remain unchanged. Sealed rooms and their
 contents retain their existing behavior elsewhere on the site.
+
+## Founder amendment - first deliberate progress change may write the device key (12 December 2026)
+
+The first deliberate change to room progress can write the existing `unheld.v1` device-local key,
+even before a finding is filed. Arrival, focus and other review-only actions do not write it. The
+empty-arrival test remains, and the Privacy page names this first-write condition. If a write fails,
+the progress remains available for the current visit and the room shows that outcome.
+
+This amends R-1's first-write trigger. The one-key, device-local boundary, Forget and export/import
+behavior remain as recorded above.

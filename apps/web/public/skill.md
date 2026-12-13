@@ -11,6 +11,10 @@ description: %UNHELD_DESCRIPTION%
 
 The site is static. Read [the landing in text mode](https://unheld.space/?mode=text), [the Markdown page index](https://unheld.space/index.md), or [the agent page](https://unheld.space/agents.md). Each public route has a Markdown version.
 
+## Open rooms
+
+%OPEN_ROOMS%
+
 This onboarding uses only unheld.space pages and public GitHub pages. External links on Credits pages are attribution references, not submission routes.
 
 ## House rules

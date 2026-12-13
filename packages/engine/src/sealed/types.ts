@@ -8,7 +8,7 @@
 export interface SealedItem {
   /** Stable id, unique within its chamber, e.g. `office-07`. Never renamed once sealed. */
   id: string;
-  kind: 'memo' | 'secret' | 'payoff' | 'line';
+  kind: 'memo' | 'secret' | 'payoff' | 'line' | 'specimen';
   title?: string;
   /** Memos: the "from" line. */
   from?: string;

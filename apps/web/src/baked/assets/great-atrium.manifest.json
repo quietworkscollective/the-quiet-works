@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "space": "great-atrium",
+  "hash": "41fd4a87574561b46f37cb871ea74c6bfe35e1606caefd1d97b97440ef437775",
+  "materialHash": "49a6d77f3cae77021516d58e2848fa96eb727addd90f6ad1106f9ef6c07e293f",
+  "baselineHash": "6e68c91d971cc6cac8e06483db389455a5dc3535b280c3115e9a00cb14f59495",
+  "meshes": [
+    "09b235b39d10bfc3d1aabe1ac66e67a8ca7b5aa4b64bc31ea5e45bff2859d9fb",
+    "0f63dddb02c30b3a8b0ace153f56147ba49c0632ed48f2603b26f625615b4e0e",
+    "16a45504d5b311dc2bf093f3b881047cdb71fe62b09c359726302988f7429e60",
+    "2323f95886e1bce4ca2c57dfd22efc29c540704205816238935eaf9c67735576",
+    "24e3402071f0a6ac9c7326254f9c109b7d22e9e1d13d507c1907b492b25e0d43",
+    "2eaaf7925d352e94af9b8a14d17486741680335dc217b128f40b018d8b4641bc",
+    "32c0802d1e18f72a2157e03ced5f9db0b5fb18b95f9c958f7955298d49d7a7aa",
+    "3d6d8e9e875d0d2ed1153b84834e420fe7049df798588e93168768a5405f80c1",
+    "43828e73eea893744c6804240ac76393dec227aeb11b33f11584777ed99ed104",
+    "4c6d3a8d4b1892fb8d3275b92c9c08bf8c18791ad280cb363296e244401a3ce3",
+    "4df3294c46554305b6b066fa3166f5cd3be95f9d3756bc6277df50a2508c3241",
+    "5371159a76a05cca45a35ac13d3a057572f8f983451f9bc8393c6e66911c9381",
+    "54756912b6408c1aab74cc9d63bbba02ed5e66cdedcc26e0a0dd1d4d1d011c3f",
+    "5b57feda2c8b26b7027d73147bed1c000e0dd5e5a5127c57ba17e6f1eb725067",
+    "622b35ed4989f045db0fc2b7828a7d46dd2b61aaf131f0aadc67b3204e54ea96",
+    "6cc7b5bc8d792ffe836002a55080d4ce20c773e48a9ab83ce7ec2797a36e5d2f",
+    "6e96ec1f7c556eab0e0fe2d3d37d06ee35fa577289135bf765082a649b6cd1f7",
+    "82be0cbf671ade890abf8855e81e07fbb8162da909f6ccbed9e716d9c04d2fdd",
+    "927f14b9f78bed39b370f2a23712ec15a628a254a63c24215dee8cb3e410bf5a",
+    "a44948445edf403307f66b212183d8f7b70c073c0f3a5038c21cf87584d02f07",
+    "ac25023f8eeaae29a8d99fadb1f2f6c2e86f27231ea186e61892b4c8d35d1a7d",
+    "b565ecf3ff35d477ee8c1251b57bee30790404f332a8d6ddd5aac760a1223a54",
+    "b5e8064d982c32619f0266717d4e5b0a9a3febf8e3a66382e3502f28fb305317",
+    "c5511d7d09730d7e03c7c210e33976642faebc2b22e9454402b1747edf094539",
+    "c78425df0f5d7734e2d34fe7ab18ac271c00c7b367601d85adad81644c86132e",
+    "cb061c72244787b46791c7e42a4e8a8b2aba2931e5f039167c2f48298fe40229",
+    "cf56b81088cd695c5953905887b3d07c24d057ceae607c486a711ea66d85416f",
+    "db0a8770943cb8ef33a98e5733498f388d5dd189c967b1b4b9d3e716c07c1287",
+    "e5c5ec93cdf5a337798bf3f87d6fb475ab1066bfb70d0db4b241cb0c821c38f3",
+    "e99948bcde41fe932471dc1cf7c6a989c7917998a9065ea38275353a17e5fa6b",
+    "ef2e802b4ab05717d913af51eb8a8cc631b44f959a1efadf76578a2303024e34",
+    "f84426a47dd2fd4485698434c8a12cf50fbbfe50244a5f530be383ffdc259d0a",
+    "fe6f85136ca6b60066f7b1f782fca824b5cfe764c18c3e7b06075f8bbb95484b"
+  ],
+  "lazyMeshes": [],
+  "lights": [
+    {
+      "type": "PointLight",
+      "position": [
+        -4.1,
+        3.14,
+        0.32
+      ],
+      "colour": [
+        1,
+        0.84,
+        0.66
+      ],
+      "intensity": 4.5,
+      "distance": 3.6,
+      "decay": 2,
+      "power": 56.548667764616276
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        -5.4,
+        3.3,
+        -4.6
+      ],
+      "colour": [
+        0.62,
+        0.74,
+        1
+      ],
+      "intensity": 3,
+      "distance": 5,
+      "decay": 2,
+      "power": 37.69911184307752
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        -5.55,
+        1.7,
+        -0.5
+      ],
+      "colour": [
+        1,
+        0.84,
+        0.66
+      ],
+      "intensity": 0.3,
+      "distance": 2.2,
+      "decay": 2,
+      "power": 3.7699111843077517
+    },
+    {
+      "type": "PointLight",
+      "position": [
+        5.4,
+        3.3,
+        -3.6
+      ],
+      "colour": [
+        0.62,
+        0.74,
+        1
+      ],
+      "intensity": 3,
+      "distance": 5,
+      "decay": 2,
+      "power": 37.69911184307752
+    },
+    {
+      "type": "SpotLight",
+      "position": [
+        -3.418,
+        1.426,
+        -2.675
+      ],
+      "colour": [
+        1,
+        0.86,
+        0.7
+      ],
+      "intensity": 2.4,
+      "distance": 3.2,
+      "decay": 2,
+      "power": 7.5398223686155035,
+      "direction": [
+        0.24513485214002692,
+        -0.4902697042800537,
+        -0.8363877816727332
+      ],
+      "angle": 0.8726646259971648,
+      "penumbra": 1
+    },
+    {
+      "type": "SpotLight",
+      "position": [
+        0,
+        2.46,
+        -3.5
+      ],
+      "colour": [
+        1,
+        0.92,
+        0.82
+      ],
+      "intensity": 13,
+      "distance": 5,
+      "decay": 2,
+      "power": 40.840704496667314,
+      "direction": [
+        0,
+        -1,
+        0
+      ],
+      "angle": 0.9773843811168246,
+      "penumbra": 1
+    },
+    {
+      "type": "SpotLight",
+      "position": [
+        1.8,
+        1.5,
+        -4.4
+      ],
+      "colour": [
+        1,
+        0.86,
+        0.7
+      ],
+      "intensity": 1.8,
+      "distance": 2.6,
+      "decay": 2,
+      "power": 5.654866776461628,
+      "direction": [
+        0.3193227374820302,
+        -0.8922252959056725,
+        -0.31932273748203
+      ],
+      "angle": 0.8726646259971648,
+      "penumbra": 1
+    }
+  ],
+  "atlases": [
+    {
+      "file": "great-atrium-0.webp",
+      "width": 2048,
+      "height": 2048,
+      "scale": 8.937299728393555,
+      "encoding": "srgb-scale",
+      "bytes": 92146,
+      "density": {
+        "foreground": {
+          "min": 31.99758957132132,
+          "max": 32.00193360024152,
+          "area": 908.4609171080702,
+          "target": 32
+        }
+      }
+    }
+  ],
+  "sourceHash": "e17837a23f49e9648fbdec8513992d7152341d77946c0c377ad6386d4138b9da",
+  "runtimeModelHash": "79e4627da0f662a8a692c84e6e21fef8c9b7daa00fdcdf4dec75d17de1084522"
+}

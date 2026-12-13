@@ -17,6 +17,19 @@ describe('public chamber copy', () => {
     expect(VISIBLE_CHAMBERS.find((room) => room.id === 'outline-room')?.status).toBe('open');
   });
 
+  it('publishes Notice 003 and the Great Atrium route in development and production', () => {
+    for (const development of [true, false]) {
+      const rooms = chambersForBuild(REPO_ROOT, development);
+      const atrium = rooms.find((room) => room.id === 'great-atrium');
+      expect(atrium?.status).toBe('open');
+      expect(atrium?.clipping.dek).toBe('The plan leaves the centre open.');
+      const route = publicRoutesFor(rooms, !development).find((entry) => entry.path === '/great-atrium');
+      expect(route?.noindex).toBeUndefined();
+      expect(sitemapForChambers(rooms)).toContain('/great-atrium');
+    }
+    expect(VISIBLE_CHAMBERS.find((room) => room.id === 'great-atrium')?.status).toBe('open');
+  });
+
   it.each([false, true])('matches the runtime registry and authored numeric totals (development=%s)', development => {
     const expected = CHAMBERS.map(chamber => ({
       ...chamber, status: isChamberOpenInBuild(chamber.id, development) ? 'open' as const : 'sealed' as const,

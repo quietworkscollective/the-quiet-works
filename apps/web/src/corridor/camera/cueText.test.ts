@@ -39,8 +39,8 @@ describe('the verb on a cue', () => {
 });
 
 describe('the label on a door cue', () => {
-  // Guards a real failure: the Apartment and the Outline Room are authored open but not released,
-  // and their hover cue said "open the door" under a plaque reading NOT YET OPEN.
+  // Guards a real failure: the Apartment is authored open but not released, and its hover cue
+  // said "open the door" under a plaque reading NOT YET OPEN.
   it('follows the released status, as the door itself does, not the authored one', () => {
     for (const chamber of CHAMBERS) {
       const released = isChamberOpenInBuild(chamber.id, false);

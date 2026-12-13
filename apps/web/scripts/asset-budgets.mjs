@@ -12,6 +12,7 @@ const RECORDS_MANIFEST = JSON.parse(readFileSync(RECORDS_MANIFEST_PATH, 'utf8'))
 export const INITIAL_DOWNLOAD_BUDGET_BYTES = 3_000_000;
 export const ROOM_ROUTE_BUDGET_BYTES = 3_000_000;
 export const ANNEX_CODEX_COLD_TARGET_BYTES = 2_820_000;
+export const GREAT_ATRIUM_COLD_TARGET_BYTES = 2_800_000;
 export const ANNEX_CODEX_COLD_ALLOWANCES_BYTES = Object.freeze({
   roomChunkBytes: 820_000,
   bakeGeometryBytes: 600_000,
@@ -106,6 +107,38 @@ export function measureAssetBudgets(distDir) {
   addManifestGraph(buildManifest, 'src/chambers/certification-office/index.ts', allFiles, officeFullVisit.files, missing, new Set(), 'certification-office');
   officeFullVisit.gzipBytes = [...officeFullVisit.files].reduce((sum, file) => sum + gzipSync(readFileSync(path.join(distDir, file))).byteLength, 0);
 
+  const greatAtriumDocument = 'great-atrium/index.html';
+  const greatAtriumEntry = 'src/chambers/great-atrium/index.ts';
+  const greatAtriumBake = 'src/baked/assets/great-atrium.ts';
+  const greatAtriumColdVisit = { files: new Set(), gzipBytes: 0 };
+  if (statFile(path.join(distDir, greatAtriumDocument))) {
+    const directAtrium = collectDocumentGraph(distDir, allFiles, greatAtriumDocument, false);
+    for (const error of directAtrium.errors) missing.add(error);
+    for (const file of directAtrium.files) greatAtriumColdVisit.files.add(file);
+  } else {
+    missing.add(`Great Atrium cold route document is missing: ${greatAtriumDocument}`);
+  }
+  // The runtime model is inlined into the room chunk (`?url&inline`) and the baked geometry JSON
+  // is bundled into the bake module's chunk, so each must contribute a script of its own.
+  const atriumEntryFiles = new Set();
+  const atriumBakeFiles = new Set();
+  addManifestGraph(buildManifest, greatAtriumEntry, allFiles, atriumEntryFiles, missing, new Set(), 'great-atrium');
+  addManifestGraph(buildManifest, greatAtriumBake, allFiles, atriumBakeFiles, missing, new Set(), 'great-atrium');
+  for (const file of [...atriumEntryFiles, ...atriumBakeFiles]) greatAtriumColdVisit.files.add(file);
+  const atriumFiles = [...greatAtriumColdVisit.files];
+  const roomScript = /^assets\/great-atrium-[\w-]+\.js$/i;
+  if (![...atriumEntryFiles].some(file => roomScript.test(file))) {
+    missing.add('Great Atrium cold route is missing its room script (which carries the runtime model)');
+  }
+  const bakeScript = buildManifest[greatAtriumBake]?.file;
+  if (!bakeScript || !atriumBakeFiles.has(bakeScript)) {
+    missing.add('Great Atrium cold route is missing baked geometry');
+  }
+  if (!atriumFiles.some(file => /^assets\/great-atrium-\d+(?:-[\w-]+)?\.webp$/i.test(file))) {
+    missing.add('Great Atrium cold route is missing its baked atlas');
+  }
+  greatAtriumColdVisit.gzipBytes = atriumFiles.reduce((sum, file) => sum + gzipSync(readFileSync(path.join(distDir, file))).byteLength, 0);
+
   let annexCodexColdVisit;
   const annexCodexDocument = 'outline-room/index.html';
   if (statFile(path.join(distDir, annexCodexDocument)) && buildManifest['src/chambers/annex-codex/index.ts']) {
@@ -158,6 +191,7 @@ export function measureAssetBudgets(distDir) {
     officeFirstVisit,
     officeFullVisit,
     annexCodexColdVisit,
+    greatAtriumColdVisit,
     initialRawBytes,
     initialGzipBytes,
     roomRoutes,
@@ -267,7 +301,7 @@ function collectDocumentGraph(distDir, allFiles, htmlFile, corridor) {
   return { files: initialFiles, errors: [...missing] };
 }
 
-export function budgetViolations({ initialGzipBytes, officeFirstVisit, annexCodexColdVisit, sharedMediaBytes, totalBytes, roomRoutes = [], errors = [] }) {
+export function budgetViolations({ initialGzipBytes, officeFirstVisit, annexCodexColdVisit, greatAtriumColdVisit, sharedMediaBytes, totalBytes, roomRoutes = [], errors = [] }) {
   const violations = [...errors];
   if (initialGzipBytes > INITIAL_DOWNLOAD_BUDGET_BYTES) {
     violations.push(`first-visit download is ${formatBytes(initialGzipBytes)} gzip; limit ${formatBytes(INITIAL_DOWNLOAD_BUDGET_BYTES)}`);
@@ -277,6 +311,9 @@ export function budgetViolations({ initialGzipBytes, officeFirstVisit, annexCode
   }
   if (annexCodexColdVisit?.gzipBytes > ROOM_ROUTE_BUDGET_BYTES) {
     violations.push(`Outline cold route is ${annexCodexColdVisit.gzipBytes} gzip; hard limit ${ROOM_ROUTE_BUDGET_BYTES}`);
+  }
+  if (greatAtriumColdVisit?.gzipBytes >= ROOM_ROUTE_BUDGET_BYTES) {
+    violations.push(`Great Atrium cold route is ${greatAtriumColdVisit.gzipBytes} gzip; must be below ${ROOM_ROUTE_BUDGET_BYTES}`);
   }
   if (sharedMediaBytes > SHARED_MEDIA_BUDGET_BYTES) {
     violations.push(`shared gramophone records are ${formatBytes(sharedMediaBytes)} raw; limit ${formatBytes(SHARED_MEDIA_BUDGET_BYTES)}`);
@@ -296,21 +333,25 @@ export function budgetWarnings({ roomRoutes = [] }) {
     .map(route => `${route.label} expanded lazy route is ${formatBytes(route.gzipBytes)} gzip; target ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);
 }
 
-export function budgetTargets({ annexCodexColdVisit }) {
-  if (!annexCodexColdVisit) return [];
+export function budgetTargets({ annexCodexColdVisit, greatAtriumColdVisit }) {
   const warnings = [];
-  if (annexCodexColdVisit.gzipBytes > ANNEX_CODEX_COLD_TARGET_BYTES) {
+  if (annexCodexColdVisit?.gzipBytes > ANNEX_CODEX_COLD_TARGET_BYTES) {
     warnings.push(`Outline cold route is ${annexCodexColdVisit.gzipBytes} B gzip; target ${ANNEX_CODEX_COLD_TARGET_BYTES} B`);
   }
-  for (const [key, allowance] of Object.entries(ANNEX_CODEX_COLD_ALLOWANCES_BYTES)) {
-    const actual = annexCodexColdVisit.allowances?.[key];
-    if (actual !== undefined && actual > allowance) {
-      const label = key === 'roomChunkBytes' ? 'room chunk'
-        : key === 'bakeGeometryBytes' ? 'bake geometry'
-          : key === 'lightmapBytes' ? 'lightmap'
-            : 'shell and dependencies';
-      warnings.push(`Outline ${label} is ${actual} B; allowance ${allowance} B`);
+  if (annexCodexColdVisit) {
+    for (const [key, allowance] of Object.entries(ANNEX_CODEX_COLD_ALLOWANCES_BYTES)) {
+      const actual = annexCodexColdVisit.allowances?.[key];
+      if (actual !== undefined && actual > allowance) {
+        const label = key === 'roomChunkBytes' ? 'room chunk'
+          : key === 'bakeGeometryBytes' ? 'bake geometry'
+            : key === 'lightmapBytes' ? 'lightmap'
+              : 'shell and dependencies';
+        warnings.push(`Outline ${label} is ${actual} B; allowance ${allowance} B`);
+      }
     }
+  }
+  if (greatAtriumColdVisit?.gzipBytes > GREAT_ATRIUM_COLD_TARGET_BYTES) {
+    warnings.push(`Great Atrium cold route is ${greatAtriumColdVisit.gzipBytes} B gzip; target ${GREAT_ATRIUM_COLD_TARGET_BYTES} B`);
   }
   return warnings;
 }
@@ -349,7 +390,7 @@ function addManifestGraph(manifest, key, allFiles, files, missing, visiting, cha
   const bakeName = bakeNameForChamber(chamberDirectory);
   for (const imported of entry.dynamicImports ?? []) {
     if (firstOfficeFrame && OFFICE_DEFERRED_MODELS.has(imported)) continue;
-    const bakedModule = /^src\/baked\/assets\/(corridor|office|annex-codex|exchange|tomorrow-engine)\.ts$/.exec(imported);
+    const bakedModule = /^src\/baked\/assets\/(corridor|office|annex-codex|great-atrium|exchange|tomorrow-engine)\.ts$/.exec(imported);
     if (bakedModule && bakedModule[1] !== bakeName) continue;
     const roomOwnedModule = !bakedModule && isRoomOwnedModule(imported, chamberDirectory);
     const selectedSharedAsset = ROOM_ASSET_IMPORTS.get(chamberDirectory)?.some(pattern => pattern.test(imported)) ?? false;

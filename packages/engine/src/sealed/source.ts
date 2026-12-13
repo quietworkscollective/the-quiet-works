@@ -20,7 +20,7 @@ export interface SealSource {
 const MAX_ITERATIONS = 10_000_000;
 /** An AES-GCM tag alone is 16 bytes: any shorter ciphertext is not a sealed item. */
 const TAG_BYTES = 16;
-const KINDS: readonly SealedItem['kind'][] = ['memo', 'secret', 'payoff', 'line'];
+const KINDS: readonly SealedItem['kind'][] = ['memo', 'secret', 'payoff', 'line', 'specimen'];
 const ITEM_KEYS = ['id', 'kind', 'title', 'from', 'body', 'label', 'fields'];
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;

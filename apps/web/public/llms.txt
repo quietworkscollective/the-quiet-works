@@ -6,7 +6,7 @@ UNHELD is made by Siri (Asiri) Dalugoda. It is played in the browser as The Quie
 
 ## Open rooms
 
-New rooms available: The Tomorrow Engine and The Exchange.
+New rooms available: The Great Atrium, The Tomorrow Engine and The Exchange.
 
 %OPEN_ROOMS%
 

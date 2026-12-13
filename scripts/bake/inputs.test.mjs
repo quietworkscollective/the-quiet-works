@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { hashInputs, assertSourceFresh } from './inputs.mjs';
+import { hashInputs, assertSourceFresh, assertRuntimeModelFresh } from './inputs.mjs';
 
 test('source fingerprints survive host roots and file ordering, but reject changed authored bytes', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'bake-inputs-'));
@@ -19,6 +19,10 @@ test('source fingerprints survive host roots and file ordering, but reject chang
     assert.equal(await hashInputs(path.join(root, 'linux'), [...files].reverse()), before);
     const manifest = { sourceHash: before, atlases: [{ encoding: 'srgb-scale' }] };
     assert.doesNotThrow(() => assertSourceFresh('corridor', manifest, before));
+    const runtimeModelHash = 'b'.repeat(64);
+    assert.doesNotThrow(() => assertRuntimeModelFresh('great-atrium', { runtimeModelHash }, runtimeModelHash));
+    assert.throws(() => assertRuntimeModelFresh('great-atrium', { runtimeModelHash }, 'c'.repeat(64)), /Stale great-atrium runtime model/);
+    assert.throws(() => assertRuntimeModelFresh('great-atrium', {}, runtimeModelHash), /requires runtimeModelHash/);
     for (const file of files) {
       await writeFile(path.join(root, 'linux', file), Buffer.from([0, 255, 10, 13, 43]));
       const changed = await hashInputs(path.join(root, 'linux'), files);
@@ -44,7 +48,7 @@ test('room source lists exclude generated files and detect added modules', async
     'apps/web/src/environment.ts', 'apps/web/src/routes.ts', 'apps/web/src/pageScroll.ts',
     'apps/web/src/sceneFrame.ts', 'apps/web/src/timing.ts', 'apps/web/src/chambers/registry.ts',
     'apps/web/src/chambers/certification-office/door.ts', 'packages/ui/src/contextualCues.ts',
-    'apps/web/src/baked/contract.ts', 'apps/web/src/baked/lights.ts',
+    'apps/web/src/baked/contract.ts', 'apps/web/src/baked/BakedSpace.tsx', 'apps/web/src/baked/lights.ts',
     'apps/web/src/assets/model.glb', 'apps/web/src/audio/music/space.ts',
     'apps/web/src/bake/export.ts', 'apps/web/src/firstPerson/three.ts',
     'apps/web/src/look/index.ts', 'packages/engine/src/index.ts',
@@ -62,6 +66,16 @@ test('room source lists exclude generated files and detect added modules', async
     'apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz',
     'apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz',
     'apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt',
+    'apps/web/src/chambers/great-atrium/door.ts',
+    'apps/web/src/chambers/great-atrium/rig.json',
+    'apps/web/src/chambers/great-atrium/rig.test.ts',
+    'apps/web/src/chambers/great-atrium/contract.ts',
+    'apps/web/src/chambers/great-atrium/model.ts',
+    'apps/web/src/chambers/great-atrium/assets/great-atrium.glb.gz',
+    'apps/web/src/chambers/great-atrium/assets/great-atrium-runtime.glb.gz',
+    'scripts/blender/rooms/great-atrium/build.py',
+    'scripts/blender/rooms/great-atrium/bake.py',
+    'scripts/blender/rooms/great-atrium/README.md',
     'apps/web/src/baked/assets/annex-codex-geometry-0.json',
     'apps/web/src/baked/assets/annex-codex-0.webp',
     'apps/web/src/baked/assets/annex-codex.manifest.json',
@@ -99,10 +113,11 @@ test('room source lists exclude generated files and detect added modules', async
     const before = await sourceInputs(root, 'corridor');
     const office = await sourceInputs(root, 'office');
     const annexCodex = await sourceInputs(root, 'annex-codex');
+    const greatAtrium = await sourceInputs(root, 'great-atrium');
     const exchange = await sourceInputs(root, 'exchange');
     const apartment = await sourceInputs(root, 'apartment');
     const tomorrow = await sourceInputs(root, 'tomorrow-engine');
-    for (const [space, input] of [['corridor', before], ['office', office], ['annex-codex', annexCodex], ['exchange', exchange], ['apartment', apartment], ['tomorrow-engine', tomorrow]]) {
+    for (const [space, input] of [['corridor', before], ['office', office], ['annex-codex', annexCodex], ['great-atrium', greatAtrium], ['exchange', exchange], ['apartment', apartment], ['tomorrow-engine', tomorrow]]) {
       assert.ok(input.files.includes('apps/web/bake.html'), `${space} includes the bake entry in its freshness inputs`);
     }
     for (const file of [
@@ -116,6 +131,19 @@ test('room source lists exclude generated files and detect added modules', async
       'apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz',
     ]) assert.ok(annexCodex.files.includes(file), file);
     for (const file of [
+      'apps/web/src/baked/BakedSpace.tsx',
+      'apps/web/src/chambers/great-atrium/rig.json',
+      'apps/web/src/chambers/great-atrium/contract.ts',
+      'apps/web/src/chambers/great-atrium/model.ts',
+      'scripts/blender/rooms/great-atrium/build.py',
+      'scripts/blender/rooms/great-atrium/bake.py',
+      'apps/web/src/chambers/great-atrium/assets/great-atrium.glb.gz',
+    ]) assert.ok(greatAtrium.files.includes(file), file);
+    for (const file of [
+      'apps/web/src/chambers/great-atrium/rig.test.ts',
+      'apps/web/src/chambers/great-atrium/assets/great-atrium-runtime.glb.gz',
+    ]) assert.ok(!greatAtrium.files.includes(file), `${file} is generated or test-only input`);
+    for (const file of [
       'apps/web/src/baked/assets/annex-codex-geometry-0.json',
       'apps/web/src/baked/assets/annex-codex-0.webp',
       'apps/web/src/baked/assets/annex-codex.manifest.json',
@@ -127,6 +155,8 @@ test('room source lists exclude generated files and detect added modules', async
     await put('apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz', 'changed generated runtime model');
     await put('apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt', 'changed decoder license');
     assert.equal((await sourceInputs(root, 'annex-codex')).hash, annexCodex.hash, 'generated bake outputs do not make the bake stale');
+    await put('apps/web/src/chambers/great-atrium/assets/great-atrium-runtime.glb.gz', 'changed generated runtime model');
+    assert.equal((await sourceInputs(root, 'great-atrium')).hash, greatAtrium.hash, 'the runtime model hash is verified separately');
     assert.ok(before.files.includes('scripts/blender/doors/outline-room/build.py'));
     assert.ok(before.files.includes('apps/web/src/assets/outline-door.glb.gz'));
     for (const [space, input] of [['corridor', before], ['office', office], ['exchange', exchange]]) {
@@ -146,6 +176,17 @@ test('room source lists exclude generated files and detect added modules', async
     );
     await put('apps/web/src/chambers/annex-codex/assets/outline-room.glb.gz');
     assert.deepEqual(await sourceInputs(root, 'annex-codex'), annexCodex);
+    const nonAtriumHashes = [before.hash, office.hash, annexCodex.hash, exchange.hash];
+    await put('apps/web/src/chambers/great-atrium/assets/great-atrium.glb.gz', 'new source model bytes');
+    assert.notEqual((await sourceInputs(root, 'great-atrium')).hash, greatAtrium.hash);
+    assert.deepEqual(
+      [(await sourceInputs(root, 'corridor')).hash, (await sourceInputs(root, 'office')).hash,
+        (await sourceInputs(root, 'annex-codex')).hash, (await sourceInputs(root, 'exchange')).hash],
+      nonAtriumHashes,
+      'a rebuilt Great Atrium model changes only its own room fingerprint',
+    );
+    await put('apps/web/src/chambers/great-atrium/assets/great-atrium.glb.gz');
+    assert.deepEqual(await sourceInputs(root, 'great-atrium'), greatAtrium);
     const corridorBeforeDoorEdit = before.hash;
     await put('scripts/blender/doors/outline-room/build.py', 'changed door authoring source');
     assert.notEqual((await sourceInputs(root, 'corridor')).hash, corridorBeforeDoorEdit);

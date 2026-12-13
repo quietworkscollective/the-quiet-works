@@ -1,4 +1,4 @@
-import { CHAMBERS, createSpineStore, spineInitial, type ChamberId, type Route, type SpineStore } from '@tqw/engine';
+import { CHAMBERS, createSpineStore, spineInitial, type ChamberAvailability, type ChamberId, type Route, type SpineStore } from '@tqw/engine';
 import { createCorridorAnimation } from '../animation.ts';
 import { createPropAnimation, type PropAnimation, type PropId } from '../props.ts';
 import { createProgress } from '../progress.ts';
@@ -29,6 +29,7 @@ export interface Rig {
 export function rig(
   options: {
     route?: Route;
+    isOpen?: ChamberAvailability;
     reduced?: boolean;
     portrait?: boolean;
     enter?: boolean;
@@ -38,7 +39,7 @@ export function rig(
     lens?: () => Lens;
   } = {},
 ): Rig {
-  const spine = createSpineStore(spineInitial(options.route ?? { kind: 'home' }));
+  const spine = createSpineStore(spineInitial(options.route ?? { kind: 'home' }, options.isOpen), options.isOpen);
   if (options.enter) spine.dispatch({ type: 'ENTRANCE_DONE' });
   options.before?.(spine);
   const progress = createProgress(options.progress ?? 0);

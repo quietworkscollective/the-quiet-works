@@ -6,6 +6,7 @@ import {
   type Finding,
   type StorageLike,
 } from './discoveries.ts';
+import type { GreatAtriumRecordId } from './greatAtriumProgress.ts';
 
 const OFFICE: ChamberId = 'certification-office';
 const SEALED: ChamberId = 'apartment';
@@ -602,5 +603,170 @@ describe('subscribers', () => {
     store.record(OFFICE, memo(1));
     store.importText(store.exportText());
     expect(store.getState()).toBe(before);
+  });
+});
+
+const atriumSnapshot = (phase: 'parked' | 'office' | 'exchange' | 'tomorrow' | 'returned', found: readonly GreatAtriumRecordId[] = []) => ({
+  version: 1 as const,
+  phase,
+  circuitTraced: phase === 'returned',
+  bracketTurned: false,
+  armTilted: false,
+  tagLifted: false,
+  spareTurned: false,
+  found,
+});
+
+describe('Great Atrium store regression', () => {
+  it('loads an array-valued Atrium room snapshot without rejecting its valid findings', () => {
+    const storage = memoryStorage({
+      [DISCOVERY_STORAGE_KEY]: JSON.stringify({
+        version: 1,
+        found: { 'great-atrium': [{ id: 'office-inspection', kind: 'memo', title: 'Office inspection' }] },
+        recognitions: [],
+        roomState: { 'great-atrium': atriumSnapshot('office', ['office-inspection']) },
+      }),
+    });
+    const store = createDiscoveryStore(storage);
+    expect(store.has('great-atrium', 'office-inspection')).toBe(true);
+    expect(store.getRoomState('great-atrium')).toMatchObject({
+      version: 1,
+      phase: 'office',
+      found: ['office-inspection'],
+    });
+  });
+
+  it('reports a visit-only trace when the storage swallows a refused write, as the browser adapter does', () => {
+    // The browser adapter never throws: a write the browser refuses simply does not land.
+    const storage = memoryStorage();
+    const silent = {
+      getItem: (key: string) => storage.getItem(key),
+      setItem: () => undefined,
+      removeItem: (key: string) => storage.removeItem(key),
+    };
+    const store = createDiscoveryStore(silent);
+    expect(store.commitAtrium(atriumSnapshot('office'), store.getArchiveEpoch())).toBe('visit');
+    expect(storage.data.size).toBe(0);
+  });
+
+  it('saves the first pre-finding trace to the device-local key', () => {
+    const storage = memoryStorage();
+    const store = createDiscoveryStore(storage);
+    const result = store.commitAtrium(atriumSnapshot('office'), store.getArchiveEpoch());
+    expect(result).toBe('device');
+    expect(storage.writes).toHaveLength(1);
+    const written = JSON.parse(storage.writes[0]!.value);
+    expect(written.roomState['great-atrium']).toMatchObject({ phase: 'office', found: [] });
+    expect(written.found['great-atrium']).toBeUndefined();
+  });
+
+  it('keeps a denied leg across re-entry and retries it on the next durable press', () => {
+    const storage = memoryStorage();
+    storage.failWrites = true;
+    const store = createDiscoveryStore(storage);
+    expect(store.commitAtrium(atriumSnapshot('office'), store.getArchiveEpoch())).toBe('visit');
+    expect(storage.data.size).toBe(0);
+    expect(store.getRoomState('great-atrium')?.phase).toBe('office');
+
+    storage.failWrites = false;
+    expect(store.commitAtrium(atriumSnapshot('exchange'), store.getArchiveEpoch())).toBe('device');
+    expect(storage.writes).toHaveLength(1);
+    const coldStore = createDiscoveryStore(storage);
+    expect(coldStore.getRoomState('great-atrium')).toMatchObject({ phase: 'exchange', found: [] });
+  });
+
+  it('files the final diagram and progress in one atomic store change', () => {
+    const storage = memoryStorage();
+    const store = createDiscoveryStore(storage);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const result = store.commitAtrium(atriumSnapshot('returned', ['operating-diagram-return-circuit']), store.getArchiveEpoch());
+    expect(result).toBe('device');
+    expect(storage.writes).toHaveLength(1);
+    expect(listener).toHaveBeenCalledTimes(1);
+    const written = JSON.parse(storage.writes[0]!.value);
+    expect(written.roomState['great-atrium']).toMatchObject({
+      phase: 'returned',
+      circuitTraced: true,
+      found: ['operating-diagram-return-circuit'],
+    });
+    expect(written.found['great-atrium']).toEqual([{
+      id: 'operating-diagram-return-circuit',
+      kind: 'memo',
+      title: 'Operating diagram - return circuit',
+    }]);
+  });
+
+  it('migrates the former diagram title punctuation under its original room owner', () => {
+    const legacyDiagramTitle = ['Operating diagram', String.fromCharCode(0x2014), 'return circuit'].join(' ');
+    const storage = memoryStorage({
+      [DISCOVERY_STORAGE_KEY]: JSON.stringify({
+        version: 1,
+        found: { 'great-atrium': [{ id: 'legacy-diagram-copy', kind: 'memo', title: legacyDiagramTitle }] },
+        recognitions: [],
+      }),
+    });
+    const store = createDiscoveryStore(storage);
+    expect(store.getState().found['great-atrium']).toEqual([{
+      id: 'operating-diagram-return-circuit',
+      kind: 'memo',
+      title: 'Operating diagram - return circuit',
+    }]);
+  });
+
+  it('migrates exact local titles, repairs a malformed pose, and infers all recorded fittings', () => {
+    const storage = memoryStorage({
+      [DISCOVERY_STORAGE_KEY]: JSON.stringify({
+        version: 1,
+        found: {
+          'great-atrium': [
+            { id: 'legacy-office-copy', kind: 'memo', title: 'Office inspection' },
+            { id: 'unfinished-section', kind: 'memo', title: 'Unfinished section' },
+            { id: 'open-bracket', kind: 'specimen', title: 'Open Bracket' },
+            { id: 'assembly-ledger', kind: 'memo', title: 'Assembly ledger' },
+            { id: 'the-belt-stop', kind: 'secret', title: 'The belt stop' },
+            { id: 'repair-thread', kind: 'memo', title: 'Repair thread' },
+            { id: 'packing-shim', kind: 'specimen', title: 'Packing Shim' },
+            { id: 'a-ruler-under-the-foot', kind: 'secret', title: 'A ruler under the foot' },
+          ],
+        },
+        recognitions: [],
+        roomState: { 'great-atrium': { version: 1, phase: 'unreadable', found: ['assembly-ledger'] } },
+      }),
+    });
+    const store = createDiscoveryStore(storage);
+    const found = store.getState().found['great-atrium']!.map((finding) => finding.id);
+    expect(found).toContain('office-inspection');
+    expect(found).not.toContain('legacy-office-copy');
+    const progress = store.getRoomState('great-atrium')!;
+    expect(progress).toMatchObject({
+      phase: 'parked',
+      circuitTraced: false,
+      bracketTurned: true,
+      armTilted: true,
+      tagLifted: true,
+      spareTurned: true,
+    });
+    expect(progress.found).toContain('the-belt-stop');
+  });
+
+  it('preserves unrelated rooms across commit, supports import and export, and Forget invalidates the old epoch', () => {
+    const storage = memoryStorage();
+    const store = createDiscoveryStore(storage);
+    store.record(OFFICE, memo(7));
+    store.setRoomState('exchange', { phase: 'night-service' });
+    const epoch = store.getArchiveEpoch();
+    expect(store.commitAtrium(atriumSnapshot('office'), epoch)).toBe('device');
+    const exported = store.exportText();
+    const copy = createDiscoveryStore(null);
+    expect(copy.importText(exported)).toBe(true);
+    expect(copy.getRoomState('great-atrium')?.phase).toBe('office');
+    expect(copy.getState().found[OFFICE]).toEqual([memo(7)]);
+    expect(copy.getRoomState('exchange')).toEqual({ phase: 'night-service' });
+    store.forget();
+    expect(store.getArchiveEpoch()).toBe(epoch + 1);
+    expect(store.commitAtrium(atriumSnapshot('tomorrow'), epoch)).toBe('stale-epoch');
+    expect(store.getState().found).toEqual({});
+    expect(store.getState().roomState).toBeUndefined();
   });
 });

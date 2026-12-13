@@ -44,8 +44,10 @@ describe.each(['overlay', 'list'] as const)('DoorList (%s)', (variant) => {
 
   it('asks the corridor to turn to a door when it takes focus', () => {
     const { onFocusDoor } = setup({ variant });
-    fireEvent.focus(screen.getByRole('button', { name: 'The Great Atrium, not yet open' }));
-    expect(onFocusDoor).toHaveBeenCalledWith('great-atrium');
+    const door = doors.find((d) => d.status === 'sealed') ?? doors[doors.length - 1];
+    if (!door) throw new Error('CHAMBERS lists no doors');
+    fireEvent.focus(screen.getByRole('button', { name: doorLabel(door.title, door.status) }));
+    expect(onFocusDoor).toHaveBeenCalledWith(door.id);
   });
 
   it('opens a door when it is activated, sealed or not (the corridor decides what happens)', () => {

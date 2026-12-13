@@ -19,13 +19,14 @@ const withoutClosure = (spec: DoorSpec): DoorSpec => {
 };
 
 describe('door geometry', () => {
-  it('a chain door has a chain: removing the closure removes iron links and a padlock', () => {
+  it('the Atrium chain rests on one leaf without a padlock across the opening', () => {
     const atrium = specs.find((s) => s.id === 'great-atrium')!.spec;
     expect(atrium.closure).toBe('chain');
     const chained = build(atrium);
     const bare = build(withoutClosure(atrium));
     expect(tris(chained.flat, 'iron')).toBeGreaterThan(tris(bare.flat, 'iron') + 200);
-    expect(tris(chained.flat, 'brass')).toBeGreaterThan(tris(bare.flat, 'brass'));
+    expect(chained.plan.parts.find((part) => part.kind === 'closure-chain')?.leaf).toBe(0);
+    expect(chained.plan.parts.some((part) => part.kind === 'closure-padlock')).toBe(false);
   });
 
   it('a bolt, a seal and a padlock each add geometry on their own', () => {

@@ -119,7 +119,7 @@ test('walking, door focus and the framed views', async ({ page }, info) => {
   await door(page, 'The Apartment', 'sealed').focus();
   await reachDoor(page, 'apartment');
   await shot(page, p, '05-framed-apartment');
-  await door(page, 'The Great Atrium', 'sealed').focus();
+  await door(page, 'The Great Atrium', 'open').focus();
   await reachDoor(page, 'great-atrium');
   await shot(page, p, '06-framed-atrium-far-end');
 });

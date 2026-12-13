@@ -12,6 +12,16 @@ describe('chamber release flags', () => {
     await expect(room).resolves.toHaveProperty('default');
   });
 
+  it('opens and lazily loads the Great Atrium in development and production', async () => {
+    expect(isChamberOpenInBuild('great-atrium', true)).toBe(true);
+    expect(isChamberOpenInBuild('great-atrium', false)).toBe(true);
+    expect(VISIBLE_CHAMBERS.find((room) => room.id === 'great-atrium')?.status).toBe('open');
+    const room = preloadChamber('great-atrium', false);
+    expect(room).not.toBeNull();
+    if (!room) throw new Error('The Great Atrium must load in production');
+    await expect(room).resolves.toHaveProperty('default');
+  });
+
   it('keeps the Apartment sealed in production and refuses to load its code', () => {
     expect(isChamberOpenInBuild('apartment', false)).toBe(false);
     expect(preloadChamber('apartment', false)).toBeNull();

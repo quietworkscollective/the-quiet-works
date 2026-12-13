@@ -4,7 +4,7 @@ import { openMenu } from './helpers.ts';
 // Text mode exercises the app's DOM contracts without coupling them to a rendering backend.
 test.describe('deterministic app navigation', { tag: '@fast' }, () => {
   test('sealed direct URLs keep their production not-found contract', async ({ page }) => {
-    for (const slug of ['apartment', 'great-atrium']) {
+    for (const slug of ['apartment']) {
       const scripts: string[] = [];
       const record = (request: import('@playwright/test').Request) => {
         if (request.resourceType() === 'script') scripts.push(new URL(request.url()).pathname);
@@ -24,6 +24,13 @@ test.describe('deterministic app navigation', { tag: '@fast' }, () => {
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'chamber');
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'outline-room');
     await expect(page.locator('.annex-codex-room')).toBeVisible();
+  });
+
+  test('the Great Atrium direct URL selects its public text chamber', async ({ page }) => {
+    await page.goto('/great-atrium?mode=text');
+    await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'chamber');
+    await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'great-atrium');
+    await expect(page.getByRole('heading', { name: 'The Great Atrium', level: 1, exact: true })).toBeVisible();
   });
 
   test('the released Office direct URL selects its text chamber', async ({ page }) => {

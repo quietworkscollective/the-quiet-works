@@ -1,7 +1,7 @@
 import { chamberById } from '@tqw/engine';
 import type { DoorSpec } from '../../corridor/doorKit.ts';
 
-/** Tall ceremonial double doors in bronze and glass, chained shut; cold air behind them. */
+/** Tall ceremonial double doors in bronze and glass, with slack chain parked on one leaf. */
 export const DOOR: DoorSpec = {
   family: 'ceremonial-double',
   width: 2.0,
@@ -11,13 +11,13 @@ export const DOOR: DoorSpec = {
   handle: 'ring-pull',
   topper: 'transom',
   plaque: { text: chamberById('great-atrium').plaque, code: 'WORKS 00' },
+  spill: { kelvin: 3100, colour: '#FFD7A0' },
   closure: 'chain',
   character: {
-    note: 'Public grandeur kept alive by maintenance: repaired lower rails, one carefully trained plant beside the frame.',
+    note: 'Bronze double doors with one slack chain looped beneath the left ring pull.',
     roughness: 0.5,
     frame: 'ceremonial-double',
     lock: 'rim-lock',
-    extraLock: 'padlock',
     lamp: { kelvin: 3100, strength: 0.3 },
     foliage: 'trained',
     history: 'polished',

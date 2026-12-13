@@ -6,9 +6,8 @@ import { HANDLE_IRON } from './handles.ts';
 import { nth } from '../math.ts';
 
 /**
- * Physical signs that a door will not open: a chain, a padlock, a paper seal, a barrel bolt.
- * They are fixed to the leaf (a sealed door only ever rattles) and never carry light: a sealed
- * door shows its closure and nothing else.
+ * Door hardware: a retained chain can rest on one moving leaf, while padlocks, seals and bolts
+ * mark doors that remain shut. These parts never carry light.
  */
 
 const PAPER = linear('#9c9582');
@@ -17,7 +16,7 @@ const WAX = linear('#5A2A26');
 export function buildClosure(c: Ctx, part: PlanPart): void {
   switch (part.kind) {
     case 'closure-chain':
-      return chain(c);
+      return chain(c, part);
     case 'closure-padlock':
       return padlock(c, part);
     case 'closure-seal':
@@ -28,18 +27,17 @@ export function buildClosure(c: Ctx, part: PlanPart): void {
   }
 }
 
-/** Two heavy loops of chain through the pair's ring-pulls, sagging between them. */
-function chain(c: Ctx): void {
-  const b = nth(c.leaf, 0).iron;
+/** Two heavy loops of slack chain rest beneath one ring pull on a single leaf. */
+function chain(c: Ctx, part: PlanPart): void {
+  const leafIndex = part.leaf ?? 0;
+  const b = nth(c.leaf, leafIndex).iron;
   const style = { colour: HANDLE_IRON };
-  const handles = c.plan.parts.filter((p) => p.kind === 'handle');
-  const left = handles.reduce((a, h) => (h.centre[0] < a.centre[0] ? h : a));
-  const right = handles.reduce((a, h) => (h.centre[0] > a.centre[0] ? h : a));
-  const x0 = left.centre[0];
-  const x1 = right.centre[0];
-  // The ring hangs 0.04 below its pivot; the chain runs through the bottom of each ring.
-  const yRing = left.centre[1] - 0.085;
-  const loops = c.lod === 'near' ? [{ sag: 0.2, z: 0.05 }, { sag: 0.3, z: 0.062 }] : [{ sag: 0.24, z: 0.055 }];
+  const handle = c.plan.parts.find((p) => p.kind === 'handle' && p.leaf === leafIndex);
+  if (!handle) throw new Error('A parked chain needs a ring pull on its leaf');
+  const x0 = handle.centre[0] - 0.055;
+  const x1 = handle.centre[0] + 0.055;
+  const yRing = handle.centre[1] - 0.075;
+  const loops = c.lod === 'near' ? [{ sag: 0.18, z: 0.05 }, { sag: 0.24, z: 0.062 }] : [{ sag: 0.21, z: 0.055 }];
   const pitch = 0.0215;
   for (const [li, loop] of loops.entries()) {
     const pts: [number, number][] = [];

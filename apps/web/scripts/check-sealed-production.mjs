@@ -122,6 +122,8 @@ function checkPublicationSurfaces() {
     assert.ok(sitemap.includes(`https://unheld.space/${room.slug}`), `sitemap.xml must include open route /${room.slug}`);
     assert.ok(llms.includes(room.title), `llms.txt must list open room ${room.title}`);
     assert.ok(llmsFull.includes(`/${room.slug}`), `llms-full.txt must link open route /${room.slug}`);
+    assert.ok(skill.includes(room.title), `skill.md must list open room ${room.title}`);
+    assert.ok(skill.includes(`https://unheld.space/${room.slug}.md`), `skill.md must link open route /${room.slug}.md`);
   }
   return { sealedRooms, openRooms };
 }

@@ -1,0 +1,808 @@
+/* The Great Atrium regions. The room starts under the 56px window chrome.
+   The scene comes first at every width. On a phone it takes all the height between the tool strip
+   and the stations; the caption and one tray (the current source, the selected fitting's verbs and
+   the result) sit over its foot, so the canvas never changes size while the visitor works. On a
+   wide window the scene fills the left and one rail at the right carries the same regions. Text
+   mode joins the page's flow at the end of this file.
+   The colours and controls follow the shipped rooms (see exchange.css): near-black panels,
+   outlined controls and one brass primary. The rules are copied, not shared, because a shared
+   stylesheet would enter every room's bake fingerprint. */
+.ga-room,
+.ga-room * {
+  box-sizing: border-box;
+}
+
+.ga-room {
+  --ga-chrome: calc(56px + env(safe-area-inset-top, 0px));
+  --ga-safe: env(safe-area-inset-bottom, 0px);
+  --ga-paper: #0f0c09;
+  --ga-paper-deep: #18120d;
+  --ga-card: #231a12;
+  --ga-card-hot: #35281a;
+  --ga-ink: #f1e6d3;
+  --ga-muted: #cdbda4;
+  --ga-line: #54442f;
+  --ga-edge: #8b7453;
+  --ga-enamel: #c9a35f;
+  --ga-brass-hot: #e3c283;
+  --ga-focus: #e3c283;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  padding-top: var(--ga-chrome);
+  background: var(--ga-paper);
+  color: var(--ga-ink);
+  font: 400 16px/1.35 var(--font-ui, "IBM Plex Sans", system-ui, sans-serif);
+}
+
+.ga-room p,
+.ga-room h2,
+.ga-room h3 {
+  margin: 0;
+}
+
+.ga-room button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  border: 1px solid var(--ga-edge);
+  border-radius: 2px;
+  padding: 6px 12px;
+  background: var(--ga-card);
+  color: var(--ga-ink);
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 120ms ease-out;
+}
+
+.ga-room button:hover {
+  background: var(--ga-card-hot);
+}
+
+.ga-room button[aria-pressed="true"],
+.ga-room button[aria-expanded="true"] {
+  border-color: var(--ga-brass-hot);
+  box-shadow: inset 0 0 0 1px var(--ga-brass-hot);
+}
+
+.ga-room button:focus-visible,
+.ga-room [tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--ga-focus);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 12;
+}
+
+.ga-room button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.ga-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The strip carries the room's one Leave. The window's own Leave advertises an Escape that this
+   room keeps for its papers and close views, and its walking prompt does not apply to fixed views. */
+.tqw-game__window:has(.ga-room) .tqw-game__leave,
+.tqw-game__window:has(.ga-room) .tqw-game__tool--return,
+.tqw-game__window:has(.ga-room) .tqw-game__mode {
+  display: none;
+}
+
+/* A heading kept for readers takes focus when the room opens; a ring round one hidden pixel is only a stray mark. */
+.ga-room .ga-sr-only:focus,
+.ga-room .ga-sr-only:focus-visible {
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+/* The scene. */
+.ga-scene-band {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #0b0907;
+  color: var(--ga-ink);
+}
+
+.ga-canvas,
+.ga-canvas > div,
+.ga-text-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ga-canvas {
+  touch-action: manipulation;
+}
+
+.ga-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ga-text-scene {
+  overflow: auto;
+  padding: 14px;
+  background: var(--ga-paper-deep);
+  color: var(--ga-ink);
+}
+
+.ga-text-scene h2,
+.ga-text-scene p,
+.ga-text-scene ol {
+  margin: 0 0 6px;
+}
+
+.ga-text-scene h2 {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.ga-text-scene ol {
+  padding-left: 22px;
+}
+
+.ga-text-selected {
+  display: table;
+  margin-top: 6px !important;
+  padding: 4px 8px;
+  border: 1px solid var(--ga-line);
+  background: var(--ga-card);
+}
+
+.ga-text-selected[data-contact="pressed"] {
+  transform: translateY(2px) scale(0.98);
+  border-color: var(--ga-brass-hot);
+  background: var(--ga-card-hot);
+}
+
+.ga-text-selected[data-contact="released"] {
+  border-color: var(--ga-enamel);
+}
+
+.ga-text-selected[data-contact="stop"] {
+  transform: translateY(2px);
+  border-color: #e7a17d;
+}
+
+.ga-text-repair-numeral {
+  display: inline-grid;
+  min-width: 36px;
+  height: 36px;
+  margin: 3px;
+  place-items: center;
+  border: 2px solid var(--ga-brass-hot);
+  font-size: 32px;
+  line-height: 1;
+}
+
+.ga-text-proof {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--ga-line);
+}
+
+.ga-text-proof p {
+  grid-column: 1 / -1;
+}
+
+/* Lettering fixed to fittings in the picture. */
+.ga-lettering {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  color: var(--ga-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ga-plate-lettering {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  display: grid;
+  gap: 2px;
+  max-width: 60%;
+  padding: 5px 8px;
+  border-left: 3px solid var(--ga-enamel);
+  background: var(--ga-paper);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.ga-plate-lettering strong { letter-spacing: 0.03em; }
+
+.ga-proof-label {
+  position: absolute;
+  z-index: 4;
+  max-width: 32%;
+  padding: 2px 6px;
+  border: 1px solid var(--ga-edge);
+  background: rgb(15 12 9 / 90%);
+  line-height: 1.2;
+}
+
+.ga-proof-label--drawn {
+  left: 58%;
+  top: 26%;
+}
+
+.ga-proof-label--real {
+  left: 65%;
+  top: 70%;
+}
+
+.ga-proof-label--drawn::after,
+.ga-proof-label--real::after {
+  position: absolute;
+  left: 2px;
+  width: 1px;
+  height: 14px;
+  background: var(--ga-ink);
+  content: "";
+}
+
+.ga-proof-label--drawn::after { top: 100%; transform: rotate(32deg); transform-origin: top; }
+.ga-proof-label--real::after { bottom: 100%; transform: rotate(-28deg); transform-origin: bottom; }
+/* Placed from the frame, a label sits left of its fitting and its leader runs from the right end. */
+.ga-proof-label[data-placed="true"]::after { right: 2px; left: auto; }
+.ga-proof-label--drawn[data-placed="true"]::after { top: auto; bottom: 100%; transform: rotate(28deg); transform-origin: bottom; }
+.ga-proof-label--real[data-placed="true"]::after { top: 100%; bottom: auto; transform: rotate(-32deg); transform-origin: top; }
+
+.ga-real-shim-outline {
+  position: absolute;
+  left: 79%;
+  top: 79%;
+  width: 12%;
+  height: 3px;
+  border: 2px solid #fff8e9;
+  outline: 1px solid #26231f;
+}
+
+.ga-repair-index {
+  position: absolute;
+  right: 4%;
+  top: 42%;
+  display: grid;
+  gap: 2px;
+  max-width: 30%;
+  padding: 4px 8px;
+  border: 1px solid var(--ga-edge);
+  background: rgb(15 12 9 / 90%);
+}
+
+.ga-repair-numeral {
+  position: absolute;
+  right: 14%;
+  bottom: 12%;
+  display: grid;
+  min-width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 2px solid var(--ga-brass-hot);
+  background: rgb(15 12 9 / 90%);
+  font-size: 32px;
+  line-height: 1;
+}
+
+.ga-printed-destination {
+  position: absolute;
+  left: 16%;
+  top: 25%;
+  z-index: 5;
+  padding: 3px 6px;
+  border: 2px solid var(--ga-brass-hot);
+  background: rgb(15 12 9 / 82%);
+  color: var(--ga-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ga-line-hits {
+  position: fixed;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.ga-line-hit {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  pointer-events: auto;
+}
+
+/* The room's focus rule makes a focused button relative; a line control stays on its stroke. */
+.ga-room .ga-line-hit:focus-visible {
+  position: absolute;
+  outline: 2px solid var(--ga-focus) !important;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 2px #0f0c09 !important;
+}
+
+/* The way out: one small Leave with the drawing's margin lettering under it. */
+.ga-exit {
+  position: relative;
+  z-index: 8;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px 4px;
+  background: var(--ga-paper);
+}
+
+.ga-room .ga-exit button {
+  border-color: var(--ga-ink);
+  font-weight: 600;
+}
+
+/* The verb takes the width of its word, so it can never break between letters. */
+.ga-exit-verb { overflow-wrap: normal; white-space: nowrap; }
+.ga-exit-destination { display: none; }
+
+.ga-exit-margin {
+  color: var(--ga-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.ga-utilities {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-self: start;
+  justify-self: end;
+  gap: 6px;
+  min-width: 0;
+  max-width: calc(100% - 92px);
+  padding: 6px 8px 4px 0;
+}
+
+.ga-utilities button {
+  flex: 0 1 auto;
+  padding-inline: 10px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.ga-hint-underline {
+  text-decoration: underline;
+  text-decoration-color: var(--ga-brass-hot);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* The caption, the quotation just used and the hint. No controls live here. */
+.ga-feedback {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.ga-feedback [data-testid="ga-caption"] { font-size: 16px; font-weight: 650; line-height: 1.25; }
+.ga-feedback [data-testid="ga-contact"] { display: none; }
+.ga-feedback [data-contact="pressed"],
+.ga-feedback [data-contact="stop"] { display: block; color: var(--ga-brass-hot); font-size: 13px; }
+.ga-feedback [data-testid="ga-source-used"] { padding: 4px 8px; border-left: 3px solid var(--ga-enamel); background: var(--ga-paper-deep); color: var(--ga-muted); }
+/* The source row already shows this text; the caption does not repeat it. */
+.ga-feedback [data-repeats-source="true"] { display: none; }
+.ga-feedback [data-testid="ga-hint"] { padding: 4px 8px; border-left: 3px solid var(--ga-edge); background: var(--ga-paper-deep); }
+
+.ga-tray {
+  min-width: 0;
+  background: var(--ga-paper);
+}
+
+.ga-source-band {
+  min-width: 0;
+  padding: 8px 10px 2px;
+  color: var(--ga-muted);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.ga-source-band strong { display: block; color: var(--ga-ink); letter-spacing: 0.03em; }
+.ga-selected-caption { color: var(--ga-muted); }
+
+.ga-actions {
+  min-width: 0;
+  padding: 6px 10px 8px;
+}
+
+.ga-object-heading {
+  margin-bottom: 6px !important;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.ga-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(44px, auto);
+  gap: 6px;
+}
+
+.ga-room .ga-action-grid button {
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+
+.ga-action-grid [data-full="true"],
+.ga-action-grid > button:only-child { grid-column: 1 / -1; }
+
+/* One brass primary: the selected fitting's first verb. The rest are plain outlined controls. */
+.ga-room .ga-action-grid > button:first-child {
+  border-color: var(--ga-brass-hot);
+  background: var(--ga-enamel);
+  color: #17110b;
+  font-weight: 600;
+}
+
+.ga-room .ga-action-grid > button:first-child:hover {
+  background: var(--ga-brass-hot);
+}
+
+.ga-result {
+  min-width: 0;
+  padding: 0 10px 8px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.ga-result:empty { display: none; }
+.ga-result [data-testid="ga-observation"],
+.ga-result [data-testid="ga-receipt"] { color: var(--ga-muted); font-size: 13px; }
+.ga-result [data-testid="ga-filing"] { margin-top: 4px; padding: 4px 8px; border-left: 3px solid var(--ga-enamel); background: var(--ga-paper-deep); font-size: 13px; }
+.ga-result [data-testid="ga-filing"] span { margin-left: 6px; }
+
+.ga-stations {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 8px;
+  background: var(--ga-paper);
+}
+
+.ga-stations button {
+  min-width: 0;
+  padding-inline: 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* The machine-made credit is small text at the foot of the controls, as in every shipped room. */
+.ga-maker-mark {
+  padding: 4px 10px calc(4px + var(--ga-safe));
+  background: var(--ga-paper);
+  color: var(--ga-muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+/* Papers and lists. */
+.ga-panel {
+  z-index: 10;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px 14px;
+  border-top: 1px solid var(--ga-edge);
+  background: var(--ga-paper-deep);
+  color: var(--ga-ink);
+}
+
+.ga-overflow-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.ga-overflow-panel h2 { font-size: 15px; }
+.ga-overflow-panel .ga-panel-list { grid-column: 1 / -1; grid-row: 2; }
+.ga-overflow-panel > button { grid-column: 2; grid-row: 1; }
+
+.ga-full-panel > header {
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -10px -12px 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ga-line);
+  background: var(--ga-paper-deep);
+}
+
+.ga-full-panel h2 { font-size: 18px; line-height: 1.3; }
+.ga-room .ga-object-group h3 { margin: 12px 0 4px; font-size: 15px; }
+.ga-panel-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ga-room .ga-panel-list button { overflow-wrap: anywhere; }
+.ga-surface-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; min-width: 0; margin: 10px 0 0; padding: 6px; border: 1px solid var(--ga-line); }
+.ga-surface-group legend { padding-inline: 4px; color: var(--ga-muted); font-size: 13px; font-weight: 600; }
+.ga-archive-list { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.ga-room .ga-archive-list button { width: 100%; text-align: left; }
+.ga-paper-body { max-width: 68ch; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.ga-room .ga-paper-body p { margin: 0 0 14px; }
+.ga-reader-failure { margin: 8px 0; padding: 8px; border-left: 3px solid #b0704f; background: var(--ga-card); }
+.ga-reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* A phone: the scene first. The strip, then the scene with the caption and one tray over its foot,
+   then the stations and the credit. */
+@media (max-width: 899px) {
+  .ga-room[data-mode="visual"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+
+  .ga-room[data-mode="visual"] .ga-exit { grid-area: 1 / 1; }
+  .ga-room[data-mode="visual"] .ga-utilities { grid-area: 1 / 1; z-index: 9; }
+  .ga-room[data-mode="visual"] .ga-scene-band { grid-area: 2 / 1; }
+  .ga-room[data-mode="visual"] .ga-stations { grid-area: 3 / 1; }
+  .ga-room[data-mode="visual"] .ga-maker-mark { grid-area: 4 / 1; font-size: 9.5px; line-height: 11px; }
+
+  /* One compact tray, as in the Outline Room: the caption with the current source beside it on one
+     row, then the verbs. The stations follow under the scene. The scene keeps the rest of the band. */
+  .ga-room[data-mode="visual"] .ga-foot {
+    grid-area: 2 / 1;
+    z-index: 3;
+    align-self: end;
+    display: grid;
+    grid-template-columns: fit-content(58%) minmax(0, 1fr);
+    align-items: end;
+    min-width: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: none;
+  }
+
+  .ga-room[data-mode="visual"] .ga-tray { display: contents; }
+
+  /* The caption keeps to a small card at the tray's head. */
+  .ga-room[data-mode="visual"] .ga-feedback {
+    grid-area: 1 / 1;
+    max-height: 19dvh;
+    margin: 0 4px 4px 8px;
+    padding: 5px 9px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--ga-line);
+    border-radius: 4px;
+    background: rgb(15 12 9 / 88%);
+    pointer-events: auto;
+  }
+
+  .ga-room[data-mode="visual"] .ga-feedback [data-testid="ga-caption"] { font-size: 15px; }
+
+  /* The source in force stands beside the caption: it takes no row of its own. */
+  .ga-room[data-mode="visual"] .ga-source-band {
+    grid-area: 1 / 2;
+    align-self: end;
+    margin: 0 8px 4px 0;
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: rgb(15 12 9 / 82%);
+    font-size: 12px;
+    line-height: 1.25;
+    pointer-events: auto;
+  }
+
+  .ga-room[data-mode="visual"] .ga-source-band:not(:has(p, strong)) { display: none; }
+
+  .ga-room[data-mode="visual"] .ga-source-band p {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .ga-room[data-mode="visual"] .ga-actions {
+    grid-area: 2 / 1 / 3 / -1;
+    padding: 5px 8px 4px;
+    background: var(--ga-paper);
+    box-shadow: 0 -8px 20px rgb(0 0 0 / 45%);
+    pointer-events: auto;
+  }
+
+  .ga-room[data-mode="visual"] .ga-result {
+    grid-area: 3 / 1 / 4 / -1;
+    background: var(--ga-paper);
+    pointer-events: auto;
+  }
+
+  /* The caption already names the fitting: its heading is kept for readers and takes no row. */
+  .ga-room[data-mode="visual"] .ga-object-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px !important;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Four verbs stand two by two: the long address wraps inside its half. */
+  .ga-room[data-mode="visual"] .ga-action-grid [data-full="true"] { grid-column: auto; }
+  .ga-room[data-mode="visual"] .ga-stations { padding-top: 2px; }
+
+  /* An open paper or list rises over the scene's foot. Leave and the stations stay in view. */
+  .ga-room[data-mode="visual"] .ga-panel {
+    grid-area: 2 / 1;
+    align-self: end;
+    max-height: 82%;
+    box-shadow: 0 -12px 24px rgb(0 0 0 / 45%);
+  }
+}
+
+/* A wide window: the scene fills the left and the rail at the right holds every control, in the
+   Exchange's order: tools, the caption, the source and result, then the verbs and the stations. */
+@media (min-width: 900px) {
+  .ga-room[data-mode="visual"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto;
+  }
+
+  .ga-room[data-mode="visual"] .ga-scene-band { grid-area: 1 / 1 / -1 / 2; }
+  .ga-room[data-mode="visual"] .ga-exit { grid-area: 1 / 2; padding: 8px 16px 6px; }
+  .ga-room[data-mode="visual"] .ga-utilities { grid-area: 1 / 2; z-index: 9; padding: 8px 16px 6px 0; }
+  .ga-room[data-mode="visual"] .ga-foot,
+  .ga-room[data-mode="visual"] .ga-tray { display: contents; }
+  .ga-room[data-mode="visual"] .ga-feedback { grid-area: 2 / 2; min-height: 64px; align-content: start; padding: 10px 16px 6px; font-size: 15px; }
+  .ga-room[data-mode="visual"] .ga-feedback [data-testid="ga-caption"] { font-size: 18px; }
+  .ga-room[data-mode="visual"] .ga-source-band { grid-area: 3 / 2; padding: 4px 16px; font-size: 15px; }
+  .ga-room[data-mode="visual"] .ga-result { grid-area: 4 / 2; align-self: start; padding: 8px 16px; font-size: 16px; }
+  .ga-room[data-mode="visual"] .ga-actions { grid-area: 5 / 2; padding: 8px 16px; }
+  .ga-room[data-mode="visual"] .ga-stations { grid-area: 6 / 2; padding: 4px 16px; }
+  .ga-room[data-mode="visual"] .ga-maker-mark { grid-area: 7 / 2; padding-inline: 16px; }
+  .ga-room[data-mode="visual"] .ga-action-grid { grid-auto-rows: minmax(48px, auto); }
+  .ga-room[data-mode="visual"] .ga-stations button { min-height: 48px; }
+
+  .ga-room[data-mode="visual"] .ga-full-panel { grid-area: 2 / 2 / 6 / 3; border-top: 0; border-left: 1px solid var(--ga-line); padding-inline: 16px; }
+  .ga-room[data-mode="visual"] .ga-full-panel > header { margin-inline: -16px; padding-inline: 16px; }
+  .ga-room[data-mode="visual"] .ga-overflow-panel { grid-area: 4 / 2; align-self: end; padding-inline: 16px; }
+}
+
+/* Text mode: the text host lays the room in the page's flow, as it does the Exchange. The regions
+   follow one another at their own height, under a strip that keeps the way out in view. */
+.ga-room[data-mode="text"] {
+  position: relative;
+  inset: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 46rem);
+  justify-content: center;
+  overflow: visible;
+  padding-bottom: 24px;
+}
+
+.ga-room[data-mode="text"] .ga-exit {
+  position: sticky;
+  top: var(--ga-chrome);
+  grid-area: 1 / 1;
+}
+
+.ga-room[data-mode="text"] .ga-utilities {
+  position: sticky;
+  z-index: 9;
+  top: var(--ga-chrome);
+  grid-area: 1 / 1;
+}
+
+.ga-room[data-mode="text"] .ga-scene-band {
+  min-height: 220px;
+}
+
+.ga-room[data-mode="text"] .ga-text-scene {
+  position: relative;
+  inset: auto;
+  height: auto;
+  min-height: 220px;
+  padding-bottom: 76px;
+}
+
+.ga-room[data-mode="text"] .ga-stations {
+  padding-block: 8px;
+  border-top: 1px solid var(--ga-line);
+}
+
+/* An open paper or list is fixed to the foot of the window. The page's archive follows the room's
+   section at the same level and so paints over it: once it held five records it lay over the
+   paper's Close. While a panel is open the room's section rises over the sections after it. */
+.tqw-game--text:has(.ga-room[data-mode="text"] .ga-panel) {
+  z-index: 3;
+}
+
+.ga-room[data-mode="text"] .ga-panel {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 70dvh;
+  box-shadow: 0 -12px 24px rgb(0 0 0 / 45%);
+}
+
+.ga-room[data-reduced-motion="true"] *,
+.ga-room[data-reduced-motion="true"] *::before,
+.ga-room[data-reduced-motion="true"] *::after {
+  scroll-behavior: auto !important;
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ga-room button { transition: none; }
+}
+
+/* A very narrow window or enlarged type: chips wrap before any word is broken. */
+@media (max-width: 350px) {
+  .ga-room { font-size: 15px; }
+  .ga-exit { padding-inline: 4px; }
+  .ga-utilities { gap: 4px; max-width: calc(100% - 64px); padding-right: 4px; }
+  .ga-room .ga-utilities button { padding-inline: 6px; font-size: 14px; }
+  .ga-exit-margin { font-size: 9px; letter-spacing: 0.04em; white-space: normal; }
+  .ga-stations { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ga-action-grid,
+  .ga-panel-list,
+  .ga-surface-group { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Lettering laid over the picture belongs to the level frame: it hides while the view is turned or travelling. */
+.ga-canvas[data-level="false"] ~ .ga-lettering,
+.ga-canvas[data-level="false"] ~ .ga-printed-destination { visibility: hidden; }
+/* A line control stays in the tab order while the view is turned, and taking focus levels the view
+   under it. Until then it stands where the level frame would put it, so it answers no pointer. */
+.ga-room:has(.ga-canvas[data-level="false"]) .ga-line-hit { pointer-events: none; }
+
+/* The three destinations are printed addresses, set as the brass keys are engraved: small and spaced, not shouted. */
+.ga-room .ga-action-grid button[data-control-id^="dest-"] {
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+}
