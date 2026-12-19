@@ -32,10 +32,9 @@ const PRINTS: readonly PrintSample[] = [
   { node: 'AP_PrintFlapStencil', view: 'table', pose: {} },
   { node: 'AP_PrintTest', view: 'fit-transmitter', pose: {} },
   { node: 'AP_PrintRecord', view: 'transmitter-reveal', pose: { AP_RecordShutter: 32 } },
-  { node: 'AP_PrintRepairTab', view: 'fit-repair-cover', pose: { AP_RepairCover: -100 } },
   { node: 'AP_PrintServiceTag', view: 'fit-service-tag', pose: {} },
   { node: 'AP_PrintSaucerMark', view: 'saucer-reveal', pose: { AP_SaucerTilt: -75, AP_SaucerCarrier: -60 } },
-  { node: 'AP_PrintSleeveSlip', view: 'fit-phone', pose: { AP_PhoneRest: 62, AP_PhoneSleeve: 70 } },
+  { node: 'AP_PrintSleeveSlip', view: 'fit-phone-sleeve', pose: { AP_PhoneRest: 62, AP_PhoneSleeve: -70 } },
   { node: 'AP_PrintBillDispatch', view: 'fit-bill', pose: {} },
   { node: 'AP_PrintShoppingList', view: 'fit-shopping-list', pose: { AP_Magnet: 90, AP_ListLeaf: 110 } },
   { node: 'AP_PrintCarbon', view: 'fit-shopping-list', pose: { AP_Magnet: 90, AP_ListLeaf: 110 } },
@@ -128,7 +127,9 @@ function worldPoint(glb: Glb, index: number, point: Vec3, pose: Readonly<Record<
       const axis: Vec3 = joint.axis === 'X' ? [1, 0, 0] : joint.axis === 'Y' ? [0, 1, 0] : [0, 0, 1];
       if (joint.kind === 'rotate') {
         const half = target * Math.PI / 360;
-        q = [axis[0] * Math.sin(half), axis[1] * Math.sin(half), axis[2] * Math.sin(half), Math.cos(half)];
+        const motion: readonly number[] = [axis[0] * Math.sin(half), axis[1] * Math.sin(half), axis[2] * Math.sin(half), Math.cos(half)];
+        const frame = joint.frameRotation ?? [0, 0, 0, 1];
+        q = qMul(frame, motion);
       } else {
         const travel = (target - joint.rest) / 1000;
         t = add(t, scale(axis, travel));
@@ -192,7 +193,7 @@ describe('Apartment physical lettering', () => {
   it('keeps the approved text, carrier, local print basis, and non-overlapping atlas cells', () => {
     expect(rig.lettering.map(face => face.node)).toEqual([
       'AP_PrintTablePlate', 'AP_PrintFlapStencil', 'AP_PrintTest', 'AP_PrintRecord',
-      'AP_PrintRepairTab', 'AP_PrintServiceTag', 'AP_PrintSaucerMark', 'AP_PrintSleeveSlip',
+      'AP_PrintServiceTag', 'AP_PrintSaucerMark', 'AP_PrintSleeveSlip',
       'AP_PrintBillDispatch', 'AP_PrintShoppingList', 'AP_PrintCarbon', 'AP_PrintPhone',
     ]);
     const texts = Object.fromEntries(rig.lettering.map(face => [face.node, face.text]));
@@ -201,7 +202,6 @@ describe('Apartment physical lettering', () => {
       AP_PrintFlapStencil: 'LINE: CERTIFICATION / VIA: THE EXCHANGE',
       AP_PrintTest: 'TEST',
       AP_PrintRecord: 'RECORD',
-      AP_PrintRepairTab: 'REPAIR COVER',
       AP_PrintServiceTag: 'RELATED ENQUIRY EQUIPMENT: TOMORROW ENGINE',
       AP_PrintSaucerMark: 'BLUE BORDER / PATTERN DISCONTINUED',
       AP_PrintSleeveSlip: 'Call logged.',
@@ -210,7 +210,14 @@ describe('Apartment physical lettering', () => {
       AP_PrintCarbon: 'Milk. / Bread.',
       AP_PrintPhone: 'You okay? / Fine.',
     });
-    expect(rig.lettering.find(face => face.node === 'AP_PrintShoppingList')?.doubleSided).toBe(true);
+    const original = rig.lettering.find(face => face.node === 'AP_PrintShoppingList');
+    const carbon = rig.lettering.find(face => face.node === 'AP_PrintCarbon');
+    expect(original?.doubleSided).toBe(false);
+    expect(original?.baselinePositionsMm).toEqual([30, 60, 90]);
+    expect(carbon?.baselinePositionsMm).toEqual([30, 60, 90]);
+    expect(carbon?.lines[2]).toBe(' ');
+    expect(original?.ink).toBe('#000000');
+    expect(carbon?.ink).toBe('#000000');
     const cells = rig.lettering.map(face => ({ node: face.node, cell: face.cell }));
     cells.push({ node: 'AP_PrintTinMark', cell: [1680, 430, 300, 300] as const });
     for (const { node, cell: [x, y, width, height] } of cells) {

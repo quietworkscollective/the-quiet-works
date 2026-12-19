@@ -19,7 +19,7 @@ export function applyApartmentBulbLook(root: Object3D): void {
   });
 }
 
-/** Apply the room's runtime dimming only after BakedSpace validates the authored light signature. */
+/** Apply the room's runtime light look to the authored light objects. */
 export function applyApartmentRuntimeLightLook(root: Object3D, specs: readonly ApartmentLight[]): void {
   for (const spec of specs) {
     const light = root.getObjectByName(spec.name);
@@ -31,6 +31,26 @@ export function applyApartmentRuntimeLightLook(root: Object3D, specs: readonly A
       light.power = spec.power * scale;
     }
   }
+}
+
+export function createApartmentRuntimeLights(rig: ApartmentRig): Light[] {
+  const lights = rig.runtimeLights.map((spec) => {
+    const light = createApartmentLight(spec);
+    applyApartmentRuntimeLightLook(light, [spec]);
+    if (spec.name === 'AP_TableBounceLight') {
+      light.userData['bake'] = 'dynamic';
+      light.userData['tableIntensity'] = light.intensity;
+      light.intensity = 0;
+    }
+    return light;
+  });
+  return lights;
+}
+
+export function setApartmentTableBounceActive(lights: readonly Light[], active: boolean): void {
+  const bounce = lights.find((light) => light.name === 'AP_TableBounceLight');
+  if (!bounce) return;
+  bounce.intensity = active ? Number(bounce.userData['tableIntensity']) : 0;
 }
 
 const SHADOW_MAP = 1024;

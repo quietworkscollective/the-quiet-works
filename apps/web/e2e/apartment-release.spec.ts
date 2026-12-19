@@ -96,7 +96,9 @@ test.describe('Apartment release', () => {
     });
     const requests: string[] = [];
     const refused: string[] = [];
+    const consoleErrors: string[] = [];
     const origin = new URL(baseURL!).origin;
+    page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
     page.on('request', (request) => {
       const url = new URL(request.url());
       // Blob URLs inherit the page origin but are not server requests or files in the build graph.
@@ -108,6 +110,10 @@ test.describe('Apartment release', () => {
     expect(await page.evaluate(() => (window as Window & { __releaseCspViolations?: string[] }).__releaseCspViolations ?? [])).toEqual([]);
     expect(refused).toEqual([]);
     expect(requests).toContain(`/${entry!.file}`);
+    expect(consoleErrors.filter((message) => message.includes('Stale bake:'))).toEqual([]);
+    const lightmapRequested = requests.some((request) => /(?:^|\/)apartment-[0-9]+-[\w-]+\.webp$/.test(request));
+    expect(lightmapRequested).toBe(true);
+    await expect(page.getByTestId('ap-canvas').locator('canvas')).toHaveAttribute('data-baked', 'apartment');
     expect(requests.some((request) => /apartment-runtime\.glb(?:\.gz)?$/.test(request))).toBe(false);
     expect(requests.some((request) => /(?:^|\/)(?:draco_(?:decoder|wasm_wrapper)|basis_(?:transcoder|encoder)|ktx2(?:_transcoder)?)(?:-[^/]+)?\.(?:js|wasm)$/i.test(request))).toBe(false);
     for (const atlas of ['room-base', 'room-orm', 'fittings-base', 'fittings-orm']) {
@@ -138,7 +144,7 @@ test.describe('Apartment release', () => {
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'corridor');
   });
 
-  test('keeps the public door on its threshold until the high-tier room atlas is ready', async ({ page }) => {
+  test('keeps the public door on its threshold until the high-tier bake atlas is ready', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/?quality=high');
@@ -148,17 +154,18 @@ test.describe('Apartment release', () => {
     await page.getByRole('link', { name: 'Enter The Quiet Works' }).click();
     await expect(site(page)).toHaveAttribute('data-engaged', 'true');
 
-    let atlasRequested = false;
-    let releaseAtlas: (() => void) | undefined;
-    const held = new Promise<void>((resolve) => { releaseAtlas = resolve; });
+    let lightmapRequested = false;
+    let releaseLightmap: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => { releaseLightmap = resolve; });
     let releaseHandled: (() => void) | undefined;
-    const firstAtlasHandled = new Promise<void>((resolve) => { releaseHandled = resolve; });
-    await page.route('**/atlas-apartment-room-base-*.webp', async (route) => {
-      if (atlasRequested) {
+    const firstLightmapHandled = new Promise<void>((resolve) => { releaseHandled = resolve; });
+    const lightmapPath = /\/apartment-[0-9]+-[\w-]+\.webp$/;
+    await page.route(lightmapPath, async (route) => {
+      if (lightmapRequested) {
         await route.continue();
         return;
       }
-      atlasRequested = true;
+      lightmapRequested = true;
       await held;
       try {
         await route.continue();
@@ -169,7 +176,7 @@ test.describe('Apartment release', () => {
     try {
       await door(page, APARTMENT.title, 'open').focus();
       await page.keyboard.press('Enter');
-      await expect.poll(() => atlasRequested, { timeout: 30_000 }).toBe(true);
+      await expect.poll(() => lightmapRequested, { timeout: 30_000 }).toBe(true);
       await expect(site(page)).toHaveAttribute('data-spine', 'threshold');
       await expect(site(page)).toHaveAttribute('data-chamber', 'apartment');
       await expect(apartment(page)).toHaveAttribute('data-room-ready', 'false');
@@ -182,14 +189,14 @@ test.describe('Apartment release', () => {
       await expect(page.locator('.tqw-seam-veil')).toHaveCount(0);
       await page.waitForTimeout(500);
       await expect(site(page)).toHaveAttribute('data-spine', 'threshold');
-      releaseAtlas?.();
+      releaseLightmap?.();
       await expectSpine(page, 'chamber');
       await expect(page.locator('.tqw-chamber-host')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
       expect(errors).toEqual([]);
     } finally {
-      releaseAtlas?.();
-      if (atlasRequested) await firstAtlasHandled;
-      await page.unroute('**/apartment-0-D-*.webp');
+      releaseLightmap?.();
+      if (lightmapRequested) await firstLightmapHandled;
+      await page.unroute(lightmapPath);
     }
   });
 });

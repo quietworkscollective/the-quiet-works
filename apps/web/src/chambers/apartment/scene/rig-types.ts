@@ -68,6 +68,7 @@ export interface LetteringFace {
   readonly up: Vec3;
   readonly normal: Vec3;
   readonly size: readonly [number, number];
+  readonly baselinePositionsMm?: readonly number[];
   readonly cell: readonly [number, number, number, number];
   readonly doubleSided?: boolean;
   readonly ink?: `#${string}`;
@@ -94,11 +95,11 @@ export interface ApartmentRig {
   readonly anchors: Readonly<Record<string, Anchor>>;
   readonly pivots: Readonly<Record<string, Joint>>;
   readonly cameras: Readonly<Record<StationId, Record<Screen, CameraFrame>>>;
-  readonly reveals: Readonly<Record<'transmitter-reveal' | 'saucer-reveal', Record<Screen, CameraFrame>>>;
+  readonly reveals: Readonly<Record<'transmitter-reveal' | 'transmitter-found' | 'saucer-reveal', Record<Screen, CameraFrame>>>;
   readonly fitFrames: Readonly<Record<string, Record<Screen, CameraFrame>>>;
   readonly turnFrames: Readonly<Record<StationId, TurnFrame>>;
   readonly assemblies: Readonly<Record<ObjectId, AssemblyEnvelope>>;
-  readonly runtimeLights: readonly [ApartmentLight, ApartmentLight];
+  readonly runtimeLights: readonly ApartmentLight[];
   readonly bakeLights: readonly ApartmentLight[];
   readonly lettering: readonly LetteringFace[];
   readonly dimensionsMm: Readonly<Record<string, readonly [number, number, number]>>;

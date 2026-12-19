@@ -13,7 +13,7 @@ import { objectLabel, type ApartmentState } from '../model.ts';
 import type { HitBinding, VerbId } from '../contract.ts';
 import { COPY } from '../copy.ts';
 import { APARTMENT_LOOK } from '../../../look/profiles.ts';
-import { APARTMENT_AMBIENCE, applyApartmentBulbLook, applyApartmentRuntimeLightLook, createApartmentLight } from './lighting.ts';
+import { APARTMENT_AMBIENCE, applyApartmentBulbLook, createApartmentRuntimeLights, setApartmentTableBounceActive } from './lighting.ts';
 import { APARTMENT_TEST_CAMERA_MS, cameraPoseFor, easedCameraPose, fovForProjectedBounds, type ApartmentCameraPose, type ProjectedBounds } from './stage.ts';
 import { applyApartmentPose, adoptApartmentAtlasCharts, bindApartmentAtlas, hitBindingForIntersection, prepareApartmentModel, projectApartmentAnchor, projectApartmentAnchorBounds, releaseApartmentModel, screenForWidth, type ApartmentBindPose } from './scene-model.ts';
 import { apartmentIdleAt, createApartmentPoseDirector } from './pose.ts';
@@ -96,7 +96,8 @@ function ApartmentHitProjection({ props, rig, root, nodes, callout }: {
       const node = nodes.current.get(bindingKey(binding));
       if (!node) continue;
       const point = projectApartmentAnchor(root, rig, binding.anchor, camera, size.width, size.height);
-      if (!point || point.x < 22 || point.x > size.width - 22 || point.y < 78 || point.y > size.height - 22) {
+      const topSafeY = screenForWidth(size.width) === 'phone' ? 22 : 78;
+      if (!point || point.x < 22 || point.x > size.width - 22 || point.y < topSafeY || point.y > size.height - 22) {
         node.hidden = true;
         continue;
       }
@@ -271,21 +272,21 @@ function fitDesktopTransmitterReveal(root: Object3D, rig: ApartmentRig, pose: Ap
   return { ...pose, fov: camera.fov };
 }
 
-function RigLights({ rig }: { readonly rig: ApartmentRig }) {
-  const lights = useMemo(() => rig.runtimeLights.map((spec) => createApartmentLight(spec)), [rig]);
+function RigLights({ rig, tableBounceActive }: { readonly rig: ApartmentRig; readonly tableBounceActive: boolean }) {
+  const lights = useMemo(() => createApartmentRuntimeLights(rig), [rig]);
+  useLayoutEffect(() => setApartmentTableBounceActive(lights, tableBounceActive), [lights, tableBounceActive]);
   return <>{lights.map((light) => <group key={light.name}>
     <primitive object={light} />
     {light.type === 'SpotLight' ? <primitive object={(light as import('three').SpotLight).target} /> : null}
   </group>)}</>;
 }
 
-function ApartmentLighting({ rig, onReady }: { readonly rig: ApartmentRig; onReady(status: 'baked' | 'fallback'): void }) {
-  const { gl, invalidate, scene } = useThree();
+function ApartmentLighting({ onReady }: { onReady(status: 'baked' | 'fallback'): void }) {
+  const { gl, invalidate } = useThree();
   const settled = useCallback(() => {
-    applyApartmentRuntimeLightLook(scene, rig.runtimeLights);
     invalidate();
     onReady(gl.domElement.dataset['baked'] === 'apartment' ? 'baked' : 'fallback');
-  }, [gl, invalidate, onReady, rig, scene]);
+  }, [gl, invalidate, onReady]);
   return <BakedSpace space="apartment" onReady={settled} />;
 }
 
@@ -501,13 +502,13 @@ export function ApartmentScene(props: ApartmentSceneProps) {
     void modelBuffer(modelUrl).then((bytes) => createGlbLoader().setDRACOLoader(draco).parseAsync(bytes, '')).then(async (gltf) => {
       if (controller.signal.aborted) { releaseApartmentModel(gltf.scene); return; }
       adoptApartmentAtlasCharts(gltf.scene);
-      applyApartmentBulbLook(gltf.scene);
       setBind(prepareApartmentModel(gltf.scene, rig, latest.current.state.snapshot));
       loadedRoot = gltf.scene;
       const atlasPromise = loadRoomTextures(gltf.scene, () => controller.signal.aborted).then((textures) => { loadedTextures = textures; });
       const printPromise = loadLettering(gltf.scene, () => controller.signal.aborted).then((texture) => { lettering = texture; });
       await Promise.all([atlasPromise, printPromise]);
       if (controller.signal.aborted) { releaseApartmentModel(gltf.scene); releaseTextures(loadedTextures); lettering?.dispose(); return; }
+      applyApartmentBulbLook(gltf.scene);
       setRoot(gltf.scene);
     }).catch(() => { if (!controller.signal.aborted) latest.current.onError(); }).finally(() => draco.dispose());
     return () => {
@@ -578,14 +579,14 @@ export function ApartmentScene(props: ApartmentSceneProps) {
       onPointerDownCapture={gestureStart} onPointerMoveCapture={gestureMove} onPointerUpCapture={gestureUp}
       onPointerCancelCapture={gestureCancel} onClickCapture={suppressDragClick}>
       <Canvas aria-hidden="true" frameloop="always" shadows dpr={[1, 1.5]} camera={{ position: [0, 1.6, 1], fov: 48, near: 0.1, far: 60 }} onCreated={onCanvasCreated}>
-        <RigLights rig={rig} />
+        <RigLights rig={rig} tableBounceActive={props.state.station === 'table' && props.state.frame === 'table'} />
         {import.meta.env.DEV ? <DevBakeHooks /> : null}
         {root && bind ? <ApartmentMotion key={root.uuid} props={props} rig={rig} root={root} bind={bind}
           {...(props.sceneBand ? { sceneBand: props.sceneBand } : {})} /> : null}
         {root ? <ApartmentHitProjection props={props} rig={rig} root={root} nodes={hotspotNodes} callout={calloutNode} /> : null}
         {root && import.meta.env.DEV ? <ApartmentRecessMeasurement rig={rig} root={root} output={measurementNode} /> : null}
         <LookStack profile={APARTMENT_LOOK} reducedMotion={props.reducedMotion} lamps={APARTMENT_AMBIENCE} />
-        {root ? <ApartmentLighting rig={rig} onReady={setBakeStatus} /> : null}
+        {root ? <ApartmentLighting onReady={setBakeStatus} /> : null}
       </Canvas>
       {import.meta.env.DEV ? <output ref={measurementNode} data-testid="ap-test-measurements"
         data-recess-visible="false" data-recess-width="" data-recess-height=""

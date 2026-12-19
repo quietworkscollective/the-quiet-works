@@ -42,7 +42,9 @@ def draw_cell(image: Image.Image, face: dict) -> None:
     ink = cell_colour(face.get("ink", "#26231F"))
     weight = 500
     usable_w, usable_h = width - 2 * inset_x, height - 2 * inset_y
-    font_size = max(2, int(usable_h / len(lines) * 0.74))
+    baseline_positions_mm = face.get("baselinePositionsMm")
+    font_size = (max(2, round(width * 0.024)) if baseline_positions_mm
+                 else max(2, int(usable_h / len(lines) * 0.74)))
     font = font_at(font_size, weight)
     while font_size > 2:
         boxes = [font.getbbox(line) for line in lines]
@@ -59,6 +61,33 @@ def draw_cell(image: Image.Image, face: dict) -> None:
     top = max(inset_y, (height - total_h) // 2)
     layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
+    physical_size = face.get("size")
+    if baseline_positions_mm is not None:
+        if not physical_size or len(baseline_positions_mm) != len(lines):
+            raise ValueError(f"Baseline lettering needs a physical carrier and one row per baseline: {face['node']}")
+        scale_x = (width / height) / (physical_size[0] / physical_size[1])
+        widest = max(font.getlength(line) for line in lines)
+        fit = min(1.0, usable_w / max(1.0, widest * scale_x))
+        ascent, _descent = font.getmetrics()
+        for line, offset_mm in zip(lines, baseline_positions_mm):
+            if not line.strip():
+                continue
+            baseline = max(1, ascent * 2)
+            line_layer = Image.new("RGBA", (max(8, math.ceil(font.getlength(line)) + 4), font_size * 4 + 12), (0, 0, 0, 0))
+            ImageDraw.Draw(line_layer).text((0, baseline), line, font=font, fill=ink, anchor="ls")
+            bounds = line_layer.getbbox()
+            if not bounds:
+                continue
+            cropped = line_layer.crop(bounds)
+            physical_line = cropped.resize(
+                (max(1, round(cropped.width * scale_x * fit)), max(1, round(cropped.height * fit))),
+                Image.Resampling.LANCZOS,
+            )
+            baseline_in_crop = round((baseline - bounds[1]) * fit)
+            target_baseline = round((offset_mm / 1000) / physical_size[1] * height)
+            layer.alpha_composite(physical_line, (inset_x, target_baseline - baseline_in_crop))
+        image.alpha_composite(layer, (x, y))
+        return
     for index, line in enumerate(lines):
         box = font.getbbox(line)
         line_w = font.getlength(line)
@@ -93,7 +122,6 @@ def draw_cell(image: Image.Image, face: dict) -> None:
                     draw.rectangle((cursor + glyph_width * 0.60, bridge_y - cut / 2,
                                     cursor + glyph_width, bridge_y + cut / 2), fill=(0, 0, 0, 0))
             cursor += glyph_width
-    physical_size = face.get("size")
     if physical_size and physical_size[0] > 0 and physical_size[1] > 0:
         # Atlas UVs map the cell to the physical carrier. Compensate for their different
         # aspect ratios so a glyph has equal physical scale on both axes.

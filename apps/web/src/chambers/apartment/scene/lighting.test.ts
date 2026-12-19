@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { AmbientLight, Group, HemisphereLight, Mesh, MeshStandardMaterial, PointLight, SphereGeometry, SpotLight } from 'three';
-import { APARTMENT_AMBIENCE, APARTMENT_LOOK_VALUES, APARTMENT_RUNTIME_LIGHT_POWER_SCALE, applyApartmentBulbLook, applyApartmentRuntimeLightLook, createApartmentLight } from './lighting.ts';
+import { AmbientLight, Group, HemisphereLight, Light, Mesh, MeshStandardMaterial, PointLight, Scene, SphereGeometry, SpotLight } from 'three';
+import { sceneLights } from '../../../baked/lights.ts';
+import { APARTMENT_AMBIENCE, APARTMENT_LOOK_VALUES, APARTMENT_RUNTIME_LIGHT_POWER_SCALE, applyApartmentBulbLook, applyApartmentRuntimeLightLook, createApartmentLight, createApartmentRuntimeLights, setApartmentTableBounceActive } from './lighting.ts';
 import { fixtureRig } from './__fixtures__/rig.ts';
+import rigSource from '../rig.json';
+import type { ApartmentRig } from './rig-types.ts';
+
+const apartmentRig = rigSource as unknown as ApartmentRig;
 
 describe('Apartment practical lighting', () => {
-  it('uses exactly the two rig lights without hemisphere or ambient fill', () => {
+  it('scales the fixture lights without hemisphere or ambient fill', () => {
     expect(fixtureRig.runtimeLights).toHaveLength(2);
     const lights = fixtureRig.runtimeLights.map(createApartmentLight);
     expect(lights[0]).toBeInstanceOf(SpotLight);
@@ -24,6 +29,38 @@ describe('Apartment practical lighting', () => {
     applyApartmentRuntimeLightLook(root, fixtureRig.runtimeLights);
     expect(pendant.power).toBeCloseTo(fixtureRig.runtimeLights[0]!.power * APARTMENT_RUNTIME_LIGHT_POWER_SCALE.pendant);
     expect((lights[1] as PointLight).power).toBeCloseTo(fixtureRig.runtimeLights[1]!.power * APARTMENT_RUNTIME_LIGHT_POWER_SCALE.point);
+  });
+
+  it('keeps the Table bounce light mounted while its intensity changes by station', () => {
+    const scene = new Scene();
+    const lights = createApartmentRuntimeLights(apartmentRig);
+    lights.forEach((light) => scene.add(light));
+    const bounce = lights.find((light) => light.name === 'AP_TableBounceLight');
+    expect(bounce).toBeInstanceOf(PointLight);
+    if (!bounce) throw new Error('The Table bounce light is missing from the runtime set.');
+    const lightCount = () => {
+      let count = 0;
+      scene.traverse((node) => { if (node instanceof Light) count += 1; });
+      return count;
+    };
+    const fingerprint = sceneLights(scene, 'apartment');
+    const authoredIntensity = Number(bounce.userData['tableIntensity']);
+
+    expect(lights).toHaveLength(3);
+    expect(lightCount()).toBe(3);
+    expect(bounce.userData['bake']).toBe('dynamic');
+    expect(bounce.intensity).toBe(0);
+    expect(fingerprint).toHaveLength(2);
+
+    setApartmentTableBounceActive(lights, true);
+    expect(lightCount()).toBe(3);
+    expect(bounce.intensity).toBeCloseTo(authoredIntensity);
+    expect(sceneLights(scene, 'apartment')).toEqual(fingerprint);
+
+    setApartmentTableBounceActive(lights, false);
+    expect(lightCount()).toBe(3);
+    expect(bounce.intensity).toBe(0);
+    expect(sceneLights(scene, 'apartment')).toEqual(fingerprint);
   });
 
   it('keeps the air empty and the finish inside the approved dark-room values', () => {
