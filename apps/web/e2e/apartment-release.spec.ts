@@ -110,7 +110,9 @@ test.describe('Apartment release', () => {
     expect(requests).toContain(`/${entry!.file}`);
     expect(requests.some((request) => /apartment-runtime\.glb(?:\.gz)?$/.test(request))).toBe(false);
     expect(requests.some((request) => /(?:^|\/)(?:draco_(?:decoder|wasm_wrapper)|basis_(?:transcoder|encoder)|ktx2(?:_transcoder)?)(?:-[^/]+)?\.(?:js|wasm)$/i.test(request))).toBe(false);
-    expect(requests.some((request) => /apartment-[0-9]+-[\w-]+\.webp$/.test(request))).toBe(true);
+    for (const atlas of ['room-base', 'room-orm', 'fittings-base', 'fittings-orm']) {
+      expect(requests.some((request) => new RegExp(`(?:^|/)atlas-apartment-${atlas}-[\\w-]+\\.webp$`).test(request))).toBe(true);
+    }
     const outsideGraph = requests.filter((request) => !graphPaths.has(request) && request !== '/apartment' && request !== '/favicon.svg');
     expect(outsideGraph).toEqual([]);
 
@@ -136,7 +138,7 @@ test.describe('Apartment release', () => {
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'corridor');
   });
 
-  test('keeps the public door on its threshold until the high-tier bake atlas is ready', async ({ page }) => {
+  test('keeps the public door on its threshold until the high-tier room atlas is ready', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/?quality=high');
@@ -151,7 +153,7 @@ test.describe('Apartment release', () => {
     const held = new Promise<void>((resolve) => { releaseAtlas = resolve; });
     let releaseHandled: (() => void) | undefined;
     const firstAtlasHandled = new Promise<void>((resolve) => { releaseHandled = resolve; });
-    await page.route('**/apartment-0-D-*.webp', async (route) => {
+    await page.route('**/atlas-apartment-room-base-*.webp', async (route) => {
       if (atlasRequested) {
         await route.continue();
         return;

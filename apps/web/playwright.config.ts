@@ -7,6 +7,9 @@ import { existsSync } from 'node:fs';
  * macOS to exercise the real Metal renderer for local GPU verification.
  */
 const angle = process.env.TQW_E2E_ANGLE ?? 'swiftshader';
+// The browser workflow installs Playwright's pinned Chromium. Local runs use the installed,
+// self-updating Chrome; both channels keep Chromium's sandbox enabled below.
+const chromiumChannel = process.env.CI ? undefined : 'chrome';
 const gpuArgs = angle === 'metal'
   ? ['--use-angle=metal', '--ignore-gpu-blocklist']
   : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
@@ -53,12 +56,12 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
+      use: { ...devices['Desktop Chrome'], channel: chromiumChannel, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
     },
     {
       name: 'mobile',
       // Software correctness checks keep the phone's CSS viewport without paying for a denser backbuffer.
-      use: { ...devices['Pixel 7'], channel: 'chrome', deviceScaleFactor: angle === 'metal' ? devices['Pixel 7'].deviceScaleFactor : 1, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
+      use: { ...devices['Pixel 7'], channel: chromiumChannel, deviceScaleFactor: angle === 'metal' ? devices['Pixel 7'].deviceScaleFactor : 1, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
     },
     {
       name: 'webkit-iphone',
@@ -75,7 +78,7 @@ export default defineConfig({
     {
       name: 'reading-no-js',
       testMatch: ['**/readable.spec.ts'],
-      use: { channel: 'chrome', javaScriptEnabled: false, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
+      use: { channel: chromiumChannel, javaScriptEnabled: false, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
     },
   ],
   webServer: webkitPort === port

@@ -353,7 +353,7 @@ test.describe('text mode', () => {
     await expect(list.locator('.tqw-door__description')).toHaveCount(6);
     await expect(list.locator('[data-status="open"] .tqw-door__status')).toHaveText(Array(productionOpenRoomCount).fill('open the door'));
     expect((await styleOf(page, '[data-status="open"] .tqw-door__status', ['color']))['color']).toBe('rgb(213, 155, 74)');
-    await expect(list.locator('[data-status="sealed"] .tqw-door__status').first()).toHaveText('not yet open');
+    await expect(list.locator('[data-status="sealed"] .tqw-door__status')).toHaveText(Array(productionSealedRoomCount).fill('not yet open'));
   });
 
   test('a visitor without WebGL meets the brand and can still go in', async ({ page }) => {

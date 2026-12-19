@@ -7,7 +7,7 @@ test.describe('deterministic app navigation', { tag: '@fast' }, () => {
     await page.goto('/apartment?mode=text');
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'chamber');
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'apartment');
-    await expect(page.getByRole('heading', { name: 'The Apartment', level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The apartment', level: 1, exact: true })).toBeVisible();
   });
 
   test('the Outline Room direct URL selects its public text chamber', async ({ page }) => {

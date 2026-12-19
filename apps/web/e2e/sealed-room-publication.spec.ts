@@ -34,6 +34,10 @@ test('imported sealed discoveries stay stored but never render across reload and
   const found = Object.fromEntries(rooms.map(room => [room.id, [room.id === 'apartment'
     ? { id: 'missed-call', kind: 'memo' }
     : { id: 'publication-test-paper', kind: 'memo' }]]));
+  const expectedFound = {
+    ...found,
+    apartment: [{ id: 'missed-call', kind: 'memo', title: 'Missed call' }],
+  };
   const storedFindings = () => page.evaluate(() => {
     const stored = localStorage.getItem('unheld.v1');
     return stored ? (JSON.parse(stored) as { found: Record<string, unknown> }).found : null;
@@ -43,7 +47,7 @@ test('imported sealed discoveries stay stored but never render across reload and
     buffer: Buffer.from(JSON.stringify({ version: 1, found, recognitions: [] })),
   });
   await expect(page.locator('.tqw-archive__message')).toHaveText(/Imported/);
-  expect(await storedFindings()).toEqual(found);
+  expect(await storedFindings()).toEqual(expectedFound);
   for (const reload of [false, true]) {
     if (reload) await page.reload();
     for (const room of sealed) {
@@ -55,7 +59,7 @@ test('imported sealed discoveries stay stored but never render across reload and
       await expect(page.locator(`#archive [data-room="${room.id}"] .tqw-paper[data-state="found"]`)).toHaveCount(1);
     }
     await expect(page.locator('#archive .tqw-paper[data-state="found"]')).toHaveCount(rooms.filter(room => room.status === 'open').length);
-    expect(await storedFindings()).toEqual(found);
+    expect(await storedFindings()).toEqual(expectedFound);
   }
   await page.locator('#archive').getByRole('button', { name: 'Forget everything', exact: true }).click();
   await page.getByRole('dialog', { name: 'Forget everything?' }).getByRole('button', { name: 'Forget everything', exact: true }).click();
