@@ -11,6 +11,13 @@ import {
   type GreatAtriumRecordId,
   type GreatAtriumSnapshotV1,
 } from './greatAtriumProgress.ts';
+import {
+  APARTMENT_ID,
+  APARTMENT_RECORDS,
+  apartmentRecord,
+  normalizeApartmentSnapshot,
+  type ApartmentSnapshotV1,
+} from './apartmentProgress.ts';
 
 /**
  * What a visitor has found, remembered on their device only (ADR 0003, R-1). One versioned key in
@@ -46,11 +53,12 @@ export interface DiscoveryState {
 export type RoomStateScalar = string | number | boolean;
 export type RoomStateRecord = Readonly<Record<string, RoomStateScalar>>;
 export type DiscoveryRoomState = {
-  [C in ChamberId]?: C extends typeof GREAT_ATRIUM_ID ? GreatAtriumSnapshotV1 : RoomStateRecord;
+  [C in ChamberId]?: C extends typeof GREAT_ATRIUM_ID ? GreatAtriumSnapshotV1
+    : C extends typeof APARTMENT_ID ? ApartmentSnapshotV1 : RoomStateRecord;
 };
 export type RoomStatePayload<C extends ChamberId = ChamberId> = C extends typeof GREAT_ATRIUM_ID
   ? GreatAtriumSnapshotV1
-  : RoomStateRecord;
+  : C extends typeof APARTMENT_ID ? ApartmentSnapshotV1 : RoomStateRecord;
 
 export type WriteResult = 'device' | 'visit' | 'stale-epoch';
 
@@ -79,13 +87,17 @@ export interface DiscoveryStore {
   isStored(chamber: ChamberId, id: string): boolean;
   /** Reads or updates a room's small scalar payload within the same unheld.v1 document. */
   getRoomState(chamber: typeof GREAT_ATRIUM_ID): GreatAtriumSnapshotV1 | null;
-  getRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID>): RoomStateRecord | null;
-  getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | null;
-  setRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID>, value: RoomStateRecord | null): void;
+  getRoomState(chamber: typeof APARTMENT_ID): ApartmentSnapshotV1 | null;
+  getRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID | typeof APARTMENT_ID>): RoomStateRecord | null;
+  getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | ApartmentSnapshotV1 | null;
+  setRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID | typeof APARTMENT_ID>, value: RoomStateRecord | null): void;
   /** Atrium progress and its Archive projection are mirrored in one operation. */
   commitAtrium(snapshot: GreatAtriumSnapshotV1, expectedArchiveEpoch: number): WriteResult;
+  commitApartment(snapshot: ApartmentSnapshotV1, expectedArchiveEpoch: number): WriteResult;
   /** Ephemeral revision for invalidating a room visit after Archive import or Forget. */
   getArchiveEpoch(): number;
+  /** Whether the latest shared-document mirror was verified by readback. */
+  isMirrored(): boolean;
   /** One entry per open chamber except the Exchange, which shows no count, from `CHAMBERS[n].findings`. */
   counts(): readonly RoomCount[];
   /** Erases the storage key and resets to empty. */
@@ -116,6 +128,7 @@ const ARCHIVE_TITLES: Partial<Record<ChamberId, Readonly<Record<string, string>>
     'service-shoe-note': 'Portrait of a guide shoe',
     'boat-hinge-note': 'The hinge nobody ordered',
   },
+  apartment: Object.fromEntries(APARTMENT_RECORDS.map(({ id, title }) => [id, title])),
 };
 
 type Found = Partial<Record<ChamberId, readonly Finding[]>>;
@@ -182,7 +195,7 @@ function hasFinding(state: DiscoveryState, chamber: ChamberId, id: string): bool
 
 function isRoomStateRecord(chamber: ChamberId, value: unknown): value is RoomStateRecord {
   if (!isRecord(value) || Object.keys(value).length === 0 || Object.keys(value).length > 12) return false;
-  if (chamber === GREAT_ATRIUM_ID) return false;
+  if (chamber === GREAT_ATRIUM_ID || chamber === APARTMENT_ID) return false;
   for (const [key, entry] of Object.entries(value)) {
     if (!/^[a-z][a-zA-Z0-9-]{0,31}$/.test(key)) return false;
     if (typeof entry === 'string') {
@@ -244,6 +257,17 @@ function readState(text: unknown): DiscoveryState | null {
     if (!isChamberId(chamber) || !Array.isArray(list)) return null;
     const findings: Finding[] = [];
     for (const entry of list as unknown[]) {
+      if (chamber === APARTMENT_ID) {
+        // Apartment is an additive, room-owned payload. Drop malformed Apartment entries
+        // individually so they cannot invalidate unrelated Archive data.
+        if (!isFinding(entry)
+          || (Object.keys(entry).length !== 2 && Object.keys(entry).length !== 3)
+          || Object.keys(entry).some((key) => key !== 'id' && key !== 'kind' && key !== 'title')) continue;
+        const canonical = apartmentRecord(entry.id);
+        if (canonical === null || findings.some((finding) => finding.id === canonical.id)) continue;
+        findings.push({ id: canonical.id, kind: canonical.kind, title: canonical.title });
+        continue;
+      }
       if (!isFinding(entry)
         || (Object.keys(entry).length !== 2 && Object.keys(entry).length !== 3)
         || Object.keys(entry).some((key) => key !== 'id' && key !== 'kind' && key !== 'title')) return null;
@@ -279,9 +303,28 @@ function readState(text: unknown): DiscoveryState | null {
         found[chamber] = existing;
         continue;
       }
+      if (chamber === APARTMENT_ID) {
+        const localIds = (found[chamber] ?? []).map((finding) => finding.id);
+        const normalized = normalizeApartmentSnapshot(payload, localIds);
+        roomState[chamber] = normalized;
+        found[chamber] = normalized.found.flatMap((id) => {
+          const record = apartmentRecord(id);
+          return record === null ? [] : [{ id, kind: record.kind, title: record.title }];
+        });
+        continue;
+      }
       if (!isRoomStateRecord(chamber, payload)) return null;
       roomState[chamber] = payload;
     }
+  }
+
+  if ((found[APARTMENT_ID]?.length ?? 0) > 0 && roomState?.[APARTMENT_ID] === undefined) {
+    const normalized = normalizeApartmentSnapshot(null, (found[APARTMENT_ID] ?? []).map(({ id }) => id));
+    roomState = { ...roomState, [APARTMENT_ID]: normalized };
+    found[APARTMENT_ID] = normalized.found.flatMap((id) => {
+      const record = apartmentRecord(id);
+      return record === null ? [] : [{ id, kind: record.kind, title: record.title }];
+    });
   }
 
   const recognitionsRaw = raw['recognitions'];
@@ -299,7 +342,7 @@ function countsOf(state: DiscoveryState): readonly RoomCount[] {
     found: Math.min(list.filter((f) => f.kind === kind).length, total),
     total,
   });
-  return CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange' && c.id !== 'outline-room').map((c) => {
+  return CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange' && c.id !== 'outline-room' && c.id !== APARTMENT_ID).map((c) => {
     const list = state.found[c.id] ?? [];
     return {
       chamber: c.id,
@@ -364,15 +407,16 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
   }
 
   function getRoomState(chamber: typeof GREAT_ATRIUM_ID): GreatAtriumSnapshotV1 | null;
-  function getRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID>): RoomStateRecord | null;
-  function getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | null;
-  function getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | null {
+  function getRoomState(chamber: typeof APARTMENT_ID): ApartmentSnapshotV1 | null;
+  function getRoomState(chamber: Exclude<ChamberId, typeof GREAT_ATRIUM_ID | typeof APARTMENT_ID>): RoomStateRecord | null;
+  function getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | ApartmentSnapshotV1 | null;
+  function getRoomState(chamber: ChamberId): RoomStateRecord | GreatAtriumSnapshotV1 | ApartmentSnapshotV1 | null {
     if (!isChamberId(chamber)) return null;
-    return (state.roomState?.[chamber] as unknown as RoomStateRecord | GreatAtriumSnapshotV1 | undefined) ?? null;
+    return (state.roomState?.[chamber] as unknown as RoomStateRecord | GreatAtriumSnapshotV1 | ApartmentSnapshotV1 | undefined) ?? null;
   }
 
-  function setRoomState(chamber: ChamberId, value: RoomStateRecord | GreatAtriumSnapshotV1 | null): void {
-    if (!isChamberId(chamber) || chamber === GREAT_ATRIUM_ID) return;
+  function setRoomState(chamber: ChamberId, value: RoomStateRecord | GreatAtriumSnapshotV1 | ApartmentSnapshotV1 | null): void {
+    if (!isChamberId(chamber) || chamber === GREAT_ATRIUM_ID || chamber === APARTMENT_ID) return;
     if (value !== null && !isRoomStateRecord(chamber, value)) return;
     const kept = Object.entries(state.roomState ?? {}).filter(([id]) => id !== chamber);
     const roomState = Object.fromEntries(value === null ? kept : [...kept, [chamber, value]]) as DiscoveryRoomState;
@@ -402,6 +446,24 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
     return change(next) ? 'device' : 'visit';
   }
 
+  function commitApartment(snapshot: ApartmentSnapshotV1, expectedArchiveEpoch: number): WriteResult {
+    if (expectedArchiveEpoch !== archiveEpoch) return 'stale-epoch';
+    if (!isRecord(snapshot)) return 'visit';
+
+    const priorIds = (state.found[APARTMENT_ID] ?? []).map(({ id }) => id);
+    const normalized = normalizeApartmentSnapshot(snapshot, priorIds);
+    const findings: Finding[] = normalized.found.flatMap((id) => {
+      const record = apartmentRecord(id);
+      return record === null ? [] : [{ id, kind: record.kind, title: record.title }];
+    });
+    const nextFound = { ...state.found };
+    if (findings.length > 0) nextFound[APARTMENT_ID] = findings;
+    else nextFound[APARTMENT_ID] = [];
+    const next = makeState(nextFound, state.recognitions, { ...state.roomState, [APARTMENT_ID]: normalized });
+    if (JSON.stringify(next) === JSON.stringify(state)) return mirrored ? 'device' : 'visit';
+    return change(next) ? 'device' : 'visit';
+  }
+
   return {
     getState: () => state,
 
@@ -414,6 +476,7 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
 
     record(chamber, finding) {
       if (!isChamberId(chamber) || !isFinding(finding)) return;
+      if (chamber === APARTMENT_ID) return;
       const current = state.found[chamber]?.find((entry) => entry.id === finding.id);
       if (current) {
         if (current.title !== undefined || finding.title === undefined || current.kind !== finding.kind) return;
@@ -434,9 +497,12 @@ export function createDiscoveryStore(storage: StorageLike | null): DiscoveryStor
 
     getArchiveEpoch: () => archiveEpoch,
 
+    isMirrored: () => mirrored,
+
     setRoomState,
 
     commitAtrium,
+    commitApartment,
 
     counts() {
       if (counted?.state !== state) counted = { state, counts: countsOf(state) };

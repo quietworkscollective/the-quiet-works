@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CORRIDOR, LOBBY } from '../../layout.ts';
+import { BLANK_DOORS, CHAMBER_SLOTS, CORRIDOR, LOBBY } from '../../layout.ts';
+import { CHAMBER_MODULES } from '../../../chambers/registry.ts';
 import { HALL_TABLE, LOBBY_WINDOW } from '../architecture/lobbyPlan.ts';
 import { RADIATOR, RADIATOR_SLOTS } from '../fixtures.ts';
 import { DECOR_LAYOUT } from './layout.ts';
@@ -35,5 +36,23 @@ describe('corridor dressing placement', () => {
     expect(DECOR_LAYOUT.frame.position[0]).toBeGreaterThan(-(CORRIDOR.width / 2));
     expect(DECOR_LAYOUT.clock.yaw).toBe(-Math.PI / 2);
     expect(DECOR_LAYOUT.frame.yaw).toBe(Math.PI / 2);
+  });
+
+  it('stands no plant in front of a door: every door keeps a clear apron one metre deep and a leaf wider than its opening', () => {
+    const [plantWidth, , plantDepth] = manifest.models['plant-large'].dimensions;
+    const doors = [
+      ...CHAMBER_SLOTS.map((slot) => ({ key: slot.key, side: slot.side, z: slot.z, width: slot.chamber ? CHAMBER_MODULES[slot.chamber].door.width : 1 })),
+      ...BLANK_DOORS.map((door) => ({ key: door.key, side: door.side, z: door.z, width: door.spec.width })),
+    ];
+    for (const plant of DECOR_LAYOUT.plants) {
+      const [x, , z] = plant.position;
+      for (const door of doors) {
+        const sameWall = door.side === 'right' ? x > 0 : x < 0;
+        const apronHalf = door.width / 2 + 0.25;
+        const overlapsAlong = Math.abs(z - door.z) < apronHalf + plantDepth! / 2;
+        const withinApron = CORRIDOR.width / 2 - (Math.abs(x) + plantWidth! / 2) < 1;
+        expect(sameWall && overlapsAlong && withinApron, `plant at z ${z} in front of ${door.key}`).toBe(false);
+      }
+    }
   });
 });

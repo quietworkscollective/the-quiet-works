@@ -98,6 +98,7 @@ export function GameWindow({
               <p className="tqw-game__title">{GAME_WINDOW_COPY.title}</p>
             )}
             <div className="tqw-game__tools">
+              <div className="tqw-game__room-tools" />
               {onReturn ? (
                 <button type="button" className="tqw-game__tool tqw-game__tool--return" onClick={onReturn}>
                   <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

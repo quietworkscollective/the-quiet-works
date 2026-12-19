@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DOOR } from '../../../chambers/annex-codex/door.ts';
+import { DOOR as APARTMENT_DOOR } from '../../../chambers/apartment/door.ts';
 import { buildInterior } from './interior.ts';
 
 describe('Outline Room doorway proxy', () => {
@@ -21,5 +22,16 @@ describe('Outline Room doorway proxy', () => {
     const wallWashVertex = room.glow.pos.findIndex((_, index) => index % 3 === 2 && Math.abs((room.glow.pos[index] ?? 0) + 6.98) < 0.001);
     expect(wallWashVertex).toBeGreaterThanOrEqual(0);
     expect(room.glow.col[wallWashVertex - 2]).toBeGreaterThan(0.35);
+  });
+});
+
+describe('Apartment doorway proxy', () => {
+  it('keeps the floor black, removes generic glow pools, and leaves only a table edge and pendant silhouette', () => {
+    const room = buildInterior(APARTMENT_DOOR, 'apartment');
+    expect(room.glow.triangleCount).toBe(0);
+    expect(room.lamp.triangleCount).toBeGreaterThan(20);
+    expect(room.lamp.col.length).toBeGreaterThan(0);
+    expect(room.lamp.pos.slice(0, 12).filter((_, index) => index % 3 === 1)).toEqual([0, 0, 0, 0]);
+    expect(room.lamp.col.slice(0, 12)).toEqual(Array(12).fill(0));
   });
 });

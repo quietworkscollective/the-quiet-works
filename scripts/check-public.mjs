@@ -25,6 +25,13 @@ const EMAIL_ALLOWED = [
   /^info@unheld\.space$/i,
 ];
 
+const APARTMENT_RECORD_FILES = new Set([
+  'apps/web/src/chambers/apartment/contract.ts',
+  'packages/engine/src/apartmentProgress.ts',
+]);
+const APARTMENT_RECORD_DESCRIPTOR = /^\s*\{\s*id:\s*'[-\w]+'\s*,\s*kind:\s*'(?:memo|specimen|secret|line|payoff)'\s*,\s*title:\s*'[^']+'\s*,\s*token:\s*'apartment-[-\w]+'\s*\},?\s*$/;
+const APARTMENT_ARCHIVE_KIND_FIXTURE = /^\s*memo:\s*'missed-call',\s*secret:\s*'saucer-inscription',\s*payoff:\s*'a-transmission-recorded',\s*$/;
+
 /** Marks a decision only the founder can make, left in a file that will be public. */
 const PLACEHOLDER = /\{\{FOUNDER:[^}]*\}\}/;
 
@@ -38,7 +45,7 @@ const RULES = [
   { id: 'aws-access-key', pattern: /\bAKIA[0-9A-Z]{16}\b/, sample: 'AKIA' + 'ABCDEFGHIJKLMNOP' },
   { id: 'slack-token', pattern: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/, sample: 'xoxb-1234567890-abcdef' },
   { id: 'llm-api-key', pattern: /\bsk-(ant-)?[A-Za-z0-9_-]{24,}\b/, sample: `sk-ant-${'x'.repeat(30)}` },
-  { id: 'credential-assignment', pattern: /\b(api[_-]?key|secret|token|password|passwd)\b["']?\s*[:=]\s*["'][^"'\s]{12,}["']/i, sample: 'const apiKey = "abcdef0123456789xyz"' },
+  { id: 'credential-assignment', pattern: /\b(api[_-]?key|secret|token|password|passwd)\b["']?\s*[:=]\s*["']([^"'\s]{12,})["']/i, sample: 'const apiKey = "abcdef0123456789xyz"' },
   { id: 'cloud-account-id', pattern: /\baccount[_-]?id\b["']?\s*[:=]\s*["']?[0-9a-f]{32}\b/i, sample: `"account_id": "${'0a'.repeat(16)}"` },
   { id: 'local-path', pattern: /(?:\/Users\/[A-Za-z0-9._-]+\/|\/home\/[A-Za-z0-9._-]+\/|[A-Z]:\\Users\\|\/private\/tmp\/)/, sample: 'see /Users/someone/project/file.ts' },
 ];
@@ -52,6 +59,26 @@ function personalEmails(line) {
 function reportedEmails(file, line) {
   if (file === 'pnpm-lock.yaml' && /^\s+deprecated: /.test(line)) return [];
   return personalEmails(line);
+}
+
+function isSafeRecordLocator(file, line, match) {
+  const normalized = file.replaceAll('\\', '/').replace(/^\.\//, '');
+  if (match[1]?.toLowerCase() === 'token'
+    && APARTMENT_RECORD_FILES.has(normalized)
+    && /^apartment-[-\w]+$/.test(match[2] ?? '')
+    && APARTMENT_RECORD_DESCRIPTOR.test(line)) return true;
+  return normalized === 'packages/ui/src/spine/Unlocks.test.tsx'
+    && match[1]?.toLowerCase() === 'secret'
+    && match[2] === 'saucer-inscription'
+    && APARTMENT_ARCHIVE_KIND_FIXTURE.test(line);
+}
+
+function hasUnsafeCredentialAssignment(file, line, pattern) {
+  const repeated = new RegExp(pattern.source, 'gi');
+  for (const match of line.matchAll(repeated)) {
+    if (!isSafeRecordLocator(file, line, match)) return true;
+  }
+  return false;
 }
 
 function privatePathReason(file) {
@@ -213,7 +240,9 @@ function scan(files) {
     const lines = readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, index) => {
       for (const rule of RULES) {
-        if (rule.pattern.test(line)) violations.push(`${file}:${index + 1}: ${rule.id}`);
+        if (rule.id === 'credential-assignment'
+          ? hasUnsafeCredentialAssignment(file, line, rule.pattern)
+          : rule.pattern.test(line)) violations.push(`${file}:${index + 1}: ${rule.id}`);
       }
       for (const email of reportedEmails(file, line)) violations.push(`${file}:${index + 1}: personal email ${email}`);
     });

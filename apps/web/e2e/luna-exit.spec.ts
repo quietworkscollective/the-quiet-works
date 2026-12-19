@@ -69,7 +69,7 @@ test('the corridor return appears only on the current open room across every cha
     const stripReturn = page.getByRole('button', { name: 'Return to the corridor' });
     // The Tomorrow Engine, Great Atrium and Outline Room each make their own Leave the room's sole
     // exit, so the strip's return is hidden there; the Menu's return below still holds for every open room.
-    if (isOpen && (chamber.id === 'tomorrow-engine' || chamber.id === 'great-atrium' || chamber.id === 'outline-room')) await expect(stripReturn).toBeHidden();
+    if (isOpen && (chamber.id === 'apartment' || chamber.id === 'tomorrow-engine' || chamber.id === 'great-atrium' || chamber.id === 'outline-room')) await expect(stripReturn).toBeHidden();
     else if (isOpen) await expect(stripReturn).toBeVisible();
     else {
       await expect(page.locator('.tqw-chamber-host')).toHaveCount(0);

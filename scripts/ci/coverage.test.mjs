@@ -29,5 +29,12 @@ test('room suites follow release flags and authored extended paths remain visibl
     assert.match(released ? required : extended, suite);
     assert.doesNotMatch(released ? extended : required, suite);
   }
+  for (const spec of [
+    'apartment.spec.ts',
+    'apartment-access.spec.ts',
+    'apartment-archive.spec.ts',
+    'apartment-frames.spec.ts',
+    'apartment-release.spec.ts',
+  ]) assert.match(required, new RegExp(spec.replaceAll('.', '\\.')));
   assert.match(extended, /full-tier\.spec\.ts.*opens .* through its corridor door/);
 });

@@ -22,6 +22,10 @@ export default defineConfig({
     '**/round3-handover.spec.ts',
     '**/gramophone-listening.spec.ts',
     '**/apartment.spec.ts',
+    '**/apartment-access.spec.ts',
+    '**/apartment-archive.spec.ts',
+    '**/apartment-frames.spec.ts',
+    '**/apartment-release.spec.ts',
     '**/tomorrow-engine-authored.spec.ts',
     '**/tomorrow-rules.spec.ts',
     '**/tomorrow-chain.spec.ts',
@@ -42,11 +46,11 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'retain-on-failure',
-    launchOptions: { args: gpuArgs },
+    launchOptions: { args: gpuArgs, chromiumSandbox: true },
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
+    { name: 'mobile', use: { ...devices['Pixel 7'], channel: 'chrome' } },
   ],
   webServer: {
     command: `pnpm --filter @tqw/web dev --host 127.0.0.1 --port ${port} --strictPort`,

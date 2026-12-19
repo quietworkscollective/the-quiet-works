@@ -23,6 +23,7 @@ describe('opening', () => {
     expect(openingAt(SPINE_TIMING.handleTurnMs / 2).handle).toBeLessThan(1);
     expect(SWING_START_MS).toBe(SPINE_TIMING.handleTurnMs + SPINE_TIMING.latchMs);
     expect(openingAt(SWING_START_MS - 1).open).toBe(0);
+    expect(openingAt(SWING_START_MS - 1).handle).toBe(1);
     expect(openingAt(SWING_START_MS + 40).open).toBeGreaterThan(0);
   });
 

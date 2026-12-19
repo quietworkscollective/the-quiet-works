@@ -1,1107 +1,2130 @@
-"""Build the Apartment's authored stage set. Coordinates are exported into the room's +Z forward convention."""
+"""Deterministically fabricate the Apartment source model and visual review stills.
+
+Usage: blender -b --factory-startup --python-exit-code 1 --python build.py -- <source.glb>
+
+Fabrication points are runtime vectors [x, h, -d]. Every mesh is authored in its own bind frame,
+all exported object scales are positive unit scale, and the glTF exporter performs one Blender
+Z-up to glTF Y-up conversion. Atlas maps remain external and are carried by the _ATLAS attribute.
+"""
+import json
 import math
 import os
+import shutil
+import subprocess
 import sys
-from array import array
-from collections import defaultdict
 
+import bmesh
 import bpy
-from mathutils import Vector
+import gc
+import numpy as np
+from mathutils import Matrix, Quaternion, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "../../../.."))
+RIG_PATH = os.path.join(ROOT, "apps/web/src/chambers/apartment/rig.json")
+ASSET_DIR = os.path.join(ROOT, "apps/web/src/chambers/apartment/assets")
+sys.path.insert(0, os.path.join(ROOT, "scripts/blender/props"))
+from propkit import bake as prop_bake, mats
 
 
-def room_point(x, height, depth):
-    return (x, -depth, height)
+def rv(value):
+    return Vector((float(value[0]), float(value[1]), float(value[2])))
 
 
-def clear_scene():
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.delete(use_global=False)
-    for block in bpy.data.materials:
-        bpy.data.materials.remove(block)
-    for block in bpy.data.images:
-        if block.name != "Render Result":
-            bpy.data.images.remove(block)
+def bvec(runtime_value):
+    """Runtime [x,y,z] to Blender [x,y,z], with runtime up on Blender Z."""
+    return Vector((runtime_value[0], -runtime_value[2], runtime_value[1]))
 
 
-def value_noise(x, y, size, cells, seed):
-    """Small deterministic, seamless value noise for authored surface maps."""
-    px = (x / size) * cells
-    py = (y / size) * cells
-    x0 = math.floor(px)
-    y0 = math.floor(py)
-    tx = px - x0
-    ty = py - y0
-    tx = tx * tx * (3.0 - 2.0 * tx)
-    ty = ty * ty * (3.0 - 2.0 * ty)
-
-    def lattice(ix, iy):
-        raw = math.sin((ix + seed) * 127.1 + (iy + seed * 3) * 311.7) * 43758.5453
-        return (raw - math.floor(raw)) * 2.0 - 1.0
-
-    a = lattice(x0 % cells, y0 % cells)
-    b = lattice((x0 + 1) % cells, y0 % cells)
-    c = lattice(x0 % cells, (y0 + 1) % cells)
-    d = lattice((x0 + 1) % cells, (y0 + 1) % cells)
-    upper = a + (b - a) * tx
-    lower = c + (d - c) * tx
-    return upper + (lower - upper) * ty
+def rvec(blender_value):
+    """Blender [x,y,z] to runtime [x,y,z]."""
+    return Vector((blender_value[0], blender_value[2], -blender_value[1]))
 
 
-def image_texture(name, family, base):
-    size = 256 if family in ("plaster", "painted") else 128
-    image = bpy.data.images.new(name, width=size, height=size, alpha=False)
-    values = array("f")
-    for y in range(size):
-        for x in range(size):
-            if family == "plaster":
-                # Keep plaster grain tight: broad albedo noise read as cloudy patches at room scale.
-                grain = (0.002 * value_noise(x, y, size, 71, 11)
-                         + 0.004 * value_noise(x, y, size, 143, 23)
-                         + 0.006 * value_noise(x, y, size, 223, 31))
-            elif family == "painted":
-                # Painted timber has a quiet, close grain with no large repeating ripple.
-                grain = (0.003 * value_noise(x, y, size, 83, 41)
-                         + 0.004 * value_noise(x, y, size, 157, 47)
-                         + 0.004 * value_noise(x, y, size, 223, 53))
-            elif family == "walnut":
-                grain = 0.065 * math.sin(y * 0.11 + math.sin(x * 0.035) * 1.1) + 0.025 * math.sin(y * 0.42 + x * 0.013)
-            elif family == "oak":
-                grain = 0.045 * math.sin(y * 0.34 + math.sin(x * 0.11) * 1.6) + 0.018 * math.sin(y * 1.3 + x * 0.025)
-            elif family in ("linen", "woven"):
-                grain = 0.022 * math.sin(x * 1.82) + 0.02 * math.sin(y * 1.82) + 0.008 * math.sin((x + y) * 0.91)
+RUNTIME_TO_BLENDER = Matrix.Rotation(math.pi / 2, 4, "X")
+BLENDER_TO_RUNTIME = RUNTIME_TO_BLENDER.inverted()
+
+
+def quat_from_xyzw(values):
+    return Quaternion((values[3], values[0], values[1], values[2]))
+
+
+def runtime_quat_to_blender(quaternion):
+    matrix = RUNTIME_TO_BLENDER @ quaternion.to_matrix().to_4x4() @ BLENDER_TO_RUNTIME
+    return matrix.to_quaternion()
+
+
+def axis_quat(axis, degrees):
+    direction = {"X": Vector((1, 0, 0)), "Y": Vector((0, 1, 0)), "Z": Vector((0, 0, 1))}[axis]
+    return Quaternion(direction, math.radians(degrees))
+
+
+def rgb(hex_value):
+    raw = hex_value.strip("#")
+    values = [int(raw[index:index + 2], 16) / 255 for index in (0, 2, 4)]
+    return tuple(value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in values)
+
+
+def flat_material(name, colour, roughness=0.75, metallic=0.0, emission=None, emission_strength=0.0):
+    material = bpy.data.materials.new(name)
+    material.diffuse_color = (*rgb(colour), 1.0)
+    material.use_nodes = True
+    shader = material.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Base Color"].default_value = (*rgb(colour), 1.0)
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Metallic"].default_value = metallic
+    if emission:
+        socket = shader.inputs.get("Emission Color") or shader.inputs.get("Emission")
+        if socket:
+            socket.default_value = (*rgb(emission), 1.0)
+        shader.inputs["Emission Strength"].default_value = emission_strength
+    return material
+
+
+class MeshBuilder:
+    """Collect world-space parts and bake them into each node's parent-local bind frame."""
+
+    def __init__(self, name, parent, group="fittings", origin=(0, 0, 0), orientation=None,
+                 parent_origin=(0, 0, 0), parent_orientation=None):
+        self.name = name
+        self.parent = parent
+        self.group = group
+        self.origin = rv(origin)
+        self.orientation = orientation.copy() if orientation else Quaternion()
+        self.parent_origin = rv(parent_origin)
+        self.parent_orientation = parent_orientation.copy() if parent_orientation else Quaternion()
+        self.vertices = []
+        self.faces = []
+        self.materials = []
+        self.smooth_faces = set()
+        self.fabrication_transform = None
+
+    def _material_index(self, material):
+        if material not in self.materials:
+            self.materials.append(material)
+        return self.materials.index(material)
+
+    def _local(self, point):
+        point = rv(point)
+        if self.name in {"AP_Cup", "AP_Handle", "AP_CupCradle", "AP_Saucer", "AP_SaucerTilt",
+                           "AP_SaucerCarrier", "AP_PrintSaucerMark"}:
+            point.x -= 0.120
+            point.y += 0.002
+            point.z += 0.313
+        elif self.name in {"AP_PhoneRest", "AP_PhoneSleeveFrame", "AP_PhoneSleeve", "AP_Phone",
+                           "AP_PhoneScreen", "AP_PhoneButton", "AP_PhonePip", "AP_PrintPhone",
+                           "AP_PrintSleeveSlip"}:
+            point.x -= 0.076
+            point.z += 0.154
+        elif self.name in {"AP_Fridge", "AP_ListLeaf", "AP_ListCarbon", "AP_Magnet",
+                           "AP_PrintShoppingList", "AP_PrintCarbon", "AP_FridgeIndicator"}:
+            old_x, old_z = point.x, point.z
+            point.x = -1.009 - (old_z + 2.220)
+            point.z = -0.280 + (old_x + 1.700)
+            if self.name == "AP_FridgeIndicator":
+                point.x += 0.541
+                point.z -= 0.676
+        elif self.name in {"AP_Rail", "AP_RailDiffuser"}:
+            point.x += 0.330 if self.name == "AP_Rail" else 0.545
+            point.z += 2.085 if self.name == "AP_Rail" else 2.070
+        elif self.name == "AP_Sofa":
+            old_x, old_z = point.x, point.z
+            point.x = 1.500 - (old_z + 2.400)
+            point.z = -0.255 + (old_x - 1.180)
+            point.y -= 0.060
+        elif self.name in {"AP_Cushion", "AP_SeamFlap", "AP_Patch"}:
+            old_x, old_z = point.x, point.z
+            point.x = 1.450 - (old_z + 2.530)
+            point.z = 0.115 + (old_x - 1.180)
+            point.y -= 0.040
+        elif self.name in {"AP_DoorJamb", "AP_DoorLeaf", "AP_DoorLatch"}:
+            old_x, old_z = point.x, point.z
+            point.x = 1.880 - (old_z + 3.950)
+            point.z = 0.550 + (old_x + 1.515)
+        parent_local = self.parent_orientation.inverted() @ (point - self.parent_origin)
+        return self.orientation.inverted() @ (parent_local - self.origin)
+
+    def _append(self, vertices, faces, material, smooth=False):
+        slot = self._material_index(material)
+        start = len(self.vertices)
+        for point in vertices:
+            point = rv(point)
+            if self.fabrication_transform:
+                pivot, rotation = self.fabrication_transform
+                point = pivot + rotation @ (point - pivot)
+            local = self._local(point)
+            self.vertices.append(tuple(bvec(local)))
+        for face in faces:
+            indices = tuple(start + index for index in face)
+            self.faces.append((indices, slot, smooth))
+
+    def box(self, centre, size, material, bevel=0.0, smooth=False):
+        if min(size) <= 0:
+            raise ValueError(f"{self.name}: dimensions must be positive, got {size}")
+        part = bmesh.new()
+        bmesh.ops.create_cube(part, size=1.0)
+        bmesh.ops.scale(part, vec=Vector((size[0], size[2], size[1])), verts=part.verts)
+        if bevel > 0:
+            width = min(bevel, min(size) * 0.40)
+            bmesh.ops.bevel(part, geom=list(part.edges), offset=width, offset_type="OFFSET", segments=1,
+                            profile=0.5, affect="EDGES", clamp_overlap=True)
+        bmesh.ops.translate(part, vec=bvec(rv(centre)), verts=part.verts)
+        part.verts.ensure_lookup_table()
+        part.verts.index_update()
+        vertices = [rvec(vert.co) for vert in part.verts]
+        faces = [tuple(vert.index for vert in face.verts) for face in part.faces]
+        self._append(vertices, faces, material, smooth=smooth)
+        part.free()
+
+    def mesh(self, vertices, faces, material, smooth=False):
+        self._append(vertices, faces, material, smooth=smooth)
+
+    def cylinder(self, centre, radius, depth, material, axis="Y", segments=24, top_radius=None, bevel=0.0):
+        part = bmesh.new()
+        bmesh.ops.create_cone(part, cap_ends=True, cap_tris=False, segments=segments,
+                              radius1=radius, radius2=radius if top_radius is None else top_radius, depth=depth)
+        turn = {"X": Matrix.Rotation(math.pi / 2, 4, "Y"),
+                "Y": Matrix.Identity(4),
+                "Z": Matrix.Rotation(math.pi / 2, 4, "X")}[axis]
+        if bevel > 0:
+            bmesh.ops.bevel(part, geom=list(part.edges), offset=min(bevel, depth * 0.24, radius * 0.4),
+                            offset_type="OFFSET", segments=1, affect="EDGES", clamp_overlap=True)
+        bmesh.ops.transform(part, matrix=turn @ Matrix.Translation(Vector((0, 0, 0))), verts=part.verts)
+        bmesh.ops.translate(part, vec=bvec(rv(centre)), verts=part.verts)
+        part.verts.ensure_lookup_table()
+        part.verts.index_update()
+        vertices = [rvec(vert.co) for vert in part.verts]
+        faces = [tuple(vert.index for vert in face.verts) for face in part.faces]
+        self._append(vertices, faces, material, smooth=True)
+        part.free()
+
+    def rod(self, start, end, radius, material, segments=10, top_radius=None):
+        first, second = bvec(rv(start)), bvec(rv(end))
+        delta = second - first
+        if delta.length < 1e-7:
+            raise ValueError(f"{self.name}: rod endpoints must differ")
+        part = bmesh.new()
+        bmesh.ops.create_cone(part, cap_ends=True, cap_tris=False, segments=segments,
+                              radius1=radius, radius2=radius if top_radius is None else top_radius, depth=delta.length)
+        turn = delta.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        bmesh.ops.transform(part, matrix=Matrix.Translation((first + second) / 2) @ turn, verts=part.verts)
+        part.verts.ensure_lookup_table()
+        part.verts.index_update()
+        vertices = [rvec(vert.co) for vert in part.verts]
+        faces = [tuple(vert.index for vert in face.verts) for face in part.faces]
+        self._append(vertices, faces, material, smooth=True)
+        part.free()
+
+    def torus(self, centre, major, minor, material, axis="Y", major_segments=32, minor_segments=8):
+        centre = rv(centre)
+        if axis == "Y":
+            u, v = Vector((1, 0, 0)), Vector((0, 0, 1))
+        elif axis == "Z":
+            u, v = Vector((1, 0, 0)), Vector((0, 1, 0))
+        else:
+            u, v = Vector((0, 1, 0)), Vector((0, 0, 1))
+        axis_vector = {"X": Vector((1, 0, 0)), "Y": Vector((0, 1, 0)), "Z": Vector((0, 0, 1))}[axis]
+        vertices = []
+        for i in range(major_segments):
+            theta = math.tau * i / major_segments
+            radial = u * math.cos(theta) + v * math.sin(theta)
+            for j in range(minor_segments):
+                phi = math.tau * j / minor_segments
+                vertices.append(centre + radial * (major + minor * math.cos(phi)) + axis_vector * (minor * math.sin(phi)))
+        faces = []
+        for i in range(major_segments):
+            for j in range(minor_segments):
+                a = i * minor_segments + j
+                b = ((i + 1) % major_segments) * minor_segments + j
+                c = ((i + 1) % major_segments) * minor_segments + (j + 1) % minor_segments
+                d = i * minor_segments + (j + 1) % minor_segments
+                faces.append((a, d, c, b))
+        self._append(vertices, faces, material, smooth=True)
+
+    def lathe_y(self, centre, profile, material, segments=48):
+        centre = rv(centre)
+        rings = []
+        for radius, height in profile:
+            if radius <= 1e-8:
+                rings.append([centre + Vector((0, height, 0))])
             else:
-                grain = 0.008 * math.sin(x * 0.4 + y * 0.27)
-            for channel in range(3):
-                values.append(max(0.0, min(1.0, base[channel] * (1.0 + grain))))
-            values.append(1.0)
-    image.pixels.foreach_set(values)
-    image.pack()
-    return image
+                rings.append([centre + Vector((radius * math.cos(math.tau * step / segments), height,
+                                               radius * math.sin(math.tau * step / segments)))
+                              for step in range(segments)])
+        vertices = [point for ring in rings for point in ring]
+        offsets = []
+        current = 0
+        for ring in rings:
+            offsets.append(current)
+            current += len(ring)
+        faces = []
+        for row in range(len(rings) - 1):
+            low, high = rings[row], rings[row + 1]
+            for step in range(segments):
+                after = (step + 1) % segments
+                if len(low) == 1:
+                    faces.append((offsets[row], offsets[row + 1] + step, offsets[row + 1] + after))
+                elif len(high) == 1:
+                    faces.append((offsets[row] + step, offsets[row] + after, offsets[row + 1]))
+                else:
+                    faces.append((offsets[row] + step, offsets[row] + after,
+                                  offsets[row + 1] + after, offsets[row + 1] + step))
+        part = bmesh.new()
+        try:
+            built_vertices = [part.verts.new(point) for point in vertices]
+            for face in faces:
+                part.faces.new(tuple(built_vertices[index] for index in face))
+            bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
+            part.verts.ensure_lookup_table()
+            part.faces.ensure_lookup_table()
+            vertices = [vert.co.copy() for vert in part.verts]
+            faces = [tuple(vert.index for vert in face.verts) for face in part.faces]
+        finally:
+            part.free()
+        self._append(vertices, faces, material, smooth=True)
+
+    def build(self, objects, rig):
+        if not self.faces:
+            raise RuntimeError(f"Required Apartment node has no geometry: {self.name}")
+        mesh = bpy.data.meshes.new(self.name + "_Mesh")
+        mesh.from_pydata(self.vertices, [], [face for face, _slot, _smooth in self.faces])
+        mesh.materials.clear()
+        for material in self.materials:
+            mesh.materials.append(material)
+        for polygon, (_face, slot, smooth) in zip(mesh.polygons, self.faces):
+            polygon.material_index = slot
+            polygon.use_smooth = smooth
+        mesh.update()
+        obj = objects[self.name]
+        if obj.type != "MESH":
+            prior = obj
+            # Keep the replacement under a temporary name until the prior
+            # placeholder has been removed; Blender otherwise suffixes it.
+            obj = bpy.data.objects.new(self.name + "_Fabricated", mesh)
+            bpy.context.scene.collection.objects.link(obj)
+            obj.parent = prior.parent
+            obj.matrix_parent_inverse = prior.matrix_parent_inverse.copy()
+            obj.location = prior.location.copy()
+            obj.rotation_mode = prior.rotation_mode
+            if prior.rotation_mode == "QUATERNION":
+                obj.rotation_quaternion = prior.rotation_quaternion.copy()
+            else:
+                obj.rotation_euler = prior.rotation_euler.copy()
+            obj.scale = prior.scale.copy()
+            for child in list(prior.children):
+                basis, inverse = child.matrix_basis.copy(), child.matrix_parent_inverse.copy()
+                child.parent = obj
+                child.matrix_basis = basis
+                child.matrix_parent_inverse = inverse
+            bpy.data.objects.remove(prior, do_unlink=True)
+            obj.name = self.name
+            objects[self.name] = obj
+        else:
+            obj.data = mesh
+        obj.parent = objects[self.parent]
+        node_info = node_transforms(rig)[self.name]
+        obj.location = bvec(node_info["localTranslation"])
+        obj.rotation_mode = "QUATERNION"
+        obj.rotation_quaternion = runtime_quat_to_blender(node_info["localRotation"])
+        obj.scale = (1, 1, 1)
+        obj["atlasGroup"] = self.group or "plain"
+        obj["bakeRole"] = "dynamic" if is_dynamic(self.name, rig) else "static"
+        if is_dynamic(self.name, rig):
+            obj["bake"] = "dynamic"
+        target = action_target(self.name)
+        if target:
+            obj["actionTarget"] = target
+        return obj
 
 
-def surface_height(family, x, y, size):
-    if family == "plaster":
-        return (0.5 + 0.0001 * value_noise(x, y, size, 67, 59)
-                + 0.00025 * value_noise(x, y, size, 137, 61)
-                + 0.00075 * value_noise(x, y, size, 217, 63))
-    if family == "painted":
-        return 0.5 + 0.001 * value_noise(x, y, size, 73, 67) + 0.003 * value_noise(x, y, size, 157, 71)
-    if family == "walnut":
-        return 0.5 + 0.012 * math.sin(y * 0.1 + math.sin(x * 0.03)) + 0.004 * math.sin(y * 0.39 + x * 0.015)
-    if family == "woven":
-        return 0.5 + 0.0015 * (math.sin(x * 1.82) + math.sin(y * 1.82)) + 0.0005 * math.sin((x + y) * 0.91)
-    return 0.5
+def node_transforms(rig):
+    contracts = rig["modelNodes"]["parentContracts"]
+    joints = rig["pivots"]
+    fixed = rig["modelNodes"].get("nodeTransforms", {})
+    cache = {"AP_Root": {"translation": Vector((0, 0, 0)), "rotation": Quaternion()}}
+
+    def get(name):
+        if name in cache:
+            return cache[name]
+        parent = contracts.get(name, "AP_Root")
+        parent_data = get(parent)
+        if name in joints:
+            joint = joints[name]
+            local_translation = rv(joint["pivot"])
+            axis = {"X": Vector((1, 0, 0)), "Y": Vector((0, 1, 0)), "Z": Vector((0, 0, 1))}[joint["axis"]]
+            frame_rotation = quat_from_xyzw(joint.get("frameRotation", (0, 0, 0, 1)))
+            motion_rotation = Quaternion(axis, math.radians(joint["rest"])) if joint["kind"] == "rotate" else Quaternion()
+            local_rotation = frame_rotation @ motion_rotation
+        else:
+            item = fixed.get(name, {})
+            local_translation = rv(item.get("translation", (0, 0, 0)))
+            local_rotation = quat_from_xyzw(item.get("rotation", (0, 0, 0, 1)))
+        result = {
+            "translation": parent_data["translation"] + parent_data["rotation"] @ local_translation,
+            "rotation": parent_data["rotation"] @ local_rotation,
+            "localTranslation": local_translation,
+            "localRotation": local_rotation,
+        }
+        cache[name] = result
+        return result
+
+    for name in rig["modelNodes"]["required"] + rig["modelNodes"]["auxiliary"]:
+        get(name)
+    return cache
 
 
-def detail_texture(name, family, roughness, normal_strength, component):
-    size = 256 if family in ("plaster", "painted", "woven") else 128
-    image = bpy.data.images.new(name, width=size, height=size, alpha=False)
-    image.colorspace_settings.name = "Non-Color"
-    values = array("f")
-    for y in range(size):
-        for x in range(size):
-            if component == "roughness":
-                height = surface_height(family, x, y, size)
-                broad = value_noise(x, y, size, 67, 83)
-                fine = value_noise(x, y, size, 139, 89)
-                micro = value_noise(x, y, size, 219, 97)
-                spread = {"plaster": 0.006, "painted": 0.008, "walnut": 0.06, "woven": 0.08}.get(family, 0.04)
-                fine_spread = 0.018 if family == "plaster" else 0.022
-                micro_spread = 0.022 if family == "plaster" else 0.012
-                value = max(0.04, min(1.0, roughness + (height - 0.5) * 1.4 + broad * spread + fine * fine_spread + micro * micro_spread))
-                values.extend((value, value, value, 1.0))
-                continue
-            left = surface_height(family, (x - 1) % size, y, size)
-            right = surface_height(family, (x + 1) % size, y, size)
-            down = surface_height(family, x, (y - 1) % size, size)
-            up = surface_height(family, x, (y + 1) % size, size)
-            nx = -(right - left) * size * 0.5 * normal_strength
-            ny = -(up - down) * size * 0.5 * normal_strength
-            length = math.sqrt(nx * nx + ny * ny + 1.0)
-            values.extend((0.5 + 0.5 * nx / length, 0.5 + 0.5 * ny / length, 0.5 + 0.5 / length, 1.0))
-    image.pixels.foreach_set(values)
-    image.pack()
-    return image
+def is_dynamic(name, rig):
+    contracts = rig["modelNodes"]["parentContracts"]
+    dynamic = set(rig["pivots"])
+    current = name
+    while current:
+        if current in dynamic:
+            return True
+        current = contracts.get(current)
+    return False
 
 
-def surface_textures(name, family, base, roughness, normal_strength):
-    return (
-        image_texture(f"{name} albedo", family, base),
-        detail_texture(f"{name} roughness", family, roughness, normal_strength, "roughness"),
-        detail_texture(f"{name} normal", family, roughness, normal_strength, "normal"),
-    )
+def action_target(name):
+    mapping = {
+        "AP_Flap": "transmitter", "AP_Housing": "transmitter", "AP_Button": "transmitter",
+        "AP_Finger": "transmitter", "AP_Rod": "transmitter", "AP_Pawl": "transmitter",
+        "AP_Wheel": "transmitter", "AP_RecordShutter": "transmitter", "AP_Key": "bent-key",
+        "AP_RepairCover": "repair-cover", "AP_ServicePapers": "service-papers",
+        "AP_PhoneRest": "phone", "AP_Phone": "phone", "AP_BillLeaf": "bill",
+        "AP_Cup": "cup-saucer", "AP_Saucer": "cup-saucer", "AP_SaucerCarrier": "cup-saucer",
+        "AP_TablePlate": "table-plate", "AP_ServiceTag": "service-tag", "AP_Magnet": "shopping-list",
+        "AP_ListLeaf": "shopping-list", "AP_Cushion": "cushion", "AP_DoorLeaf": "door",
+    }
+    return mapping.get(name)
 
 
-def material(name, color, roughness=0.7, metallic=0.0, texture=None, alpha=1.0, emission=None, emission_strength=0.0,
-             roughness_texture=None, normal_texture=None):
-    result = bpy.data.materials.new(name)
-    result.diffuse_color = (*color, alpha)
-    result.use_nodes = True
-    nodes = result.node_tree.nodes
-    links = result.node_tree.links
+def make_materials():
+    phone_screen = flat_material("Apartment inactive phone screen", "#101312", roughness=0.78,
+                                 emission="#101312", emission_strength=1.0)
+    phone_screen_shader = phone_screen.node_tree.nodes.get("Principled BSDF")
+    if phone_screen_shader:
+        specular = phone_screen_shader.inputs.get("Specular IOR Level")
+        if specular:
+            specular.default_value = 0.06
+    materials = {
+        "oak": mats.wood("Apartment oak top", light="#6F665C", dark="#3B3732", axis="X", ring_freq=92,
+                         roughness=0.72, age=0.30, seed=141, polish=0.06, pore=0.42, relief=0.018,
+                         edge_radius=0.002, edge_lift=0.09, rough_range=(0.68, 0.76), dust=0.12,
+                         spots=[{"at": (0.03, 0.76, -0.48), "radius": (0.14, 0.025, 0.14), "strength": 0.55}]),
+        "oak_dark": mats.wood("Apartment dark oak frame", light="#514A42", dark="#2C2925", axis="Y", ring_freq=88,
+                              roughness=0.72, age=0.48, seed=142, polish=0.06, pore=0.4, relief=0.018,
+                              edge_radius=0.002, edge_lift=0.14, rough_range=(0.62, 0.84), dust=0.18),
+        "floor": mats.wood("Apartment blackened floorboards", light="#342E28", dark="#1B1917", axis="Z", ring_freq=110,
+                           roughness=0.82, age=0.48, seed=143, polish=0.01, pore=0.3, relief=0.008,
+                           edge_radius=0.001, edge_lift=0.04, rough_range=(0.72, 0.88), life=0.35, prints=0.1),
+        "plaster": mats.painted("Apartment worn plaster", color="#77776B", age=0.5, seed=148, roughness=0.92,
+                                substrate="#625F57", metal_substrate=False, chip_amount=0.05, variation=0.05,
+                                rough_range=(0.86, 0.97), dust=0.1, life=0.26, prints=0.0, edge_radius=0.001),
+        "enamel": mats.enamel("Apartment transmitter enamel", color="#292B28", chip_metal="#6D706D", age=0.20, seed=149,
+                              roughness=0.53, chip_amount=0.20, variation=0.05, scuffs=0.24, smudge=0.25,
+                              rough_range=(0.46, 0.60), rust=0.0, dust=0.05, edge_radius=0.0007),
+        "shade_outer": flat_material("Apartment pendant outer enamel", "#292A26", roughness=0.50,
+                                      metallic=0.04, emission="#292A26", emission_strength=0.15),
+        "iron": mats.lacquer("Apartment blackened steel", color="#242624", age=0.42, seed=150, roughness=0.56,
+                             under="#66645D", rub=0.2, edge_radius=0.0006, life=0.45, dust=0.05, prints=0.16),
+        "brass": mats.brass("Apartment aged brass", bright="#B9A06A", mid="#897044", dull="#665332", deep="#342B1D",
+                            age=0.40, seed=151, rough_lo=0.36, rough_hi=0.54,
+                            spots=[{"at": (-0.12, 0.80, -0.015), "radius": (0.018, 0.018, 0.018), "strength": 0.7}]),
+        "tin": mats.silver_plate("Apartment dull tinned steel", bright="#B9B5AA", mid="#918D82", dull="#66645E",
+                                 deep="#393935", age=0.42, seed=152, rough_lo=0.48, rough_hi=0.60,
+                                 rough_range=(0.48, 0.60), waviness=0.12),
+        "recess": flat_material("Apartment brushed continuous recess back", "#7E7A70", roughness=0.38, metallic=0.02),
+        "flap_inner": mats.enamel("Apartment dark enamel lid interior", color="#292B28", chip_metal="#6D706D",
+                                   age=0.28, seed=165, roughness=0.56, chip_amount=0.12, variation=0.045,
+                                   scuffs=0.28, smudge=0.18, rough_range=(0.50, 0.64), rust=0.0,
+                                   dust=0.05, edge_radius=0.0007),
+        "instruction_plate": flat_material("Apartment cream instruction plate", "#CFC3B0", roughness=0.68),
+        "steel": mats.worn_metal("Apartment rubbed steel", bright="#C9CCCB", mid="#9EA2A1", dull="#6C706F", deep="#2E3030",
+                                 age=0.44, seed=153, rough_lo=0.32, rough_hi=0.55, rough_range=(0.32, 0.55),
+                                 edge_radius=0.0005, scratches=0.3, life=0.55, dust=0.03),
+        "paper": mats.paper("Apartment handled paper", tone="#CFC3B0", age=0.24, seed=154, roughness=0.91,
+                            edge_radius=0.0003, life=0.28, dust=0.03),
+        "fabric": mats.fabric("Apartment worn upholstery", color="#45453E", age=0.38, seed=155, roughness=0.96,
+                              weave=True, weave_scale=950, fray=(0.62, 0.60, 0.53), rub_edges=0.45,
+                              mottle=0.24, relief=0.16, life=0.42, dust=0.03, edge_radius=0.002),
+        "patch": mats.fabric("Apartment replacement patch cloth", color="#575349", age=0.24, seed=156, roughness=0.97,
+                             weave=True, weave_scale=1030, fray=(0.70, 0.66, 0.55), rub_edges=0.38,
+                             mottle=0.18, relief=0.15, life=0.3, dust=0.02),
+        "cabinet": mats.painted("Apartment cabinet rail paint", color="#514E46", age=0.42, seed=157,
+                                roughness=0.68, substrate="#373632", metal_substrate=False, chip_amount=0.10,
+                                variation=0.06, scuffs=0.35, smudge=0.32, rough_range=(0.58, 0.78),
+                                life=0.4, prints=0.28, edge_radius=0.0015),
+        "door": mats.painted("Apartment brown grey door paint", color="#514C45", age=0.40, seed=158,
+                             roughness=0.70, substrate="#373632", metal_substrate=False, chip_amount=0.12,
+                             variation=0.045, scuffs=0.25, smudge=0.34, rough_range=(0.62, 0.80),
+                             life=0.35, prints=0.15, edge_radius=0.002),
+        "fridge": mats.painted("Apartment refrigerator enamel", color="#B8B3A7", age=0.30, seed=163,
+                               roughness=0.46, substrate="#4D4A43", metal_substrate=False,
+                               chip_amount=0.025, variation=0.035, rough_range=(0.38, 0.55),
+                               scuffs=0.10, smudge=0.10, life=0.22, prints=0.12, edge_radius=0.001),
+        "blue_glaze": mats.painted("Apartment blue ceramic glaze", color="#596F86", age=0.10, seed=159,
+                                    roughness=0.23, substrate="#596F86", metal_substrate=False,
+                                    chip_amount=0.018, variation=0.035, rough_range=(0.18, 0.30),
+                                    dust=0.0, life=0.22, prints=0.0, edge_radius=0.0006),
+        "ivory_glaze": mats.painted("Apartment replacement handle glaze", color="#C7BFAF", age=0.09, seed=160,
+                                     roughness=0.25, substrate="#C7BFAF", metal_substrate=False,
+                                     chip_amount=0.012, variation=0.025, rough_range=(0.19, 0.30),
+                                     dust=0.0, life=0.16, prints=0.0, edge_radius=0.0005),
+        "dark_case": mats.lacquer("Apartment phone case", color="#252623", age=0.2, seed=161, roughness=0.48,
+                                  under="#4A4942", rub=0.18, edge_radius=0.0005, life=0.22, dust=0.0, prints=0.08),
+        "carbon": flat_material("Apartment charcoal carbon copy", "#716A60", roughness=0.92),
+        "glass": flat_material("Apartment cool dark glazing", "#44515A", roughness=0.9,
+                                emission="#283842", emission_strength=0.12),
+        "screen": phone_screen,
+        "indicator": flat_material("Apartment refrigerator indicator", "#C7BFAF", roughness=0.3,
+                                   emission="#C7BFAF", emission_strength=0.28),
+        "pip": flat_material("Apartment phone standby pip", "#C7BFAF", roughness=0.3,
+                             emission="#C7BFAF", emission_strength=0.12),
+        "bulb": flat_material("Apartment opal bulb", "#D9C9AB", roughness=0.35,
+                              emission="#FFE2BD", emission_strength=0.50),
+        "lining": flat_material("Apartment warm ivory shade lining", "#CFC6B2", roughness=0.52),
+        "shade_lining_outer": flat_material("Apartment pendant lining outer wash", "#817965", roughness=0.68,
+                                             emission="#756A53", emission_strength=0.22),
+        "shade_lining_inner": flat_material("Apartment pendant lining inner wash", "#9B9079", roughness=0.61,
+                                             emission="#95886A", emission_strength=0.34),
+        "flex": flat_material("Apartment pendant braided flex", "#514E46", roughness=0.82,
+                              emission="#514E46", emission_strength=0.05),
+        "dark": flat_material("Apartment shadow black", "#0B0908", roughness=0.95),
+        "stitch": flat_material("Apartment visible repair thread", "#9A8D79", roughness=0.92),
+    }
+    recess_shader = materials["recess"].node_tree.nodes.get("Principled BSDF")
+    if recess_shader:
+        anisotropy = recess_shader.inputs.get("Anisotropic IOR Level") or recess_shader.inputs.get("Anisotropic")
+        if anisotropy:
+            anisotropy.default_value = 0.55
+        specular = recess_shader.inputs.get("Specular IOR Level")
+        if specular:
+            specular.default_value = 0.03
+        nodes = materials["recess"].node_tree.nodes
+        links = materials["recess"].node_tree.links
+        coordinates = nodes.new("ShaderNodeTexCoord")
+        mapping = nodes.new("ShaderNodeMapping")
+        mapping.inputs["Scale"].default_value = (0.45, 34.0, 34.0)
+        noise = nodes.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value = 1.0
+        noise.inputs["Detail"].default_value = 2.0
+        ramp = nodes.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].color = (*rgb("#79756B"), 1)
+        ramp.color_ramp.elements[1].color = (*rgb("#837F75"), 1)
+        roughness = nodes.new("ShaderNodeMapRange")
+        roughness.inputs["From Min"].default_value = 0.0
+        roughness.inputs["From Max"].default_value = 1.0
+        roughness.inputs["To Min"].default_value = 0.36
+        roughness.inputs["To Max"].default_value = 0.40
+        bump = nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = 0.09
+        bump.inputs["Distance"].default_value = 0.00008
+        links.new(coordinates.outputs["Generated"], mapping.inputs["Vector"])
+        links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
+        links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+        links.new(ramp.outputs["Color"], recess_shader.inputs["Base Color"])
+        links.new(noise.outputs["Fac"], roughness.inputs["Value"])
+        links.new(roughness.outputs["Result"], recess_shader.inputs["Roughness"])
+        links.new(noise.outputs["Fac"], bump.inputs["Height"])
+        links.new(bump.outputs["Normal"], recess_shader.inputs["Normal"])
+    return materials
+
+
+def make_world_transforms(objects, rig):
+    """Create empty parent nodes with the bind-pose translations recorded in rig.json."""
+    transforms = node_transforms(rig)
+    names = rig["modelNodes"]["required"] + rig["modelNodes"]["auxiliary"]
+    for name in names:
+        if name == "AP_Root":
+            continue
+        if name not in objects:
+            obj = bpy.data.objects.new(name, None)
+            bpy.context.scene.collection.objects.link(obj)
+            obj.empty_display_type = "PLAIN_AXES"
+            obj.empty_display_size = 0.01
+            objects[name] = obj
+    root = bpy.data.objects.new("AP_Root", None)
+    bpy.context.scene.collection.objects.link(root)
+    root.empty_display_type = "PLAIN_AXES"
+    root.empty_display_size = 0.025
+    root["roomSpace"] = "apartment"
+    root["coordinateUnits"] = "metres"
+    root["runtimeConversion"] = "[x, h, -d]"
+    objects["AP_Root"] = root
+    for name in names:
+        if name == "AP_Root":
+            continue
+        obj = objects[name]
+        parent = rig["modelNodes"]["parentContracts"].get(name, "AP_Root")
+        obj.parent = objects[parent]
+        obj.location = bvec(transforms[name]["localTranslation"])
+        obj.rotation_mode = "QUATERNION"
+        obj.rotation_quaternion = runtime_quat_to_blender(transforms[name]["localRotation"])
+        obj.scale = (1, 1, 1)
+        obj["bakeRole"] = "dynamic" if is_dynamic(name, rig) else "static"
+        if is_dynamic(name, rig):
+            obj["bake"] = "dynamic"
+        target = action_target(name)
+        if target:
+            obj["actionTarget"] = target
+
+
+def make_builders(rig):
+    objects = {}
+    make_world_transforms(objects, rig)
+    transforms = node_transforms(rig)
+    groups = {
+        "AP_Floor": "room", "AP_Table": "room", "AP_Apron": "room", "AP_Fridge": "room",
+        "AP_Rail": "room", "AP_Sofa": "room", "AP_Window": "room", "AP_Sill": "room", "AP_DoorJamb": "room",
+    }
+    builders = {}
+    for name in rig["modelNodes"]["required"]:
+        if name == "AP_Root":
+            continue
+        data = transforms[name]
+        parent = rig["modelNodes"]["parentContracts"].get(name, "AP_Root")
+        parent_data = transforms[parent]
+        builders[name] = MeshBuilder(name, rig["modelNodes"]["parentContracts"].get(name, "AP_Root"),
+                                     group=groups.get(name, "fittings"),
+                                     origin=data["localTranslation"], orientation=data["localRotation"],
+                                     parent_origin=parent_data["translation"],
+                                     parent_orientation=parent_data["rotation"])
+    return objects, builders
+
+
+def create_anchor_nodes(objects, rig):
+    for name, anchor in rig["anchors"].items():
+        obj = bpy.data.objects.new(name, None)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.parent = objects[anchor["parent"]]
+        obj.location = bvec(rv(anchor["position"]))
+        obj.rotation_mode = "QUATERNION"
+        obj.rotation_quaternion = (1, 0, 0, 0)
+        obj.scale = (1, 1, 1)
+        obj.empty_display_type = "SPHERE"
+        obj.empty_display_size = 0.004
+        obj["rigAnchor"] = True
+        objects[name] = obj
+
+
+def fastener(builder, centre, material, axis="Z", radius=0.0032, depth=0.0015, slot=0.0035):
+    """Small countersunk slotted screw with a dark cut and a slight head crown."""
+    point = rv(centre)
+    builder.cylinder(point, radius, depth, material, axis=axis, segments=12, top_radius=radius * 0.82,
+                     bevel=0.00025)
+    if axis == "Z":
+        builder.box(point + Vector((0, 0, depth * 0.54)), (slot, 0.00055, 0.00035), M["dark"], bevel=0.0001)
+    elif axis == "Y":
+        builder.box(point + Vector((0, depth * 0.54, 0)), (slot, 0.00035, 0.00055), M["dark"], bevel=0.0001)
+    else:
+        builder.box(point + Vector((depth * 0.54, 0, 0)), (0.00035, slot, 0.00055), M["dark"], bevel=0.0001)
+
+
+def rounded_loop(builder, centre, outer_x, outer_y, inner_x, inner_y, depth, material, axis="Z", segments=36):
+    """A thin continuous oval bow with a machined opening."""
+    centre = rv(centre)
+    vertices = []
+    count = max(16, segments)
+    for half_x, half_y in ((outer_x / 2, outer_y / 2), (inner_x / 2, inner_y / 2)):
+        for index in range(count):
+            angle = math.tau * index / count
+            offset = (half_x * math.cos(angle), half_y * math.sin(angle))
+            vertices.append(centre + (Vector((offset[0], offset[1], 0)) if axis == "Z"
+                                      else Vector((offset[0], 0, offset[1]))))
+    base_count = count * 2
+    extrusion = Vector((0, 0, depth)) if axis == "Z" else Vector((0, depth, 0))
+    vertices += [v + extrusion for v in vertices]
+    faces = []
+    for index in range(count):
+        after = (index + 1) % count
+        outer, inner = index, count + index
+        outer_after, inner_after = after, count + after
+        faces.extend(((outer, outer_after, inner_after, inner),
+                      (base_count + inner, base_count + inner_after,
+                       base_count + outer_after, base_count + outer),
+                      (outer, base_count + outer, base_count + outer_after, outer_after),
+                      (inner, inner_after, base_count + inner_after, base_count + inner)))
+    builder.mesh(vertices, faces, material, smooth=False)
+
+
+def build_room_shell(B, M):
+    floor = B["AP_Floor"]
+    board_width = 0.136
+    count = math.ceil(4.2 / board_width)
+    for index in range(count):
+        x = -2.1 + board_width * (index + 0.5)
+        material = M["floor"] if index % 4 else M["oak_dark"]
+        floor.box((x, -0.012, 0.700), (board_width - 0.002, 0.024, 3.98), material, bevel=0.00045)
+        for row in range(1, 5):
+            z = -0.55 + row * 0.78 + ((index % 3) - 1) * 0.07
+            floor.box((x, 0.0003, z), (board_width - 0.004, 0.0005, 0.0012), M["dark"])
+
+    wall = B["AP_Window"]
+    plaster = M["plaster"]
+    darkwood = M["oak_dark"]
+    # Rear and side returns carry through the full station yaw envelope.
+    wall.box((0, 1.32, 2.686), (4.16, 2.64, 0.028), plaster, bevel=0.002)
+    wall.box((-2.086, 1.32, 0.700), (0.028, 2.64, 3.94), plaster, bevel=0.002)
+    window_lo, window_hi = -0.995, 0.005
+    # Window aperture and 900 mm door swing each have real wall returns around them.
+    for lo, hi in ((-1.270, 0.100), (1.000, 2.670)):
+        wall.box((2.086, 0.54, (lo + hi) / 2), (0.028, 1.08, hi - lo), plaster, bevel=0.002)
+        wall.box((2.086, 2.325, (lo + hi) / 2), (0.028, 0.65, hi - lo), plaster, bevel=0.002)
+    wall.box((2.086, 2.365, 0.550), (0.028, 0.57, 0.900), plaster, bevel=0.002)
+    wall.box((2.086, 1.55, (-1.270 + window_lo) / 2), (0.028, 2.02, window_lo + 1.270), plaster, bevel=0.002)
+    wall.box((2.086, 1.55, (window_hi + 0.100) / 2), (0.028, 2.02, 0.100 - window_hi), plaster, bevel=0.002)
+    wall.box((2.086, 1.55, (1.000 + 2.670) / 2), (0.028, 2.02, 1.670), plaster, bevel=0.002)
+    # Low house skirting follows the wall and has a narrow eased cap.
+    wall.box((-2.03, 0.075, 0.700), (0.09, 0.15, 3.92), darkwood, bevel=0.0014)
+    wall.box((-1.98, 0.158, 0.700), (0.012, 0.018, 3.92), M["cabinet"], bevel=0.001)
+    for lo, hi in ((-1.270, 0.100), (1.000, 2.670)):
+        wall.box((2.03, 0.075, (lo + hi) / 2), (0.09, 0.15, hi - lo), darkwood, bevel=0.0014)
+        wall.box((1.98, 0.158, (lo + hi) / 2), (0.012, 0.018, hi - lo), M["cabinet"], bevel=0.001)
+    wall.box((0, 0.075, 2.652), (4.16, 0.15, 0.055), darkwood, bevel=0.0014)
+    wall.box((0, 0.158, 2.625), (4.16, 0.018, 0.012), M["cabinet"], bevel=0.001)
+    # A very dark ceiling return blocks an artificial infinite void on a full head turn.
+    wall.box((0, 2.635, 0.700), (4.16, 0.03, 3.93), M["dark"], bevel=0.001)
+
+    # Right-wall window: opaque glazing sits inside a real 100 mm reveal and timber rebate.
+    cx, cy, cz = 2.035, 1.55, -0.495
+    frame = M["oak_dark"]
+    wall.box((2.012, 1.55, cz - 0.48), (0.108, 0.90, 0.045), frame, bevel=0.002)
+    wall.box((2.012, 1.55, cz + 0.48), (0.108, 0.90, 0.045), frame, bevel=0.002)
+    wall.box((2.012, 1.105, cz), (0.108, 0.055, 0.92), frame, bevel=0.002)
+    wall.box((2.012, 1.995, cz), (0.108, 0.055, 0.92), frame, bevel=0.002)
+    wall.box((2.007, 1.55, cz), (0.012, 0.84, 0.88), M["glass"], bevel=0.0005)
+    # Two narrow mullions are timber, not luminous bars.
+    wall.box((1.998, 1.55, cz - 0.18), (0.026, 0.86, 0.018), frame, bevel=0.001)
+    wall.box((1.998, 1.55, cz + 0.18), (0.026, 0.86, 0.018), frame, bevel=0.001)
+    B["AP_Sill"].box((1.965, 1.095, cz), (0.22, 0.026, 1.10), M["oak"], bevel=0.0025)
+    B["AP_Sill"].box((1.965, 1.080, cz), (0.22, 0.012, 1.07), darkwood, bevel=0.001)
+    for z in (cz - 0.43, cz + 0.43):
+        for y in (1.14, 1.92):
+            fastener(B["AP_Window"], (1.988, y, z), M["steel"], axis="X", radius=0.0026, depth=0.001)
+
+    # House-scale interior door portal. The opening returns are distinct from the leaf.
+    jamb = B["AP_DoorJamb"]
+    jamb.box((-2.015, 1.05, -3.942), (0.12, 2.12, 0.16), darkwood, bevel=0.002)
+    jamb.box((-1.015, 1.05, -3.942), (0.10, 2.12, 0.16), darkwood, bevel=0.002)
+    jamb.box((-1.515, 2.14, -3.942), (1.10, 0.12, 0.16), darkwood, bevel=0.002)
+    for x in (-1.965, -1.065):
+        jamb.box((x, 1.05, -3.846), (0.018, 2.02, 0.018), M["door"], bevel=0.001)
+    jamb.box((-1.515, 2.09, -3.846), (0.92, 0.018, 0.018), M["door"], bevel=0.001)
+    # Strike plate, keeper throat, and screws remain visible at the latch edge.
+    jamb.box((-1.053, 1.01, -3.923), (0.012, 0.085, 0.046), M["brass"], bevel=0.0007)
+    jamb.box((-1.046, 1.01, -3.923), (0.002, 0.019, 0.012), M["dark"])
+    for y in (0.986, 1.034):
+        fastener(jamb, (-1.044, y, -3.923), M["brass"], axis="X", radius=0.0025, depth=0.0008)
+
+
+def build_table(B, M):
+    table = B["AP_Table"]
+    oak, frame = M["oak"], M["oak_dark"]
+    # Four 55 mm legs seat against a 30 mm top. Foot ends are square with only a 2 mm easing.
+    for x in (-0.6725, 0.6725):
+        for z in (-0.735, -0.065):
+            table.box((x, 0.3675, z), (0.055, 0.735, 0.055), frame, bevel=0.0018)
+            table.box((x, 0.025, z), (0.058, 0.05, 0.058), M["cabinet"], bevel=0.001)
+            fastener(table, (x, 0.738, z), M["steel"], axis="Y", radius=0.0025, depth=0.001)
+    table.box((0, 0.745, -0.4), (1.4, 0.03, 0.8), oak, bevel=0.0025)
+    # Board joins, a restrained cup ring and a few forearm-polished grain breaks.
+    for x in (-0.46, 0.0, 0.46):
+        table.box((x, 0.76025, -0.4), (0.0008, 0.00035, 0.72), frame)
+    # A broken cup ring lives in the grain rather than reading as a perfect stamped circle.
+    for index in range(7):
+        angle = math.radians(18 + index * 42)
+        first = Vector((-0.055, 0.7605, -0.525)) + Vector((math.cos(angle), 0, math.sin(angle))) * 0.047
+        second = Vector((-0.055, 0.7605, -0.525)) + Vector((math.cos(angle + math.radians(24)), 0,
+                                                            math.sin(angle + math.radians(24)))) * 0.047
+        table.rod(first, second, 0.00045, frame, segments=5)
+    table.rod((-0.47, 0.7604, -0.16), (-0.34, 0.7604, -0.158), 0.00028, frame, segments=5)
+    table.rod((0.28, 0.7604, -0.62), (0.38, 0.7604, -0.625), 0.00025, frame, segments=5)
+    # Separate 195 mm apron members keep the table's four-sided structure continuous.
+    apron = B["AP_Apron"]
+    for x in (-0.66, 0.66):
+        apron.box((x, 0.6375, -0.4), (0.08, 0.195, 0.70), frame, bevel=0.0016)
+    apron.box((0, 0.6375, -0.796), (1.30, 0.195, 0.045), frame, bevel=0.0016)
+    apron.box((0, 0.6375, 0.010), (1.30, 0.195, 0.035), frame, bevel=0.0016)
+    # The tabletop now carries a compact plate beside the desk transmitter.
+    for x in (-0.575, -0.305, 0.305, 0.575):
+        for y in (0.566, 0.728):
+            fastener(apron, (x, y, 0.028), M["steel"], axis="Z", radius=0.0027, depth=0.001)
+    # The plate rests on a 15 degree reading wedge and keeps its real pin and two fixings.
+    plate = B["AP_TablePlate"]
+    origin = (-0.42, 0.761, -0.14)
+    right, up, normal = (1, 0, 0), (0, math.sin(math.radians(15)), -math.cos(math.radians(15))), \
+                        (0, math.cos(math.radians(15)), math.sin(math.radians(15)))
+    plane_prism(plate, origin, right, up, normal, 0.260, 0.042, 0.0012, M["brass"])
+    plane_prism(plate, Vector(origin) + Vector(normal) * 0.0008, right, up, normal,
+                0.244, 0.0010, 0.0003, M["dark"])
+    hinge_first = Vector(origin) - Vector(right) * 0.130 + Vector(up) * 0.021
+    hinge_last = Vector(origin) + Vector(right) * 0.130 + Vector(up) * 0.021
+    plate.rod(hinge_first, hinge_last, 0.0014, M["steel"], segments=12)
+    for offset in (-0.112, 0.112):
+        fastener(plate, Vector(origin) + Vector(right) * offset + Vector(up) * 0.016 + Vector(normal) * 0.001,
+                 M["brass"], axis="Y", radius=0.0022, depth=0.0008)
+
+
+PANEL_ANGLE = math.radians(35)
+PANEL_CENTRE = Vector((-0.12, 0.800, -0.16))
+PANEL_RIGHT = Vector((1, 0, 0))
+PANEL_UP = Vector((0, math.sin(PANEL_ANGLE), -math.cos(PANEL_ANGLE)))
+PANEL_NORMAL = Vector((0, math.cos(PANEL_ANGLE), math.sin(PANEL_ANGLE)))
+TIN_MARK_RIGHT = Vector((0.548445514, 0, 0.836186294))
+TIN_MARK_UP = Vector((0.419174498, 0.865277489, -0.274932004))
+TIN_MARK_NORMAL = TIN_MARK_RIGHT.cross(TIN_MARK_UP)
+
+
+def panel_point(u, v, depth=0.0):
+    return PANEL_CENTRE + PANEL_RIGHT * u + PANEL_UP * v + PANEL_NORMAL * depth
+
+
+def plane_prism(builder, centre, right, up, normal, width, height, depth, material):
+    """Build a small closed rectangular plate in an authored orthogonal plane."""
+    centre, right, up, normal = map(Vector, (centre, right, up, normal))
+    corners = [(-width / 2, -height / 2), (width / 2, -height / 2),
+               (width / 2, height / 2), (-width / 2, height / 2)]
+    front = [centre + right * x + up * y + normal * (depth / 2) for x, y in corners]
+    back = [centre + right * x + up * y - normal * (depth / 2) for x, y in corners]
+    vertices = front + back
+    faces = [(0, 1, 2, 3), (7, 6, 5, 4)]
+    faces.extend((index, (index + 1) % 4, (index + 1) % 4 + 4, index + 4) for index in range(4))
+    builder.mesh(vertices, faces, material)
+
+
+def plane_polygon(builder, points, normal, depth, material, offset=0.0):
+    """Extrude a 2D polygon along an arbitrary face normal."""
+    if len(points) < 3 or depth <= 0:
+        raise ValueError("A plane polygon needs three points and positive thickness")
+    normal = Vector(normal)
+    front = [panel_point(u, v, offset + depth) for u, v in points]
+    back = [panel_point(u, v, offset) for u, v in points]
+    count = len(points)
+    faces = [tuple(range(count)), tuple(reversed(range(count, count * 2)))]
+    faces.extend((index, (index + 1) % count, (index + 1) % count + count, index + count)
+                 for index in range(count))
+    builder.mesh(front + back, faces, material)
+
+
+def panel_cylinder(builder, u, v, radius, depth, material, segments=32, offset=0.0):
+    """Build a cylinder whose axis is perpendicular to the transmitter's reading panel."""
+    centre = panel_point(u, v, offset)
+    lower, upper = [], []
+    for index in range(segments):
+        angle = math.tau * index / segments
+        point = centre + PANEL_RIGHT * (radius * math.cos(angle)) + PANEL_UP * (radius * math.sin(angle))
+        lower.append(point - PANEL_NORMAL * (depth / 2))
+        upper.append(point + PANEL_NORMAL * (depth / 2))
+    faces = [tuple(reversed(range(segments))), tuple(range(segments, segments * 2))]
+    faces.extend((index, (index + 1) % segments, (index + 1) % segments + segments,
+                  index + segments) for index in range(segments))
+    builder.mesh(lower + upper, faces, material, smooth=True)
+
+
+def panel_line(builder, first, second, radius, material, offset=0.0, segments=8):
+    builder.rod(panel_point(first[0], first[1], offset), panel_point(second[0], second[1], offset),
+                radius, material, segments=segments)
+
+
+def build_kitchen(B, M):
+    fridge = B["AP_Fridge"]
+    enamel = M["cabinet"]
+    dark = M["iron"]
+    # 550 x 600 x 1550 mm cabinet, with skin, rolled door edges, gasket and service-side return.
+    fridge.box((-1.70, 0.785, -2.22), (0.60, 1.55, 0.55), M["cabinet"], bevel=0.003)
+    fridge.box((-1.386, 0.79, -2.22), (0.018, 1.49, 0.535), M["fridge"], bevel=0.002)
+    fridge.box((-1.373, 0.79, -2.22), (0.004, 1.43, 0.49), dark, bevel=0.001)
+    fridge.box((-1.366, 0.79, -2.22), (0.006, 1.40, 0.47), M["fridge"], bevel=0.0015)
+    # Door gasket is a compressible dark line seated behind the skin.
+    for z in (-2.475, -1.965):
+        fridge.box((-1.358, 0.79, z), (0.006, 1.43, 0.008), M["dark"], bevel=0.001)
+    for y in (0.075, 1.505):
+        fridge.box((-1.358, y, -2.22), (0.006, 0.008, 0.50), M["dark"], bevel=0.001)
+    # Handle has a standoff and thumb-polished grasp zone, not a badge or molded block.
+    for y in (0.92, 1.36):
+        fridge.cylinder((-1.343, y, -2.004), 0.006, 0.022, M["steel"], axis="X", segments=12)
+        fastener(fridge, (-1.329, y, -2.004), M["steel"], axis="X", radius=0.003, depth=0.001)
+    fridge.rod((-1.324, 0.94, -2.004), (-1.324, 1.34, -2.004), 0.004, M["steel"], segments=12)
+    fridge.box((-1.32, 0.026, -2.22), (0.60, 0.052, 0.55), dark, bevel=0.002)
+    fridge.box((-1.31, 1.55, -2.22), (0.62, 0.018, 0.56), M["tin"], bevel=0.001)
+
+    # The carbon lies on the enamel, the original lies on the carbon, and the keeper overlaps both.
+    magnet = B["AP_Magnet"]
+    magnet.cylinder((-1.354, 1.335, -2.19), 0.0025, 0.005, M["iron"], axis="X", segments=12)
+    magnet.box((-1.354, 1.335, -2.205), (0.005, 0.018, 0.030), M["iron"], bevel=0.0006)
+    for y in (1.329, 1.341):
+        fastener(magnet, (-1.3513, y, -2.205), M["steel"], axis="X", radius=0.0012, depth=0.0004)
+    carbon = B["AP_ListCarbon"]
+    carbon.box((-1.362875, 1.245, -2.22), (0.00025, 0.110, 0.100), M["carbon"], bevel=0.0003)
+    original = B["AP_ListLeaf"]
+    original.box((-1.3625, 1.265, -2.22), (0.00022, 0.150, 0.100), M["paper"], bevel=0.00025)
+    # A full-height folded edge carries alternating knuckles on a real vertical pin.
+    fridge.box((-1.3605, 1.265, -2.17), (0.005, 0.150, 0.006), M["steel"], bevel=0.0005)
+    for y in (1.21, 1.32):
+        fridge.cylinder((-1.359, y, -2.17), 0.002, 0.024, M["steel"], axis="Y", segments=16)
+    fridge.rod((-1.359, 1.19, -2.17), (-1.359, 1.34, -2.17), 0.0008, M["steel"], segments=12)
+    original.box((-1.3615, 1.265, -2.17), (0.001, 0.150, 0.004), M["steel"], bevel=0.0003)
+    original.cylinder((-1.359, 1.265, -2.17), 0.002, 0.060, M["steel"], axis="Y", segments=16)
+    # Indicator lens: an 8 mm warm neutral emitter on the near upper return.
+    indicator = B["AP_FridgeIndicator"]
+    indicator.cylinder((-1.324, 1.468, -1.954), 0.004, 0.002, M["indicator"], axis="X", segments=24)
+    indicator.cylinder((-1.327, 1.468, -1.954), 0.0045, 0.001, M["dark"], axis="X", segments=24)
+
+    rail = B["AP_Rail"]
+    rail.box((-1.48, 1.445, -1.72), (0.70, 0.075, 0.030), M["oak_dark"], bevel=0.0018)
+    for x in (-1.80, -1.16):
+        rail.box((x, 1.405, -1.72), (0.018, 0.075, 0.040), M["cabinet"], bevel=0.001)
+        fastener(rail, (x, 1.447, -1.699), M["steel"], axis="Z", radius=0.0025, depth=0.0007)
+    # Recessed 220 x 20 x 18 mm practical, screened on the visitor-facing side.
+    rail.box((-1.48, 1.403, -1.72), (0.22, 0.018, 0.020), M["iron"], bevel=0.001)
+    rail.box((-1.48, 1.397, -1.72), (0.19, 0.003, 0.010), M["lining"], bevel=0.0008)
+    B["AP_RailDiffuser"].box((-1.48, 1.397, -1.72), (0.19, 0.002, 0.009), M["lining"], bevel=0.0004)
+
+
+def build_soft_furnishings(B, M):
+    sofa = B["AP_Sofa"]
+    wood, fabric, patch = M["oak_dark"], M["fabric"], M["patch"]
+    # Sofa is a supported frame with a compressed seat, separate back, welt and worn arms.
+    for x in (0.52, 1.84):
+        for z in (-2.72, -2.08):
+            sofa.box((x, 0.19, z), (0.055, 0.38, 0.055), wood, bevel=0.0016)
+    sofa.box((1.18, 0.34, -2.40), (1.40, 0.10, 0.67), wood, bevel=0.002)
+    sofa.box((1.18, 0.435, -2.40), (1.36, 0.11, 0.64), fabric, bevel=0.007)
+    sofa.box((1.18, 0.605, -2.77), (1.38, 0.35, 0.15), fabric, bevel=0.009)
+    sofa.box((1.18, 0.45, -2.79), (1.38, 0.10, 0.15), wood, bevel=0.002)
+    for x in (0.49, 1.87):
+        sofa.box((x, 0.56, -2.40), (0.16, 0.28, 0.72), wood, bevel=0.003)
+        sofa.box((x, 0.701, -2.40), (0.155, 0.045, 0.68), fabric, bevel=0.004)
+        sofa.box((x, 0.719, -2.40), (0.112, 0.005, 0.61), M["stitch"], bevel=0.001)
+    # Seat channels and an understated piping line interrupt the inflated-box silhouette.
+    for x in (0.82, 1.18, 1.54):
+        sofa.rod((x, 0.489, -2.69), (x, 0.489, -2.15), 0.0011, M["stitch"], segments=6)
+    for x in (0.55, 1.81):
+        for y in (0.46, 0.82, 1.02):
+            sofa.box((x, y, -2.689), (0.03, 0.035, 0.003), wood, bevel=0.001)
+    # Cushion top is a shallow crown pressed down at the four support corners.
+    cushion = B["AP_Cushion"]
+    cx, back_z = 1.18, -2.32
+    width, depth = 0.42, 0.42
+    divisions = 12
+    x_coords = [-width / 2 + width * index / divisions for index in range(divisions + 1)]
+    z_coords = [-depth + depth * index / divisions for index in range(divisions + 1)]
+    vertices = []
+    for zi, zoff in enumerate(z_coords):
+        for xi, xoff in enumerate(x_coords):
+            u, v = xi / divisions, zi / divisions
+            edge = min(u, 1 - u, v, 1 - v)
+            crown = 0.014 * math.sin(math.pi * u) ** 0.65 * math.sin(math.pi * v) ** 0.65
+            crown *= min(1.0, edge / 0.10)
+            seam_sag = 0.002 * math.sin((xi + 1) * 1.7 + zi * 0.8) * min(1.0, edge / 0.08)
+            vertices.append((cx + xoff, 0.546 + crown + seam_sag, back_z + zoff))
+    faces = []
+    stride = divisions + 1
+    for zi in range(divisions):
+        for xi in range(divisions):
+            a = zi * stride + xi
+            faces.append((a, a + 1, a + stride + 1, a + stride))
+    bottom_offset = len(vertices)
+    for zi, zoff in enumerate(z_coords):
+        for xi, xoff in enumerate(x_coords):
+            vertices.append((cx + xoff, 0.470, back_z + zoff))
+    for zi in range(divisions):
+        for xi in range(divisions):
+            a = bottom_offset + zi * stride + xi
+            faces.append((a, a + stride, a + stride + 1, a + 1))
+    for xi in range(divisions):
+        faces.append((xi, xi + 1, bottom_offset + xi + 1, bottom_offset + xi))
+        a = divisions * stride + xi
+        faces.append((a, bottom_offset + a, bottom_offset + a + 1, a + 1))
+    for zi in range(divisions):
+        a = zi * stride
+        faces.append((a, bottom_offset + a, bottom_offset + a + stride, a + stride))
+        a = zi * stride + divisions
+        faces.append((a, a + stride, bottom_offset + a + stride, bottom_offset + a))
+    cushion.mesh(vertices, faces, fabric, smooth=True)
+    # Welt is slightly inset; seams and individual stitches establish actual sewing.
+    for sign in (-1, 1):
+        x = cx + sign * 0.205
+        cushion.rod((x, 0.478, back_z - 0.39), (x, 0.478, back_z - 0.025), 0.0016, M["stitch"], segments=6)
+    for z in [back_z - 0.39 + index * 0.0036 for index in range(33)]:
+        cushion.rod((cx - 0.208, 0.483, z), (cx - 0.200, 0.485, z + 0.001), 0.00038, M["stitch"], segments=5)
+        cushion.rod((cx + 0.200, 0.485, z + 0.001), (cx + 0.208, 0.483, z), 0.00038, M["stitch"], segments=5)
+    # Seam flap is an actual cut-and-folded strip, with the patch underneath and stitched through it.
+    seam = B["AP_SeamFlap"]
+    seam.box((1.275, 0.562, -2.325), (0.12, 0.0012, 0.045), fabric, bevel=0.0004)
+    B["AP_Patch"].box((1.275, 0.558, -2.335), (0.070, 0.0010, 0.045), patch, bevel=0.00045)
+    for x in (1.242, 1.308):
+        for z in [-2.354 + index * 0.0035 for index in range(13)]:
+            B["AP_Patch"].rod((x - 0.0018, 0.559, z), (x + 0.0018, 0.559, z), 0.00035, M["stitch"], segments=5)
+    for x in (1.215, 1.335):
+        seam.rod((x, 0.563, -2.347), (x, 0.563, -2.305), 0.00045, M["stitch"], segments=5)
+    # Local welt knots compress against the seat; these are support points, not decorative studs.
+    for x in (cx - 0.16, cx + 0.16):
+        for z in (-2.63, -2.43):
+            sofa.cylinder((x, 0.493, z), 0.004, 0.001, M["dark"], axis="Y", segments=8)
+
+
+def build_phone_bill_and_plate(B, M):
+    table = B["AP_Table"]
+    rest = B["AP_PhoneRest"]
+    # Rest is a thin stamped carrier with two pads, a hinge pin, hard stop and a bottom retaining lip.
+    rest.box((0.176, 0.7615, -0.319), (0.084, 0.003, 0.158), M["iron"], bevel=0.0012)
+    rest.box((0.176, 0.7645, -0.245), (0.084, 0.006, 0.008), M["steel"], bevel=0.001)
+    for x in (0.141, 0.211):
+        rest.box((x, 0.764, -0.318), (0.006, 0.003, 0.145), M["dark"], bevel=0.001)
+        rest.box((x, 0.761, -0.244), (0.007, 0.007, 0.014), M["steel"], bevel=0.001)
+    rest.rod((0.134, 0.762, -0.245), (0.218, 0.762, -0.245), 0.002, M["steel"], segments=12)
+    for x in (0.138, 0.214):
+        rest.box((x, 0.770, -0.235), (0.012, 0.022, 0.004), M["iron"], bevel=0.001)
+    # The handset is 76 x 152 x 9 mm, with a hard case, glass face and restrained rolled rim.
+    phone = B["AP_Phone"]
+    phone.box((0.176, 0.767, -0.319), (0.076, 0.009, 0.152), M["dark_case"], bevel=0.0025)
+    # Side switch is an independent spring-return node.
+    B["AP_PhoneButton"].box((0.2125, 0.772, -0.307), (0.0012, 0.004, 0.013), M["steel"], bevel=0.0005)
+    B["AP_PhonePip"].cylinder((0.201, 0.773, -0.382), 0.0022, 0.0006, M["pip"], axis="Y", segments=16)
+    # Sleeve is a folded paper textile, attached at the rest and caught by a thin spring clip.
+    sleeve = B["AP_PhoneSleeve"]
+    sleeve.box((0.176, 0.761, -0.266), (0.075, 0.00035, 0.105), M["paper"], bevel=0.0004)
+    sleeve.box((0.176, 0.762, -0.213), (0.075, 0.0010, 0.003), M["steel"], bevel=0.0005)
+    for x in (0.148, 0.204):
+        fastener(sleeve, (x, 0.763, -0.214), M["steel"], axis="Y", radius=0.0015, depth=0.0005)
+    # Bill sheet has a shallow real fold, two field boxes and a spring clip with separated jaws.
+    bill = B["AP_BillLeaf"]
+    bill.box((-0.620, 0.7605, -0.205), (0.148, 0.00035, 0.105), M["paper"], bevel=0.0003)
+    bill.box((-0.620, 0.7605, -0.095), (0.148, 0.00035, 0.105), M["paper"], bevel=0.0003)
+    bill.box((-0.620, 0.7608, -0.150), (0.148, 0.0003, 0.001), M["steel"], bevel=0.0002)
+    bill.box((-0.670, 0.7608, -0.207), (0.050, 0.0003, 0.020), M["paper"], bevel=0.0004)
+    bill.box((-0.570, 0.7608, -0.096), (0.050, 0.0003, 0.020), M["paper"], bevel=0.0004)
+    clip = B["AP_BillClip"]
+    clip.box((-0.620, 0.763, -0.150), (0.026, 0.004, 0.010), M["steel"], bevel=0.001)
+    for x in (-0.629, -0.611):
+        clip.rod((x, 0.763, -0.147), (x, 0.7605, -0.147), 0.0012, M["steel"], segments=8)
+        fastener(clip, (x, 0.766, -0.151), M["steel"], axis="Y", radius=0.0014, depth=0.0005)
+    # A fixed saucer instruction is clipped at its own fold, not printed on the tabletop.
+    note = B["AP_SaucerNote"]
+    note.box((0.415, 0.761, -0.786), (0.135, 0.00035, 0.085), M["paper"], bevel=0.0003)
+    note.box((0.415, 0.762, -0.744), (0.030, 0.002, 0.012), M["steel"], bevel=0.0007)
+    note.rod((0.400, 0.762, -0.744), (0.430, 0.762, -0.744), 0.001, M["steel"], segments=8)
+    for x in (0.402, 0.428):
+        fastener(note, (x, 0.763, -0.744), M["steel"], axis="Y", radius=0.0012, depth=0.00045)
+
+
+def build_cup_set(B, M):
+    cup = B["AP_Cup"]
+    centre = Vector((0.520, 0.764, -0.613))
+    # A hollow 3.5 mm wall with a real rim and foot ring.
+    cup.lathe_y(centre, [
+        (0.031, 0.002), (0.037, 0.004), (0.041, 0.008), (0.043, 0.014),
+        (0.044, 0.065), (0.045, 0.079), (0.044, 0.082),
+        (0.041, 0.081), (0.0405, 0.076), (0.0375, 0.019),
+        (0.034, 0.009), (0.027, 0.005), (0.0, 0.005), (0.031, 0.002)
+    ], M["blue_glaze"], segments=48)
+    cup.torus((0.520, 0.769, -0.613), 0.032, 0.002, M["ivory_glaze"], axis="Y", major_segments=48, minor_segments=8)
+    # Separate pale replacement handle, two glazed pads, and the visible repair seam.
+    handle = B["AP_Handle"]
+    points = [
+        (0.561, 0.822, -0.613), (0.586, 0.821, -0.613), (0.601, 0.809, -0.613),
+        (0.603, 0.791, -0.613), (0.593, 0.773, -0.613), (0.573, 0.770, -0.613),
+        (0.561, 0.781, -0.613)
+    ]
+    for first, second in zip(points, points[1:]):
+        handle.rod(first, second, 0.0038, M["ivory_glaze"], segments=10)
+    handle.cylinder((0.561, 0.822, -0.613), 0.006, 0.002, M["ivory_glaze"], axis="X", segments=20)
+    handle.cylinder((0.561, 0.781, -0.613), 0.006, 0.002, M["ivory_glaze"], axis="X", segments=20)
+    handle.rod((0.560, 0.819, -0.613), (0.563, 0.817, -0.613), 0.00055, M["steel"], segments=5)
+
+    tilt = B["AP_SaucerTilt"]
+    # Far-edge hinge ears and a real pin carry the rotating and tilting bearing stack.
+    for x in (0.468, 0.572):
+        tilt.box((x, 0.762, -0.665), (0.014, 0.012, 0.024), M["iron"], bevel=0.001)
+        fastener(tilt, (x, 0.769, -0.665), M["steel"], axis="Y", radius=0.0025, depth=0.0007)
+    carrier = B["AP_SaucerCarrier"]
+    carrier.torus((0.520, 0.764, -0.613), 0.047, 0.004, M["iron"], axis="Y", major_segments=40, minor_segments=10)
+    for theta in range(0, 360, 120):
+        a = math.radians(theta)
+        x, z = 0.520 + math.cos(a) * 0.036, -0.613 + math.sin(a) * 0.036
+        carrier.cylinder((x, 0.7625, z), 0.0035, 0.003, M["fabric"], axis="Y", segments=16)
+
+    saucer = B["AP_Saucer"]
+    saucer.lathe_y((0.520, 0.764, -0.613), [
+        (0.0, 0.000), (0.034, 0.000), (0.043, 0.003), (0.070, 0.009),
+        (0.076, 0.014), (0.0775, 0.018), (0.075, 0.018), (0.070, 0.013),
+        (0.041, 0.007), (0.034, 0.004), (0.0, 0.004)
+    ], M["ivory_glaze"], segments=64)
+    saucer.torus((0.520, 0.780, -0.613), 0.075, 0.0013, M["blue_glaze"], axis="Y", major_segments=64, minor_segments=8)
+    saucer.torus((0.520, 0.766, -0.613), 0.038, 0.002, M["ivory_glaze"], axis="Y", major_segments=48, minor_segments=8)
+    # Three-point cradle leaves the saucer clear while retaining the cup by its foot and lower wall.
+    cradle = B["AP_CupCradle"]
+    for theta in (210, 330, 90):
+        angle = math.radians(theta)
+        x, z = 0.520 + math.cos(angle) * 0.043, -0.613 + math.sin(angle) * 0.043
+        foot_x = 0.520 + math.cos(angle) * 0.030
+        foot_z = -0.613 + math.sin(angle) * 0.030
+        cradle.rod((foot_x, 0.765, foot_z), (x, 0.798, z), 0.0018, M["iron"], segments=8)
+        cradle.cylinder((x, 0.797, z), 0.004, 0.005, M["fabric"], axis="Y", segments=12)
+        cradle.cylinder((foot_x, 0.765, foot_z), 0.004, 0.004, M["fabric"], axis="Y", segments=12)
+
+
+def prism_xy(builder, points, z0, z1, material):
+    """Extrude one non-self-intersecting polygon along the visitor axis."""
+    if len(points) < 3 or z1 <= z0:
+        raise ValueError("A prism needs three points and positive thickness")
+    count = len(points)
+    vertices = [(x, y, z0) for x, y in points] + [(x, y, z1) for x, y in points]
+    faces = [tuple(reversed(range(count))), tuple(range(count, count * 2))]
+    faces.extend((index, (index + 1) % count, (index + 1) % count + count, index + count)
+                 for index in range(count))
+    builder.mesh(vertices, faces, material)
+
+
+def build_transmitter(B, M):
+    housing = B["AP_Housing"]
+    # Four brass feet stand the 300 x 200 x 85 mm desk unit directly on the tabletop.
+    for x in (-0.235, -0.005):
+        for z in (-0.235, -0.085):
+            housing.cylinder((x, 0.7625, z), 0.006, 0.005, M["brass"], axis="Y", segments=20, bevel=0.0005)
+            housing.cylinder((x, 0.7655, z), 0.0035, 0.002, M["steel"], axis="Y", segments=16)
+    # Folded enamel shell: base, two sides and front and rear walls leave the lid opening clear.
+    housing.box((-0.12, 0.768, -0.16), (0.300, 0.006, 0.200), M["iron"], bevel=0.001)
+    for x in (-0.267, 0.027):
+        housing.box((x, 0.792, -0.16), (0.006, 0.060, 0.200), M["enamel"], bevel=0.001)
+    for z in (-0.063, -0.257):
+        housing.box((-0.12, 0.792, z), (0.300, 0.060, 0.006), M["enamel"], bevel=0.001)
+    # The 35 degree reading panel faces up and toward the visitor inside the open top.
+    # Four folded panel fields leave the 145 x 24 mm recess open through the deck.
+    recess_left, recess_right = -0.0375, 0.1075
+    recess_bottom, recess_top = -0.007, 0.017
+    panel_left, panel_right = -0.143, 0.143
+    panel_bottom, panel_top = -0.077, 0.077
+    for left, right in ((panel_left, recess_left), (recess_right, panel_right)):
+        plane_prism(housing, panel_point((left + right) / 2, 0), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                    right - left, panel_top - panel_bottom, 0.003, M["iron"])
+    for bottom, top in ((panel_bottom, recess_bottom), (recess_top, panel_top)):
+        plane_prism(housing, panel_point(0, (bottom + top) / 2), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                    panel_right - panel_left, top - bottom, 0.003, M["iron"])
+    for u in (-0.142, 0.142):
+        plane_prism(housing, panel_point(u, 0, 0.002), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                    0.004, 0.154, 0.002, M["enamel"])
+    for v in (-0.075, 0.075):
+        plane_prism(housing, panel_point(0, v, 0.002), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                    0.286, 0.004, 0.002, M["enamel"])
+
+    # A boxed 22 mm pressed-steel lid keeps the same dark enamel on both faces.
+    flap = B["AP_Flap"]
+    flap.box((-0.12, 0.8454, -0.16), (0.300, 0.0012, 0.200), M["enamel"], bevel=0.0007)
+    flap.box((-0.12, 0.8246, -0.16), (0.294, 0.0012, 0.194), M["flap_inner"], bevel=0.0005)
+    for x in (-0.2685, 0.0285):
+        flap.box((x, 0.835, -0.16), (0.003, 0.0196, 0.200), M["enamel"], bevel=0.0006)
+    for z in (-0.2585, -0.0615):
+        flap.box((-0.12, 0.835, z), (0.294, 0.0196, 0.003), M["enamel"], bevel=0.0006)
+    flap.rod((-0.270, 0.845, -0.260), (0.030, 0.845, -0.260), 0.0025, M["steel"], segments=24)
+    for x in (-0.240, -0.180, -0.120, -0.060, 0.000):
+        flap.cylinder((x, 0.845, -0.260), 0.0038, 0.038, M["steel"], axis="X", segments=16)
+
+    # A small riveted plate and clipped paper leaves sit on the dark inner shell.
+    flap.box((-0.12, 0.8235, -0.235), (0.090, 0.0010, 0.050), M["instruction_plate"], bevel=0.001)
+    for x in (-0.158, -0.082):
+        for z in (-0.254, -0.216):
+            fastener(flap, (x, 0.8228, z), M["steel"], axis="Y", radius=0.0022, depth=0.0005)
+    for z, width in ((-0.230, 0.050), (-0.239, 0.061), (-0.247, 0.042)):
+        flap.box((-0.12, 0.82315, z), (width, 0.00025, 0.0007), M["iron"])
+
+    # The dark steel quadrant strips fold flat inside the shell when it is closed.
+    for sign, name in ((-1, "AP_StayL"), (1, "AP_StayR")):
+        stay = B[name]
+        x = -0.248 if sign < 0 else 0.008
+        stay.box((x, 0.821, -0.164), (0.012, 0.001, 0.180), M["iron"], bevel=0.0004)
+        stay.box((x, 0.821, -0.250), (0.012, 0.001, 0.012), M["iron"], bevel=0.0004)
+        stay.cylinder((x, 0.821, -0.252), 0.0025, 0.006, M["steel"], axis="X", segments=16)
+
+    # Panel order: wheel, brass finger and pawl, RECORD shutter over a solid tin back, TEST at front right.
+    recess_u, recess_v = 0.035, 0.005
+    recess = B["AP_RecessBack"]
+    # Recess the continuous back behind a formed bezel so its upper wall shades
+    # the tin without covering the horizontal engraving.
+    plane_prism(recess, panel_point(recess_u, recess_v, -0.0075), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                0.145, 0.024, 0.003, M["recess"])
+    # Deeper dark returns shade the edges while the short visor leaves most of the back exposed.
+    for u in (recess_u - 0.0735, recess_u + 0.0735):
+        plane_prism(housing, panel_point(u, recess_v, -0.0035), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                    0.003, 0.024, 0.008, M["iron"])
+    for v in (recess_v - 0.0125, recess_v + 0.0125):
+        plane_prism(housing, panel_point(recess_u, v, -0.0035), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                    0.145, 0.0015, 0.008, M["iron"])
+    plane_prism(housing, panel_point(recess_u, recess_v + 0.019, 0.001), PANEL_RIGHT, PANEL_UP,
+                PANEL_NORMAL, 0.145, 0.004, 0.006, M["iron"])
+    # The 0.8 mm line has a 0.3 mm dark cut and one rubbed bevel that catches the bulb.
+    hairline = B["AP_Hairline"]
+    plane_prism(hairline, panel_point(recess_u, recess_v, -0.00615), PANEL_RIGHT, PANEL_UP,
+                PANEL_NORMAL, 0.110, 0.00060, 0.00030, M["dark"])
+    plane_prism(hairline, panel_point(recess_u, recess_v + 0.00040, -0.00593), PANEL_RIGHT, PANEL_UP,
+                PANEL_NORMAL, 0.110, 0.00020, 0.00008, M["steel"])
+
+    # Narrow runners retain the shutter and remain visible at its 32 mm raised stop.
+    for name, u in (("AP_RunnerL", recess_u - 0.080), ("AP_RunnerR", recess_u + 0.080)):
+        runner = B[name]
+        panel_line(runner, (u, -0.042), (u, 0.052), 0.0015, M["steel"], offset=0.006)
+        panel_line(runner, (u + (0.003 if u < recess_u else -0.003), -0.042),
+                   (u + (0.003 if u < recess_u else -0.003), 0.052), 0.0010, M["iron"], offset=0.007)
+        for v in (-0.038, 0.048):
+            panel_cylinder(runner, u, v, 0.0018, 0.0010, M["tin"], segments=12, offset=0.008)
+
+    shutter = B["AP_RecordShutter"]
+    plane_prism(shutter, panel_point(recess_u, recess_v, 0.009), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                0.155, 0.031, 0.0008, M["iron"])
+    for u in (recess_u - 0.078, recess_u + 0.078):
+        panel_line(shutter, (u, recess_v - 0.011), (u, recess_v + 0.011),
+                   0.0011, M["steel"], offset=0.010)
+    for u in (-0.105, 0.125):
+        fastener(shutter, panel_point(u, recess_v, 0.010), M["steel"], axis="Z", radius=0.0013, depth=0.0004)
+
+    wheel_u, wheel_v = -0.105, 0.004
+    wheel = B["AP_Wheel"]
+    panel_cylinder(wheel, wheel_u, wheel_v, 0.0295, 0.005, M["iron"], segments=64, offset=0.006)
+    for index in range(24):
+        angle = math.radians(index * 15)
+        half_root, half_tip = math.radians(6.5), math.radians(4.1)
+        points = []
+        for radius, offset in ((0.0285, -half_root), (0.035, -half_tip),
+                               (0.035, half_tip), (0.0285, half_root)):
+            theta = angle + offset
+            points.append((wheel_u + radius * math.cos(theta), wheel_v + radius * math.sin(theta)))
+        tooth = M["steel"] if index == 8 else (M["steel"] if index % 2 else M["tin"])
+        plane_polygon(wheel, points, PANEL_NORMAL, 0.004, tooth, offset=0.004)
+    panel_cylinder(wheel, wheel_u, wheel_v, 0.0105, 0.007, M["brass"], segments=32, offset=0.010)
+    panel_cylinder(wheel, wheel_u, wheel_v, 0.0080, 0.0015, M["steel"], segments=32, offset=0.014)
+    panel_cylinder(wheel, wheel_u, wheel_v, 0.0030, 0.0010, M["steel"], segments=20, offset=0.015)
+
+    finger = B["AP_Finger"]
+    plane_polygon(finger, [(-0.084, -0.004), (-0.055, -0.004), (-0.048, 0.000),
+                           (-0.055, 0.004), (-0.084, 0.004)], PANEL_NORMAL, 0.002, M["brass"], offset=0.014)
+    panel_cylinder(finger, -0.055, 0.0, 0.0035, 0.002, M["steel"], segments=12, offset=0.016)
+
+    rod = B["AP_Rod"]
+    panel_line(rod, (-0.010, -0.035), (0.040, -0.035), 0.0015, M["steel"], offset=0.007)
+    for u in (-0.010, 0.040):
+        panel_cylinder(housing, u, -0.035, 0.004, 0.008, M["iron"], segments=16, offset=0.005)
+    pawl = B["AP_Pawl"]
+    panel_cylinder(pawl, wheel_u, 0.041, 0.0032, 0.005, M["steel"], segments=16, offset=0.009)
+    panel_line(pawl, (wheel_u, 0.041), (wheel_u + 0.010, 0.030), 0.0022, M["steel"], offset=0.012)
+    plane_prism(pawl, panel_point(wheel_u + 0.010, 0.030, 0.013), PANEL_RIGHT, PANEL_UP, PANEL_NORMAL,
+                0.008, 0.003, 0.002, M["iron"])
+
+    spring = B["AP_ReturnSpring"]
+    spring_points = []
+    for step in range(49):
+        t = step / 48
+        angle = math.tau * 4 * t
+        spring_points.append(panel_point(0.045 + 0.018 * t, -0.040 + 0.003 * math.cos(angle),
+                                         0.005 + 0.003 * math.sin(angle)))
+    for first, second in zip(spring_points, spring_points[1:]):
+        spring.rod(first, second, 0.00045, M["steel"], segments=5)
+    for point in (spring_points[0], spring_points[-1]):
+        spring.cylinder(point, 0.0012, 0.0015, M["steel"], axis="X", segments=8)
+
+    button_u, button_v = 0.130, -0.054
+    housing = B["AP_Housing"]
+    panel_cylinder(housing, button_u, button_v, 0.0155, 0.002, M["steel"], segments=32, offset=0.006)
+    panel_cylinder(housing, button_u, button_v, 0.012, 0.001, M["dark"], segments=32, offset=0.0075)
+    button = B["AP_Button"]
+    panel_cylinder(button, button_u, button_v, 0.011, 0.004, M["dark_case"], segments=32, offset=0.009)
+    panel_cylinder(button, button_u, button_v, 0.0085, 0.001, M["dark_case"], segments=32, offset=0.0115)
+
+    # Front service hardware is independent of the lid: key, repaired bolt, tag, cover and folded tin packing.
+    latch = B["AP_Latch"]
+    latch.box((-0.120, 0.800, -0.066), (0.066, 0.010, 0.012), M["tin"], bevel=0.0005)
+    latch.box((-0.094, 0.800, -0.071), (0.010, 0.018, 0.018), M["steel"], bevel=0.0005)
+    latch.cylinder((-0.120, 0.800, -0.063), 0.007, 0.005, M["iron"], axis="Z", segments=24, bevel=0.00035)
+    latch.rod((-0.105, 0.800, -0.064), (-0.035, 0.800, -0.064), 0.0022, M["steel"], segments=10)
+    fastener(latch, (-0.148, 0.800, -0.063), M["steel"], axis="Z", radius=0.0022, depth=0.0006)
+
+    key = B["AP_Key"]
+    key_pivot = Vector((-0.120, 0.800, -0.060))
+    key_center = key_pivot + Vector((0, 0, 0.045))
+    rounded_loop(key, key_center, 0.024, 0.024, 0.014, 0.014, 0.0026, M["brass"], axis="Z", segments=40)
+    key.rod(key_pivot + Vector((0, 0, 0.003)), key_pivot + Vector((0.012, 0, 0.003)),
+            0.0028, M["brass"], segments=10)
+    # The long 2.8 mm blade has a permanent 8 degree kink and a visible 3.5 mm shoulder offset.
+    blade_outline = [(-0.1214, 0.7986), (-0.079, 0.7986), (-0.068, 0.8021),
+                     (-0.062, 0.8021), (-0.062, 0.8049), (-0.069, 0.8049),
+                     (-0.0804, 0.8014), (-0.1214, 0.8014)]
+    prism_xy(key, blade_outline, -0.0584, -0.0556, M["brass"])
+    key.rod((-0.082, 0.800, -0.0545), (-0.064, 0.8035, -0.0545), 0.00035, M["steel"], segments=5)
+    cam = B["AP_KeyCam"]
+    cam.box((-0.120, 0.800, -0.068), (0.020, 0.006, 0.002), M["brass"], bevel=0.0005)
+    cam.rod((-0.120, 0.800, -0.069), (-0.137, 0.800, -0.069), 0.0018, M["brass"], segments=8)
+
+    tag = B["AP_ServiceTag"]
+    tag.box((-0.120, 0.829, -0.0585), (0.155, 0.032, 0.0008), M["tin"], bevel=0.0015)
+    tag.rod((-0.197, 0.837, -0.058), (-0.043, 0.837, -0.058), 0.00035, M["dark"], segments=5)
+    fastener(tag, (-0.120, 0.844, -0.058), M["steel"], axis="Z", radius=0.0022, depth=0.0006)
+
+    cover = B["AP_RepairCover"]
+    cover.box((-0.215, 0.800, -0.0585), (0.050, 0.040, 0.0008), M["tin"], bevel=0.00045)
+    cover.box((-0.215, 0.779, -0.056), (0.050, 0.002, 0.004), M["iron"], bevel=0.00035)
+    cover.rod((-0.240, 0.781, -0.058), (-0.240, 0.819, -0.058), 0.0011, M["steel"], segments=8)
+    cover.box((-0.194, 0.800, -0.054), (0.010, 0.008, 0.008), M["steel"], bevel=0.0005)
+    for y in (0.786, 0.814):
+        fastener(cover, (-0.221, y, -0.057), M["brass"], axis="Z", radius=0.0018, depth=0.00055)
+    tin = B["AP_TinPacking"]
+    tin.box((-0.215, 0.800, -0.059), (0.034, 0.024, 0.0003), M["tin"], bevel=0.00015)
+    tin.box((-0.215, 0.7875, -0.0575), (0.034, 0.003, 0.003), M["tin"], bevel=0.0002)
+    tin.box((-0.215, 0.8125, -0.0575), (0.034, 0.003, 0.003), M["tin"], bevel=0.0002)
+    # A small folded inspection tab carries the lithograph toward the service camera.
+    mark_centre = Vector((-0.215, 0.808, -0.0585))
+    plane_prism(tin, mark_centre, TIN_MARK_RIGHT, TIN_MARK_UP, TIN_MARK_NORMAL,
+                0.022, 0.018, 0.0005, M["tin"])
+    tab_bottom = mark_centre - TIN_MARK_UP * 0.009
+    for side in (-1, 1):
+        tab_corner = tab_bottom + TIN_MARK_RIGHT * (side * 0.008)
+        sheet_anchor = Vector((tab_corner.x, 0.8002, -0.05885))
+        tin.rod(sheet_anchor, tab_corner, 0.00065, M["steel"], segments=6)
+    for x in (-0.232, -0.198):
+        fastener(housing, (x, 0.800, -0.056), M["steel"], axis="Z", radius=0.0018, depth=0.0005)
+
+    papers = B["AP_ServicePapers"]
+    papers.box((-0.120, 0.8239, -0.235), (0.070, 0.0006, 0.003), M["steel"], bevel=0.0007)
+    for x in (-0.140, -0.100):
+        for side in (-1, 1):
+            papers.box((x + side * 0.015, 0.8238, -0.235), (0.004, 0.0010, 0.006), M["iron"], bevel=0.0005)
+    papers.rod((-0.120, 0.8237, -0.233), (-0.120, 0.8237, -0.222), 0.0009, M["steel"], segments=8)
+    order = B["AP_RepairOrder"]
+    order.box((-0.140, 0.82375, -0.235), (0.034, 0.0003, 0.020), M["paper"], bevel=0.0002)
+    order.box((-0.140, 0.82395, -0.226), (0.034, 0.00015, 0.0007), M["steel"])
+    for x, z, width in ((-0.149, -0.231, 0.020), (-0.150, -0.235, 0.019),
+                        (-0.148, -0.239, 0.018), (-0.146, -0.243, 0.022)):
+        order.box((x, 0.82395, z), (width, 0.00012, 0.0003), M["dark"])
+    card = B["AP_ServiceCard"]
+    card.box((-0.100, 0.82375, -0.235), (0.034, 0.0003, 0.020), M["paper"], bevel=0.0002)
+    card.box((-0.100, 0.82395, -0.226), (0.034, 0.00015, 0.0007), M["steel"])
+    for x, z, width in ((-0.109, -0.231, 0.021), (-0.108, -0.235, 0.019),
+                        (-0.110, -0.239, 0.018), (-0.107, -0.243, 0.022)):
+        card.box((x, 0.82395, z), (width, 0.00012, 0.0003), M["dark"])
+
+
+def build_door_and_pendant(B, M):
+    leaf = B["AP_DoorLeaf"]
+    # Recessed joinery is built from rails, stiles and two actual inset fields.
+    leaf.box((-1.515, 1.050, -3.951), (0.770, 2.060, 0.034), M["door"], bevel=0.0018)
+    for x in (-1.920, -1.110):
+        leaf.box((x, 1.050, -3.948), (0.090, 2.100, 0.042), M["door"], bevel=0.002)
+    for y in (0.045, 0.505, 1.065, 1.665, 2.055):
+        widths = (0.900, 0.900, 0.900, 0.900, 0.900)
+        heights = (0.090, 0.070, 0.080, 0.070, 0.090)
+        leaf.box((-1.515, y, -3.948), (widths[0], heights[0], 0.042), M["door"], bevel=0.0018)
+    for centre_y, height in ((0.785, 0.480), (1.365, 0.520)):
+        leaf.box((-1.515, centre_y, -3.936), (0.708, height, 0.008), M["oak_dark"], bevel=0.002)
+        leaf.box((-1.515, centre_y, -3.941), (0.672, height - 0.036, 0.004), M["door"], bevel=0.001)
+        for x in (-1.871, -1.159):
+            leaf.rod((x, centre_y - height / 2 + 0.030, -3.930),
+                     (x, centre_y + height / 2 - 0.030, -3.930), 0.00055, M["oak_dark"], segments=5)
+    # Three supported hinges, not floating plates. Their barrels seat at the leaf edge.
+    for y in (0.22, 1.05, 1.88):
+        leaf.box((-1.949, y, -3.932), (0.020, 0.092, 0.006), M["brass"], bevel=0.0007)
+        leaf.cylinder((-1.958, y, -3.943), 0.006, 0.096, M["steel"], axis="Y", segments=16)
+        for offset in (-0.027, 0.027):
+            fastener(leaf, (-1.950, y + offset, -3.927), M["brass"], axis="Z", radius=0.0022, depth=0.0007)
+    # A restrained pair of lever handles shares the corridor-door family on both faces.
+    for z in (-3.916, -3.982):
+        leaf.cylinder((-1.145, 1.010, z), 0.026, 0.005, M["brass"], axis="Z", segments=32, bevel=0.0006)
+        leaf.cylinder((-1.145, 1.010, z + (0.004 if z > -3.95 else -0.004)), 0.010, 0.012,
+                      M["steel"], axis="Z", segments=24, bevel=0.0005)
+        leaf.rod((-1.145, 1.010, z + (0.010 if z > -3.95 else -0.010)),
+                 (-1.090, 1.010, z + (0.010 if z > -3.95 else -0.010)), 0.004, M["brass"], segments=12)
+        fastener(leaf, (-1.145, 1.010, z + (0.013 if z > -3.95 else -0.013)), M["steel"],
+                 axis="Z", radius=0.0022, depth=0.0006)
+    latch = B["AP_DoorLatch"]
+    latch.box((-1.060, 1.010, -3.948), (0.014, 0.012, 0.010), M["steel"], bevel=0.0005)
+    latch.box((-1.103, 1.010, -3.948), (0.070, 0.008, 0.006), M["iron"], bevel=0.0004)
+    latch.cylinder((-1.145, 1.010, -3.925), 0.003, 0.010, M["steel"], axis="X", segments=12)
+
+    pendant = B["AP_Pendant"]
+    # One 5 mm flex runs from the ceiling canopy to the neck; no visible cone or fake beam.
+    pendant.rod((-0.020, 2.650, -0.220), (-0.020, 1.500, -0.220), 0.0027, M["flex"], segments=12)
+    pendant.cylinder((-0.020, 2.640, -0.220), 0.025, 0.018, M["iron"], axis="Y", segments=32, bevel=0.001)
+    fitting_centre = Vector((-0.020, 1.420, -0.220))
+    fitting_tilt = Quaternion(Vector((1, 0, 0)), math.radians(-35))
+    pendant.rod((-0.020, 1.500, -0.220), (-0.020, 1.493, -0.252), 0.0027,
+                M["flex"], segments=10)
+    pendant.fabrication_transform = (fitting_centre, fitting_tilt)
+    pendant.cylinder((-0.020, 1.494, -0.220), 0.0125, 0.022, M["steel"], axis="Y", segments=32, bevel=0.0006)
+    pendant.cylinder((-0.020, 1.474, -0.220), 0.0125, 0.020, M["brass"], axis="Y", segments=32, bevel=0.0004)
+    pendant.fabrication_transform = None
+
+    shade = B["AP_Shade"]
+    shade.fabrication_transform = (fitting_centre, fitting_tilt)
+    rim = (-0.020, 1.340, -0.220)
+    # Pressed shell, 1 mm sheet, open at the mouth; the last section turns into the rolled rim.
+    shade.lathe_y(rim, [
+        (0.032, 0.160), (0.046, 0.154), (0.078, 0.139), (0.120, 0.106),
+        (0.146, 0.038), (0.150, 0.006), (0.149, 0.004),
+        (0.145, 0.038), (0.119, 0.105), (0.077, 0.137), (0.045, 0.152), (0.031, 0.158)
+    ], M["shade_outer"], segments=64)
+    shade.torus(rim, 0.148, 0.002, M["steel"], axis="Y", major_segments=64, minor_segments=10)
+    shade.cylinder((-0.020, 1.495, -0.220), 0.031, 0.006, M["iron"], axis="Y", segments=32)
+    for angle in range(0, 360, 90):
+        theta = math.radians(angle)
+        x, z = -0.020 + 0.033 * math.cos(theta), -0.220 + 0.033 * math.sin(theta)
+        fastener(shade, (x, 1.491, z), M["steel"], axis="Y", radius=0.0017, depth=0.0005)
+    # A small rubbed arc interrupts the otherwise dark rolled edge.
+    shade.rod((-0.165, 1.340, -0.220), (-0.142, 1.340, -0.220), 0.00065, M["brass"], segments=6)
+    shade.fabrication_transform = None
+
+    lining = B["AP_ShadeLining"]
+    lining.fabrication_transform = (fitting_centre, fitting_tilt)
+    lining.lathe_y(rim, [
+        (0.146, 0.006), (0.142, 0.038), (0.116, 0.104)
+    ], M["shade_lining_outer"], segments=64)
+    lining.lathe_y(rim, [
+        (0.116, 0.104), (0.074, 0.136), (0.043, 0.151), (0.030, 0.157)
+    ], M["shade_lining_inner"], segments=64)
+    lining.fabrication_transform = None
+    bulb = B["AP_Bulb"]
+    bulb.fabrication_transform = (fitting_centre, fitting_tilt)
+    bulb.lathe_y((-0.020, 1.420, -0.220), [
+        (0.006, -0.021), (0.012, -0.018), (0.017, -0.010), (0.018, 0.000),
+        (0.016, 0.012), (0.011, 0.019), (0.004, 0.022), (0.0, 0.022)
+    ], M["bulb"], segments=40)
+    bulb.fabrication_transform = None
+
+
+def build_fixed_fittings(B, M):
+    # The raised door hardware stays separate from its retracting latch node.
+    # The ListCarbon transform and original sheet each meet the refrigerator face under the magnet.
+    screen = B["AP_PhoneScreen"]
+    screen.box((0.176, 0.772, -0.319), (0.067, 0.0006, 0.138), M["screen"], bevel=0.0005)
+    # Table bearing and note clips share the tabletop plane, with no stand-off above the surface.
+    B["AP_Table"].box((0.450, 0.762, -0.320), (0.105, 0.004, 0.105), M["iron"], bevel=0.001)
+    B["AP_Table"].cylinder((0.450, 0.762, -0.320), 0.024, 0.004, M["steel"], axis="Y", segments=32)
+
+
+def create_print_material(image_path=None, phone=False):
+    material = bpy.data.materials.new("Apartment Phone Lettering" if phone else "Apartment Lettering")
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
     shader = nodes.get("Principled BSDF")
-    if shader:
-        shader.inputs["Base Color"].default_value = (*color, 1.0)
-        shader.inputs["Roughness"].default_value = roughness
-        shader.inputs["Metallic"].default_value = metallic
-        shader.inputs["Alpha"].default_value = alpha
-        emission_socket = shader.inputs.get("Emission Color")
-        if emission_socket is None:
-            emission_socket = shader.inputs.get("Emission")
-        strength_socket = shader.inputs.get("Emission Strength")
-        if emission_socket is not None and emission is not None:
-            emission_socket.default_value = (*emission, 1.0)
-        if strength_socket is not None:
-            strength_socket.default_value = emission_strength
-        coordinates = None
-        if texture:
-            image_node = nodes.new("ShaderNodeTexImage")
-            image_node.image = texture
-            image_node.interpolation = "Linear"
-            coordinates = nodes.new("ShaderNodeTexCoord")
-            links.new(coordinates.outputs["UV"], image_node.inputs["Vector"])
-            links.new(image_node.outputs["Color"], shader.inputs["Base Color"])
-            nodes.active = image_node
-        if coordinates is None and (roughness_texture or normal_texture):
-            coordinates = nodes.new("ShaderNodeTexCoord")
-        if roughness_texture:
-            roughness_node = nodes.new("ShaderNodeTexImage")
-            roughness_node.image = roughness_texture
-            roughness_node.interpolation = "Linear"
-            links.new(coordinates.outputs["UV"], roughness_node.inputs["Vector"])
-            links.new(roughness_node.outputs["Color"], shader.inputs["Roughness"])
-        if normal_texture:
-            normal_image = nodes.new("ShaderNodeTexImage")
-            normal_image.image = normal_texture
-            normal_image.interpolation = "Linear"
-            normal_map = nodes.new("ShaderNodeNormalMap")
-            links.new(coordinates.outputs["UV"], normal_image.inputs["Vector"])
-            links.new(normal_image.outputs["Color"], normal_map.inputs["Color"])
-            links.new(normal_map.outputs["Normal"], shader.inputs["Normal"])
-    return result
+    shader.inputs["Base Color"].default_value = (1, 1, 1, 1)
+    shader.inputs["Roughness"].default_value = 0.88
+    if image_path and os.path.isfile(image_path):
+        image = bpy.data.images.load(image_path, check_existing=True)
+        image.colorspace_settings.name = "sRGB"
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.name = "External lettering preview"
+        texture.image = image
+        material.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
+        material.node_tree.links.new(texture.outputs["Alpha"], shader.inputs["Alpha"])
+        if phone:
+            emission = shader.inputs.get("Emission Color") or shader.inputs.get("Emission")
+            if emission:
+                material.node_tree.links.new(texture.outputs["Color"], emission)
+            shader.inputs["Emission Strength"].default_value = 0.35
+        if hasattr(material, "surface_render_method"):
+            material.surface_render_method = "DITHERED"
+    return material
 
 
-def uv_cube(obj):
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.cube_project(cube_size=1.0, correct_aspect=True, clip_to_bounds=False, scale_to_bounds=True)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    obj.select_set(False)
-
-
-def attach(obj, parent, stage=False):
-    if parent:
-        obj.parent = parent
-    if stage:
-        obj["stageSurface"] = "structure"
+def print_mesh(objects, record, material, cell=None):
+    """Create correctly oriented printed faces with Blender lower-left UVs."""
+    right, up = rv(record["right"]), rv(record["up"])
+    normal = rv(record["normal"])
+    if abs(right.length - 1) > 1e-4 or abs(up.length - 1) > 1e-4 or abs(normal.length - 1) > 1e-4:
+        raise ValueError(f"Lettering directions must be unit vectors: {record['node']}")
+    if (right.cross(up) - normal).length > 1e-4:
+        raise ValueError(f"Lettering basis is not right-handed: {record['node']}")
+    centre = rv(record["centre"])
+    width, height = record["size"]
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Lettering dimensions must be positive: {record['node']}")
+    x, y, cell_width, cell_height = cell or record["cell"]
+    atlas_width, atlas_height = 2048.0, 1024.0
+    u0, u1 = x / atlas_width, (x + cell_width) / atlas_width
+    v_top, v_bottom = 1.0 - y / atlas_height, 1.0 - (y + cell_height) / atlas_height
+    points = [centre - right * (width / 2) - up * (height / 2),
+              centre + right * (width / 2) - up * (height / 2),
+              centre + right * (width / 2) + up * (height / 2),
+              centre - right * (width / 2) + up * (height / 2)]
+    faces = [(0, 1, 2, 3)]
+    if record.get("doubleSided", False):
+        back_centre = centre - normal * 0.00036
+        back_right = -right
+        back_points = [back_centre - back_right * (width / 2) - up * (height / 2),
+                       back_centre + back_right * (width / 2) - up * (height / 2),
+                       back_centre + back_right * (width / 2) + up * (height / 2),
+                       back_centre - back_right * (width / 2) + up * (height / 2)]
+        points.extend(back_points)
+        faces.append((4, 5, 6, 7))
+    mesh = bpy.data.meshes.new(record["node"] + "_Mesh")
+    mesh.from_pydata([tuple(bvec(point)) for point in points], [], faces)
+    mesh.materials.append(material)
+    mesh.update()
+    uv = mesh.uv_layers.new(name="UVMap")
+    uv_values = [(u0, v_bottom), (u1, v_bottom), (u1, v_top), (u0, v_top)]
+    loop_uv_values = uv_values * len(faces)
+    for loop, value in zip(mesh.loops, loop_uv_values):
+        uv.data[loop.index].uv = value
+    mesh.attributes.new("_ATLAS", "FLOAT2", "CORNER").data.foreach_set(
+        "vector", [component for value in loop_uv_values for component in value])
+    prior = objects.get(record["node"])
+    if prior is not None:
+        bpy.data.objects.remove(prior, do_unlink=True)
+    obj = bpy.data.objects.new(record["node"], mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.parent = objects[record["parent"]]
+    obj.location = (0, 0, 0)
+    obj.rotation_mode = "QUATERNION"
+    obj.rotation_quaternion = (1, 0, 0, 0)
+    obj.scale = (1, 1, 1)
+    obj["lettering"] = record["text"]
+    obj["atlasCell"] = list(cell or record["cell"])
+    obj["atlasGroup"] = "lettering"
+    obj["bakeRole"] = "dynamic"
+    obj["bake"] = "dynamic"
+    objects[record["node"]] = obj
     return obj
 
 
-def finish_mesh(obj, mat, parent=None, stage=False, bevel=0.0, bevel_segments=3, soft_edges=False):
-    obj.data.materials.append(mat)
-    if bevel > 0:
-        modifier = obj.modifiers.new("Soft hand-finished edges", "BEVEL")
-        modifier.width = bevel
-        modifier.segments = bevel_segments
-        modifier.limit_method = "ANGLE"
-        bpy.context.view_layer.objects.active = obj
-        bpy.ops.object.modifier_apply(modifier=modifier.name)
-        if soft_edges:
-            for polygon in obj.data.polygons:
-                normal = polygon.normal
-                # Keep the cushion's broad faces readable while smoothing the rounded roll at its edges.
-                if max(abs(normal.x), abs(normal.y), abs(normal.z)) < 0.999:
-                    polygon.use_smooth = True
-    if obj.data.uv_layers is None or len(obj.data.uv_layers) == 0:
-        uv_cube(obj)
-    return attach(obj, parent, stage)
+def add_print_meshes(objects, rig, image_path):
+    material = create_print_material(image_path)
+    phone_material = create_print_material(image_path, phone=True)
+    for record in rig["lettering"]:
+        print_mesh(objects, record, phone_material if record["node"] == "AP_PrintPhone" else material)
+    tin_mark = {
+        "node": "AP_PrintTinMark", "parent": "AP_TinPacking",
+        "text": "Biscuit tin lithograph",
+        "centre": [TIN_MARK_NORMAL.x * 0.00055, 0.008 + TIN_MARK_NORMAL.y * 0.00055,
+                   TIN_MARK_NORMAL.z * 0.00055],
+        "right": list(TIN_MARK_RIGHT), "up": list(TIN_MARK_UP),
+        "normal": list(TIN_MARK_NORMAL),
+        "size": [0.022, 0.018], "cell": [1680, 430, 300, 300],
+    }
+    print_mesh(objects, tin_mark, material)
 
 
-def box(name, location, dimensions, mat, parent=None, stage=False, bevel=0.012, rotation=0.0, bevel_segments=3, soft_edges=False):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=room_point(*location))
-    obj = bpy.context.object
-    obj.name = name
-    # Room dimensions use width, height, depth; Blender stores width, depth, height.
-    obj.dimensions = (dimensions[0], dimensions[2], dimensions[1])
-    obj.rotation_euler[2] = rotation
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    return finish_mesh(obj, mat, parent, stage, min(bevel, min(dimensions) * 0.42) if bevel else 0.0, bevel_segments, soft_edges)
+def atlas_unwrap(parts, baked, size, margin_px):
+    """Pack one area-weighted chart cell per model node into an external material atlas."""
+    settings = bpy.context.scene.tool_settings
+    settings.use_uv_select_sync = True
+    wanted_of = {obj: {index for index, slot in enumerate(obj.material_slots) if slot.material in baked} for obj in parts}
+    areas = {obj: max(sum(poly.area for poly in obj.data.polygons if poly.material_index in wanted_of[obj]), 1e-8) ** 0.62
+             for obj in parts}
+    total = sum(areas.values())
+    minimum = max(16 / size, margin_px / size * 2.0)
+    gap = max(2 / size, margin_px / size)
+    order = sorted(parts, key=lambda obj: areas[obj], reverse=True)
 
+    def arrange(factor):
+        x = y = row = 0.0
+        placed = []
+        for obj in order:
+            side = max(minimum, math.sqrt(areas[obj] / total * 0.7) * factor)
+            if x + side > 1.0 + 1e-8:
+                x, y, row = 0.0, y + row + gap, 0.0
+            if y + side > 1.0 + 1e-8:
+                return None
+            placed.append((obj, x, y, side))
+            x += side + gap
+            row = max(row, side)
+        return placed
 
-def cabinet_edge_frame(name, front_x, height, depth, centre_y, centre_depth, mat):
-    """Fine painted wear on cabinet door edges, kept shallow and matte."""
-    face_x = front_x + 0.002
-    inset = 0.014
-    stroke = 0.009
-    for side in (-1, 1):
-        box(f"{name} stile {side}", (face_x, centre_y, centre_depth + side * (depth * 0.5 - inset)),
-            (0.008, height - 0.022, stroke), mat, stage=True, bevel=0.001)
-    for side in (-1, 1):
-        box(f"{name} rail {side}", (face_x, centre_y + side * (height * 0.5 - inset), centre_depth),
-            (0.008, stroke, depth - 0.022), mat, stage=True, bevel=0.001)
-
-
-def recessed_basin(name, centre_x, centre_depth, top_height, bottom_height, top_width, top_depth, bottom_width, bottom_depth, mat):
-    """A single sloped stainless bowl, with a smaller floor visibly below the worktop."""
-    def rounded_loop(width, depth):
-        radius = min(width, depth) * 0.16
-        corners = (
-            (width / 2 - radius, depth / 2 - radius, 0),
-            (-width / 2 + radius, depth / 2 - radius, 90),
-            (-width / 2 + radius, -depth / 2 + radius, 180),
-            (width / 2 - radius, -depth / 2 + radius, 270),
-        )
-        return [
-            (x + math.cos(math.radians(start + step * 22.5)) * radius,
-             z + math.sin(math.radians(start + step * 22.5)) * radius)
-            for x, z, start in corners
-            for step in range(5)
-        ]
-
-    top = rounded_loop(top_width, top_depth)
-    bottom = rounded_loop(bottom_width, bottom_depth)
-    vertices = [room_point(centre_x + x, top_height, centre_depth + depth) for x, depth in top]
-    vertices += [room_point(centre_x + x, bottom_height, centre_depth + depth) for x, depth in bottom]
-    faces = []
-    loop_size = len(top)
-    for index in range(loop_size):
-        next_index = (index + 1) % loop_size
-        # Face the bowl interior so its brushed metal catches the task light.
-        faces.append((index, index + loop_size, next_index + loop_size, next_index))
-    faces.append(tuple(reversed(range(loop_size, loop_size * 2))))
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    for index, polygon in enumerate(mesh.polygons):
-        polygon.use_smooth = index < loop_size
-    return finish_mesh(obj, mat, stage=True)
-
-
-def compressed_cushion(name, centre, dimensions, base_height, mat, parent):
-    """A thin loose cushion with a depressed centre and a gently raised perimeter."""
-    width, height, depth = dimensions
-    divisions = 8
-    vertices = []
-    top_indices = []
-    for row in range(divisions + 1):
-        row_indices = []
-        v = row / divisions
-        for column in range(divisions + 1):
-            u = column / divisions
-            x = (u - 0.5) * width
-            z = (v - 0.5) * depth
-            edge = min(u, 1 - u, v, 1 - v) * 4
-            crown = 0.30 + 0.70 * math.sin(min(1.0, edge) * math.pi / 2)
-            centre_dent = math.exp(-(((u - 0.5) / 0.42) ** 2 + ((v - 0.5) / 0.42) ** 2) * 1.6)
-            top_y = height * (0.30 + crown * 0.70) - height * 0.40 * centre_dent
-            row_indices.append(len(vertices))
-            vertices.append(room_point(centre[0] + x, base_height + top_y, centre[1] + z))
-        top_indices.append(row_indices)
-
-    faces = []
-    for row in range(divisions):
-        for column in range(divisions):
-            a = top_indices[row][column]
-            b = top_indices[row + 1][column]
-            c = top_indices[row + 1][column + 1]
-            d = top_indices[row][column + 1]
-            faces.append((a, b, c, d))
-
-    perimeter = []
-    perimeter.extend(top_indices[0])
-    perimeter.extend(top_indices[row][-1] for row in range(1, divisions + 1))
-    perimeter.extend(reversed(top_indices[-1][:-1]))
-    perimeter.extend(top_indices[row][0] for row in range(divisions - 1, 0, -1))
-    lower = []
-    for index in perimeter:
-        x, blender_y, _ = vertices[index]
-        lower.append(len(vertices))
-        vertices.append((x, blender_y, base_height))
-    for index, top_index in enumerate(perimeter):
-        next_index = (index + 1) % len(perimeter)
-        faces.append((top_index, perimeter[next_index], lower[next_index], lower[index]))
-    faces.append(tuple(reversed(lower)))
-
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    obj.select_set(False)
-    for polygon in mesh.polygons:
-        polygon.use_smooth = len(polygon.vertices) == 4
-    return finish_mesh(obj, mat, parent=parent)
-
-
-def upholstered_seat(name, centre, dimensions, base_height, mat, parent):
-    """A shallow sagging seat pad with lifted piping edges and compression at the back seam."""
-    width, height, depth = dimensions
-    columns, rows = 16, 24
-    vertices = []
-    grid = []
-    for row in range(rows + 1):
-        row_indices = []
-        v = row / rows
-        for column in range(columns + 1):
-            u = column / columns
-            x = (u - 0.5) * width
-            z = (v - 0.5) * depth
-            edge = min(u, 1 - u, v, 1 - v) * 4
-            crown = math.sin(min(1.0, edge) * math.pi / 2)
-            sag = math.exp(-(((u - 0.52) / 0.38) ** 2 + ((v - 0.52) / 0.48) ** 2) * 1.7)
-            back_press = math.exp(-(((u - 0.94) / 0.075) ** 2 + ((v - 0.5) / 0.55) ** 2) * 1.5)
-            top = height * (0.72 + 0.28 * crown - 0.10 * sag - 0.12 * back_press)
-            row_indices.append(len(vertices))
-            vertices.append(room_point(centre[0] + x, base_height + top, centre[1] + z))
-        grid.append(row_indices)
-
-    faces = []
-    for row in range(rows):
-        for column in range(columns):
-            a = grid[row][column]
-            b = grid[row + 1][column]
-            c = grid[row + 1][column + 1]
-            d = grid[row][column + 1]
-            faces.append((a, b, c, d))
-
-    perimeter = []
-    perimeter.extend(grid[0])
-    perimeter.extend(grid[row][-1] for row in range(1, rows + 1))
-    perimeter.extend(reversed(grid[-1][:-1]))
-    perimeter.extend(grid[row][0] for row in range(rows - 1, 0, -1))
-    lower = []
-    for index in perimeter:
-        x, blender_y, _ = vertices[index]
-        lower.append(len(vertices))
-        vertices.append((x, blender_y, base_height))
-    for index, top_index in enumerate(perimeter):
-        next_index = (index + 1) % len(perimeter)
-        faces.append((top_index, perimeter[next_index], lower[next_index], lower[index]))
-    faces.append(tuple(reversed(lower)))
-
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    obj.select_set(False)
-    for polygon in mesh.polygons:
-        polygon.use_smooth = len(polygon.vertices) == 4
-    return finish_mesh(obj, mat, parent=parent, stage=True, bevel=0.032, bevel_segments=5, soft_edges=True)
-
-
-def upholstered_back_pad(name, centre, dimensions, mat, parent):
-    """A bowed back cushion that relaxes at the seat seam and softens toward its piping."""
-    thickness, height, width = dimensions
-    columns, rows = 12, 16
-    vertices = []
-    front = []
-    back = []
-    base_height = centre[1] - height / 2
-    for row in range(rows + 1):
-        front_row = []
-        back_row = []
-        v = row / rows
-        y = base_height + v * height
-        for column in range(columns + 1):
-            u = column / columns
-            z = centre[2] + (u - 0.5) * width
-            dome = math.sin(math.pi * u) ** 0.8 * math.sin(math.pi * v) ** 0.75
-            lower_release = 0.58 + 0.42 * min(1.0, v * 3.2)
-            bulge = 0.058 * dome * lower_release
-            front_row.append(len(vertices))
-            vertices.append(room_point(centre[0] - thickness / 2 - bulge, y, z))
-            back_row.append(len(vertices))
-            vertices.append(room_point(centre[0] + thickness / 2 + bulge * 0.24, y, z))
-        front.append(front_row)
-        back.append(back_row)
-
-    faces = []
-    for row in range(rows):
-        for column in range(columns):
-            faces.append((front[row][column], front[row + 1][column], front[row + 1][column + 1], front[row][column + 1]))
-            faces.append((back[row][column + 1], back[row + 1][column + 1], back[row + 1][column], back[row][column]))
-    boundary = []
-    boundary.extend((front[0][column], back[0][column]) for column in range(columns + 1))
-    boundary.extend((front[row][-1], back[row][-1]) for row in range(1, rows + 1))
-    boundary.extend((front[-1][column], back[-1][column]) for column in range(columns - 1, -1, -1))
-    boundary.extend((front[row][0], back[row][0]) for row in range(rows - 1, 0, -1))
-    for index, pair in enumerate(boundary):
-        next_pair = boundary[(index + 1) % len(boundary)]
-        faces.append((pair[0], next_pair[0], next_pair[1], pair[1]))
-
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    obj.select_set(False)
-    for polygon in mesh.polygons:
-        polygon.use_smooth = True
-    return finish_mesh(obj, mat, parent=parent, stage=True, bevel=0.032, bevel_segments=5, soft_edges=True)
-
-
-def cylinder(name, location, radius, depth, mat, parent=None, stage=False, vertices=32, rotation=(0.0, 0.0, 0.0), bevel=0.004):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=room_point(*location))
-    obj = bpy.context.object
-    obj.name = name
-    obj.rotation_euler = rotation
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    result = finish_mesh(obj, mat, parent, stage, min(bevel, radius * 0.35) if bevel else 0.0)
-    for polygon in obj.data.polygons:
-        if len(polygon.vertices) == 4:
-            polygon.use_smooth = True
-    return result
-
-
-def tube_along_path(name, points, radius, mat, parent=None, sides=12, samples_per_segment=5):
-    """Sweep a small circular section along a smoothed room-space path."""
-    control = [Vector(room_point(*point)) for point in points]
-    path = []
-    for index in range(len(control) - 1):
-        p0 = control[max(0, index - 1)]
-        p1 = control[index]
-        p2 = control[index + 1]
-        p3 = control[min(len(control) - 1, index + 2)]
-        for sample in range(samples_per_segment):
-            t = sample / samples_per_segment
-            t2 = t * t
-            t3 = t2 * t
-            path.append(0.5 * ((2 * p1) + (-p0 + p2) * t
-                               + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
-                               + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
-    path.append(control[-1])
-
-    vertices = []
-    for index, point in enumerate(path):
-        tangent = (path[min(index + 1, len(path) - 1)] - path[max(0, index - 1)]).normalized()
-        reference = Vector((0.0, 0.0, 1.0))
-        if abs(tangent.dot(reference)) > 0.9:
-            reference = Vector((0.0, 1.0, 0.0))
-        axis_a = tangent.cross(reference).normalized()
-        axis_b = tangent.cross(axis_a).normalized()
-        for side in range(sides):
-            angle = math.tau * side / sides
-            vertices.append(point + radius * (math.cos(angle) * axis_a + math.sin(angle) * axis_b))
-
-    faces = []
-    for ring in range(len(path) - 1):
-        for side in range(sides):
-            next_side = (side + 1) % sides
-            faces.append((ring * sides + side, ring * sides + next_side,
-                          (ring + 1) * sides + next_side, (ring + 1) * sides + side))
-    faces.append(tuple(reversed(range(sides))))
-    faces.append(tuple((len(path) - 1) * sides + side for side in range(sides)))
-
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.normals_make_consistent(inside=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    obj.select_set(False)
-    for polygon in mesh.polygons:
-        polygon.use_smooth = len(polygon.vertices) == 4
-    return finish_mesh(obj, mat, parent=parent)
-
-
-def sphere(name, location, scale, mat, parent=None, stage=False, segments=20, rings=12):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=1.0, location=room_point(*location))
-    obj = bpy.context.object
-    obj.name = name
-    obj.scale = (scale[0], scale[2], scale[1])
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    result = finish_mesh(obj, mat, parent, stage)
-    for polygon in obj.data.polygons:
-        polygon.use_smooth = True
-    return result
-
-
-def torus(name, location, major, minor, mat, parent=None, rotation=(math.pi / 2, 0.0, 0.0)):
-    bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, major_segments=28, minor_segments=8, location=room_point(*location), rotation=rotation)
-    obj = bpy.context.object
-    obj.name = name
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    result = finish_mesh(obj, mat, parent)
-    for polygon in obj.data.polygons:
-        polygon.use_smooth = True
-    return result
-
-
-def lathe(name, location, profile, mat, parent=None, segments=64):
-    """Revolve a measured vessel profile so the kettle and cups have real rims and interiors."""
-    x, y, z = location
-    vertices = []
-    for radius, height in profile:
-        for index in range(segments):
-            angle = 2 * math.pi * index / segments
-            vertices.append(room_point(x + math.cos(angle) * radius, y + height, z + math.sin(angle) * radius))
-    faces = []
-    for ring in range(len(profile)):
-        next_ring = (ring + 1) % len(profile)
-        for index in range(segments):
-            next_index = (index + 1) % segments
-            faces.append((ring * segments + index, next_ring * segments + index,
-                          next_ring * segments + next_index, ring * segments + next_index))
-    mesh = bpy.data.meshes.new(name + " turned shell")
-    mesh.from_pydata(vertices, [], faces)
-    mesh.materials.append(mat)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    for polygon in mesh.polygons:
-        polygon.use_smooth = True
-    return attach(obj, parent)
-
-
-def text_mesh(name, value, location, size, mat, rotation=(math.pi / 2, 0.0, 0.0)):
-    bpy.ops.object.text_add(location=room_point(*location), rotation=rotation)
-    obj = bpy.context.object
-    obj.name = name
-    obj.data.body = value
-    obj.data.size = size
-    obj.data.align_x = "CENTER"
-    obj.data.align_y = "CENTER"
-    obj.data.extrude = 0.0005
-    obj.data.bevel_depth = 0.0002
-    obj.data.bevel_resolution = 1
-    obj.data.materials.append(mat)
-    bpy.ops.object.convert(target="MESH")
-    return bpy.context.object
-
-
-def group(name, action=None, dynamic=False):
-    node = bpy.data.objects.new(name, None)
-    bpy.context.collection.objects.link(node)
-    node.empty_display_type = "PLAIN_AXES"
-    node.empty_display_size = 0.08
-    if action:
-        node["actionTarget"] = action
-    if dynamic:
-        node["bake"] = "dynamic"
-    return node
-
-
-def join_meshes(objects, name):
-    if not objects:
-        return
-    if len(objects) == 1:
-        objects[0].name = name
-        return
-    bpy.ops.object.select_all(action="DESELECT")
-    for obj in objects:
+    placed = next((layout for factor in (1.12, 1.08, 1.04, 1.0, 0.97, 0.94, 0.91, 0.88, 0.85, 0.82,
+                                         0.79, 0.76, 0.73, 0.70, 0.66, 0.62, 0.58, 0.54, 0.50)
+                   if (layout := arrange(factor)) is not None), None)
+    if placed is None:
+        raise RuntimeError("Could not fit Apartment nodes into a material atlas")
+    inset = max(2 / size, min(margin_px, max(4, size // 128)) / size)
+    for obj, x, y, side in placed:
+        mesh = obj.data
+        wanted = wanted_of[obj]
+        layer = mesh.uv_layers.get("UVMap") or mesh.uv_layers.new(name="UVMap")
+        mesh.uv_layers.active = layer
+        layer.active_render = True
+        bpy.ops.object.select_all(action="DESELECT")
         obj.select_set(True)
-    bpy.context.view_layer.objects.active = objects[0]
-    bpy.ops.object.join()
-    objects[0].name = name
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
+        work = bmesh.from_edit_mesh(mesh)
+        for face in work.faces:
+            face.select_set(face.material_index in wanted)
+        work.select_flush_mode()
+        bmesh.update_edit_mesh(mesh)
+        bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.0, area_weight=0.0,
+                                 correct_aspect=True, scale_to_bounds=False)
+        bpy.ops.uv.pack_islands(rotate=True, margin_method="ADD",
+                                margin=min(0.02, 3.0 / max(8.0, side * size)), shape_method="AABB")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        layer = mesh.uv_layers["UVMap"]
+        for polygon in mesh.polygons:
+            if polygon.material_index not in wanted:
+                for loop in polygon.loop_indices:
+                    layer.data[loop].uv = (0.0, 0.0)
+        loops = [loop for polygon in mesh.polygons if polygon.material_index in wanted for loop in polygon.loop_indices]
+        coords = {loop: layer.data[loop].uv.copy() for loop in loops}
+        lo_u, hi_u = min(value.x for value in coords.values()), max(value.x for value in coords.values())
+        lo_v, hi_v = min(value.y for value in coords.values()), max(value.y for value in coords.values())
+        if hi_u - lo_u < 1e-8 or hi_v - lo_v < 1e-8:
+            raise RuntimeError(f"UV pack produced a degenerate chart on {obj.name}")
+        scale = (side - 2 * inset) / max(hi_u - lo_u, hi_v - lo_v)
+        for loop, value in coords.items():
+            layer.data[loop].uv = (x + inset + (value.x - lo_u) * scale,
+                                   y + inset + (value.y - lo_v) * scale)
 
 
-def join_group_meshes():
-    by_parent_and_material = defaultdict(list)
-    for obj in list(bpy.context.scene.objects):
-        if obj.type != "MESH" or obj.parent is None:
+def write_webp(source, target):
+    cwebp = os.environ.get("CWEBP") or shutil.which("cwebp") or "/opt/homebrew/bin/cwebp"
+    result = subprocess.run([cwebp, "-quiet", "-q", "88", "-m", "6", "-sharp_yuv", source, "-o", target])
+    if result.returncode or not os.path.isfile(target) or not os.path.getsize(target):
+        raise RuntimeError(f"Could not write Apartment atlas: {target}")
+
+
+def bake_material_atlases(objects, materials):
+    """Bake worn propkit materials and ambient occlusion into separate room and fitting atlases."""
+    recipe = {material.name: material for material in materials.values()
+              if material.name not in {"Apartment opaque glazing", "Apartment inactive phone screen",
+                                       "Apartment cool dark glazing", "Apartment pendant braided flex",
+                                       "Apartment refrigerator indicator", "Apartment phone standby pip",
+                                       "Apartment opal bulb", "Apartment warm ivory shade lining",
+                                       "Apartment pendant lining glow", "Apartment pendant lining outer wash",
+                                       "Apartment pendant lining inner wash",
+                                       "Apartment pendant outer enamel",
+                                       "Apartment shadow black", "Apartment visible repair thread"}}
+    baked = set(recipe.values())
+    groups = {"fittings": [], "room": []}
+    for obj in objects:
+        if obj.type != "MESH" or obj.name.startswith("AP_Print"):
             continue
-        mat_name = obj.data.materials[0].name if obj.data.materials else "unassigned"
-        by_parent_and_material[(obj.parent.name, mat_name)].append(obj)
-    for (parent_name, mat_name), objects in by_parent_and_material.items():
-        join_meshes(objects, f"{parent_name}_{mat_name}")
+        changed = False
+        for slot in obj.material_slots:
+            if slot.material and slot.material.name in recipe:
+                slot.material = recipe[slot.material.name]
+                changed = True
+        if changed:
+            groups["room" if obj.get("atlasGroup") == "room" else "fittings"].append(obj)
+    work = os.path.join(bpy.app.tempdir, "apartment-material-atlases")
+    os.makedirs(work, exist_ok=True)
+    original_setup_cycles = prop_bake.setup_cycles
+
+    def setup_apartment_cycles(samples=64, device="GPU"):
+        return original_setup_cycles(samples=samples, device="CPU")
+
+    prop_bake.setup_cycles = setup_apartment_cycles
+    try:
+        for name, parts in groups.items():
+            if not parts:
+                raise RuntimeError(f"Apartment {name} atlas has no authored meshes")
+            # Keep the two CPU material bakes below the managed endpoint's memory ceiling.
+            size = 1024
+            print(f"APARTMENT_ATLAS_START {name} nodes={len(parts)} size={size}", flush=True)
+            atlas_unwrap(parts, baked, size, margin_px=2 * max(4, size // 128) + 2)
+            maps = prop_bake.bake_atlas(parts, size, work, "apartment-" + name,
+                                        ao_distance=0.25, samples=24, ao_samples=64, floor=False)
+            maps["base"] = maps["base"] * (1.0 - (1.0 - np.clip(maps["ao"], 0.0, 1.0))[..., None] * 0.18)
+            paths = prop_bake.save_textures(maps, work, "apartment-" + name, ao_strength=0.5)
+            write_webp(paths["basecolor"], os.path.join(ASSET_DIR, f"atlas-apartment-{name}-base.webp"))
+            write_webp(paths["orm"], os.path.join(ASSET_DIR, f"atlas-apartment-{name}-orm.webp"))
+            del maps
+            gc.collect()
+            shipping = bpy.data.materials.new("Apartment Atlas " + name.capitalize())
+            shipping.use_nodes = True
+            shader = shipping.node_tree.nodes.get("Principled BSDF")
+            shader.inputs["Base Color"].default_value = (0.10, 0.09, 0.08, 1)
+            shader.inputs["Roughness"].default_value = 0.74
+            for obj in parts:
+                mesh = obj.data
+                plain = []
+                for slot in obj.material_slots:
+                    if slot.material not in baked and slot.material not in plain:
+                        plain.append(slot.material)
+                mesh_shipping = shipping
+                if obj.name == "AP_RecessBack":
+                    mesh_shipping = shipping.copy()
+                    mesh_shipping.name = "Apartment Atlas Recess Back"
+                    recess_shader = mesh_shipping.node_tree.nodes.get("Principled BSDF")
+                    if recess_shader:
+                        specular = recess_shader.inputs.get("Specular IOR Level")
+                        if specular:
+                            specular.default_value = 0.03
+                kept = [mesh_shipping] + plain
+                indices = [0 if slot.material in baked else 1 + plain.index(slot.material) for slot in obj.material_slots]
+                moved = [indices[polygon.material_index] for polygon in mesh.polygons]
+                mesh.materials.clear()
+                for material in kept:
+                    mesh.materials.append(material)
+                mesh.polygons.foreach_set("material_index", moved)
+                mesh.update()
+                layer = mesh.uv_layers.get("UVMap")
+                if layer is None:
+                    raise RuntimeError(f"Missing atlas UVs for {obj.name}")
+                values = [0.0] * (2 * len(mesh.loops))
+                layer.data.foreach_get("uv", values)
+                if mesh.attributes.get("_ATLAS"):
+                    mesh.attributes.remove(mesh.attributes["_ATLAS"])
+                mesh.attributes.new("_ATLAS", "FLOAT2", "CORNER").data.foreach_set("vector", values)
+                obj["atlasGroup"] = name
+            print(f"APARTMENT_ATLAS {name} nodes={len(parts)} size={size}", flush=True)
+    finally:
+        prop_bake.setup_cycles = original_setup_cycles
 
 
-def join_static_meshes():
-    by_material = defaultdict(list)
-    for obj in list(bpy.context.scene.objects):
-        if obj.type == "MESH" and obj.parent is None:
-            mat_name = obj.data.materials[0].name if obj.data.materials else "unassigned"
-            by_material[mat_name].append(obj)
-    for mat_name, objects in by_material.items():
-        join_meshes(objects, f"Stage_{mat_name}")
-        objects[0]["stageSurface"] = "structure"
+def set_black_world():
+    scene = bpy.context.scene
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("Apartment black world")
+    scene.world.use_nodes = True
+    scene.world.color = (0, 0, 0)
+    world = scene.world.node_tree.nodes.get("Background")
+    if world is None:
+        raise RuntimeError("Apartment black world is missing its Background shader")
+    world.inputs["Color"].default_value = (0, 0, 0, 1)
+    world.inputs["Strength"].default_value = 0
 
 
-def make_key(name, x, y, z, mat, parent, bent=False):
-    ring = torus(f"{name}_ring", (x, y + 0.008, z - 0.018), 0.014, 0.0035, mat, parent, rotation=(0.0, math.pi / 2, 0.0))
-    shaft = box(f"{name}_shaft", (x, y, z + 0.015), (0.009, 0.012, 0.07), mat, parent, bevel=0.002, rotation=0.0)
-    tooth_z = z + (0.039 if bent else 0.04)
-    box(f"{name}_tooth", (x + (0.012 if bent else -0.01), y, tooth_z), (0.028, 0.012, 0.009), mat, parent, bevel=0.002, rotation=0.0)
-    if bent:
-        box(f"{name}_bend", (x + 0.018, y, z + 0.061), (0.022, 0.012, 0.012), mat, parent, bevel=0.003, rotation=-0.35)
-    return ring, shaft
+def setup_lighting(rig):
+    scene = bpy.context.scene
+    set_black_world()
+    lights = list(rig["runtimeLights"]) + list(rig["bakeLights"])
+    if len(lights) != 3:
+        raise RuntimeError("Apartment review stills require exactly three authored light sources")
+    for record in lights:
+        kind = "SPOT" if record["type"] == "SpotLight" else "POINT"
+        data = bpy.data.lights.new(record["name"], kind)
+        data.color = tuple(record["colour"])
+        data.energy = record["power"]
+        data.use_shadow = bool(record["castShadow"])
+        data.use_custom_distance = True
+        data.cutoff_distance = record["distance"]
+        data.shadow_soft_size = 0.035 if record["name"] == "AP_PendantLight" else (0.055 if kind == "SPOT" else 0.09)
+        if kind == "SPOT":
+            data.spot_size = math.radians(record["angle"])
+            data.spot_blend = record.get("penumbra", 1.0)
+        obj = bpy.data.objects.new(record["name"], data)
+        scene.collection.objects.link(obj)
+        obj.location = bvec(record["position"])
+        if record.get("target"):
+            direction = bvec(rv(record["target"]) - rv(record["position"]))
+            obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    return lights
 
 
-def build_room():
-    clear_scene()
-    plaster_base = (0.66, 0.65, 0.61)
-    plaster_image, plaster_roughness, plaster_normal = surface_textures("Matte putty plaster", "plaster", plaster_base, 0.88, 1.2)
-    plaster_light_image = image_texture("Window reveal putty albedo", "plaster", (0.69, 0.68, 0.64))
-    oak_image = image_texture("Natural oak trim - close straight grain", "oak", (0.36, 0.28, 0.19))
-    oak_dark_image = image_texture("Dark oak - close straight grain", "oak", (0.11, 0.075, 0.045))
-    floor_oak_image = image_texture("Floor oak - close straight grain", "oak", (0.22, 0.135, 0.075))
-    cabinet_image, cabinet_roughness, cabinet_normal = surface_textures("Muted painted timber", "painted", (0.72, 0.75, 0.65), 0.84, 0.18)
-    cabinet_shadow_image, cabinet_shadow_roughness, cabinet_shadow_normal = surface_textures("Painted timber in shadow", "painted", (0.64, 0.68, 0.58), 0.88, 0.16)
-    cabinet_wear_image = image_texture("Worn painted timber edge", "painted", (0.78, 0.79, 0.71))
-    walnut_image, walnut_roughness, walnut_normal = surface_textures("Dark walnut", "walnut", (0.18, 0.10, 0.055), 0.42, 0.34)
-    linen_image, linen_roughness, linen_normal = surface_textures("Olive woven upholstery", "woven", (0.43, 0.49, 0.33), 0.96, 0.28)
-    cream_linen_image = image_texture("White-grey woven throw", "linen", (0.86, 0.87, 0.83))
-    sofa_fabric_image, sofa_roughness, sofa_normal = surface_textures("Olive sofa weave", "woven", (0.68, 0.72, 0.53), 0.97, 0.34)
-    plaster = material("Matte putty plaster", plaster_base, 0.88, texture=plaster_image,
-                       roughness_texture=plaster_roughness, normal_texture=plaster_normal)
-    plaster_light = material("Putty window reveal", (0.69, 0.68, 0.64), 0.90, texture=plaster_light_image,
-                             roughness_texture=plaster_roughness, normal_texture=plaster_normal)
-    oak = material("Natural oak trim", (0.36, 0.28, 0.19), 0.67, texture=oak_image)
-    oak_dark = material("Dark timber shadow", (0.11, 0.075, 0.045), 0.56, texture=oak_dark_image)
-    floor_oak = material("Polished oak boards", (0.22, 0.135, 0.075), 0.3, texture=floor_oak_image)
-    cabinet_paint = material("Muted painted timber", (0.72, 0.75, 0.65), 0.84, texture=cabinet_image,
-                             roughness_texture=cabinet_roughness, normal_texture=cabinet_normal)
-    cabinet_paint_shadow = material("Painted timber shadow", (0.64, 0.68, 0.58), 0.88,
-                                     texture=cabinet_shadow_image, roughness_texture=cabinet_shadow_roughness,
-                                     normal_texture=cabinet_shadow_normal)
-    cabinet_edge_wear = material("Worn painted timber edge", (0.78, 0.79, 0.71), 0.94, texture=cabinet_wear_image)
-    walnut = material("Dark walnut", (0.18, 0.10, 0.055), 0.42, texture=walnut_image,
-                      roughness_texture=walnut_roughness, normal_texture=walnut_normal)
-    linen = material("Olive woven upholstery", (0.43, 0.49, 0.33), 0.96, texture=linen_image,
-                     roughness_texture=linen_roughness, normal_texture=linen_normal)
-    cream_linen = material("White-grey woven throw", (0.86, 0.87, 0.83), 0.97, texture=cream_linen_image)
-    sofa_fabric = material("Olive woven sofa fabric", (0.68, 0.72, 0.53), 0.97, texture=sofa_fabric_image,
-                           roughness_texture=sofa_roughness, normal_texture=sofa_normal)
-    enamel = material("Cream enamel", (0.75, 0.69, 0.56), 0.3, 0.0)
-    enamel_green = material("Muted sage painted timber", (0.24, 0.29, 0.23), 0.64, 0.0)
-    ceramic = material("Quiet blue-grey ceramic", (0.82, 0.88, 0.88), 0.27, 0.0)
-    ceramic_warm = material("Warm ivory ceramic", (0.88, 0.85, 0.76), 0.28, 0.0)
-    brass = material("Finger-polished brass", (0.42, 0.29, 0.12), 0.31, 0.32)
-    brass_worn = material("Worn brass edges", (0.31, 0.23, 0.12), 0.46, 0.24)
-    chrome = material("Soft chrome", (0.68, 0.70, 0.68), 0.34, 0.18)
-    glass = material("Window glass, cool subdued daylight", (0.31, 0.39, 0.42), 0.3, 0.03, alpha=0.22)
-    daylight_sky = material("Subdued morning sky", (0.28, 0.35, 0.38), 0.88, emission=(0.34, 0.41, 0.44), emission_strength=0.16)
-    phone_glass = material("Quiet phone glass", (0.045, 0.052, 0.05), 0.24, 0.04)
-    tea = material("Tea in the cups", (0.075, 0.036, 0.014), 0.18, 0.0)
-    outside_stone = material("Neighbouring stone in morning air", (0.28, 0.32, 0.33), 0.9)
-    outside_roof = material("Distant roof in soft light", (0.19, 0.23, 0.24), 0.86)
-    outside_tree = material("Tree beyond the window", (0.16, 0.23, 0.20), 0.92)
-    outside_leaf = material("Distant leaves", (0.21, 0.28, 0.22), 0.94)
-    amber_glass = material("Amber practical glass", (0.68, 0.45, 0.22), 0.24, 0.04, emission=(0.76, 0.42, 0.18), emission_strength=0.08)
-    paper = material("Cream paper", (0.79, 0.72, 0.59), 0.88)
-    paper_shadow = material("Paper edge", (0.56, 0.48, 0.37), 0.8)
-    clay = material("Muted clay", (0.57, 0.34, 0.24), 0.82)
-    leaf = material("Leaf green, dusted", (0.23, 0.34, 0.24), 0.87)
-    water = material("Water in the sink", (0.44, 0.54, 0.55), 0.2, 0.08)
-    sink_steel = material("Light enamel sink basin", (0.80, 0.84, 0.82), 0.40, 0.0)
-    counter_stone = material("Muted cool stone counter", (0.43, 0.44, 0.41), 0.50)
-    wall_paint_old = material("Older cupboard paint", (0.35, 0.37, 0.29), 0.78)
-    emissive_amber = material("Practical amber core", (0.94, 0.55, 0.24), 0.18)
-    kettle_smoke = material("White-grey kettle smoke", (0.76, 0.78, 0.75), 0.96, alpha=0.38)
+def preview_materials(objects):
+    """Bind the external atlases for review renders. They are detached again before GLB export."""
+    atlases = {}
+    for group in ("room", "fittings"):
+        base_path = os.path.join(ASSET_DIR, f"atlas-apartment-{group}-base.webp")
+        orm_path = os.path.join(ASSET_DIR, f"atlas-apartment-{group}-orm.webp")
+        image = bpy.data.images.load(base_path, check_existing=True)
+        image.colorspace_settings.name = "sRGB"
+        orm = bpy.data.images.load(orm_path, check_existing=True)
+        orm.colorspace_settings.name = "Non-Color"
+        atlases[group] = (image, orm)
+    for obj in objects:
+        for material in obj.data.materials if obj.type == "MESH" else ():
+            if not material or not material.name.startswith("Apartment Atlas "):
+                continue
+            group = "room" if material.name.endswith("Room") else "fittings"
+            image, orm = atlases[group]
+            shader = material.node_tree.nodes.get("Principled BSDF")
+            base = material.node_tree.nodes.new("ShaderNodeTexImage")
+            base.image = image
+            material.node_tree.links.new(base.outputs["Color"], shader.inputs["Base Color"])
+            pbr = material.node_tree.nodes.new("ShaderNodeTexImage")
+            pbr.image = orm
+            separate = material.node_tree.nodes.new("ShaderNodeSeparateColor")
+            material.node_tree.links.new(pbr.outputs["Color"], separate.inputs["Color"])
+            material.node_tree.links.new(separate.outputs["Green"], shader.inputs["Roughness"])
+            material.node_tree.links.new(separate.outputs["Blue"], shader.inputs["Metallic"])
 
-    target_phone = group("Interact_Phone", "phone")
-    target_kettle = group("Interact_Kettle", "kettle")
-    kettle_smoke_group = group("Kettle_Smoke", dynamic=True)
-    kettle_smoke_group.parent = target_kettle
-    target_faucet = group("Interact_Faucet", "faucet")
-    target_keys = group("Interact_Keys", "keys")
-    target_chair = group("Interact_Chair", "chair")
-    target_bill = group("Interact_Bill", "bill")
-    target_cup = group("Interact_Cup", "cup")
-    target_magnet = group("Interact_Magnet", "magnet")
-    target_window = group("Interact_Window", "window")
-    target_cushion = group("Interact_Cushion", "cushion")
-    target_platform = group("Interact_Platform", "platform")
-    target_underside = group("Interact_Underside", "underside")
 
-    moving_keys = group("Moving_Keys", dynamic=True)
-    moving_keys.parent = target_keys
-    moving_chair = group("Moving_Chair", dynamic=True)
-    moving_chair.parent = target_chair
-    moving_cup = group("Moving_Cup", dynamic=True)
-    moving_cup.parent = target_cup
-    saucer = group("Saucer_Turntable", dynamic=True)
-    saucer.parent = target_cup
-    moving_magnet = group("Moving_Magnet", dynamic=True)
-    moving_magnet.parent = target_magnet
-    moving_sash = group("Moving_Window_Sash", dynamic=True)
-    moving_sash.parent = target_window
-    moving_cushion = group("Moving_Cushion", dynamic=True)
-    moving_cushion.parent = target_cushion
-    platform_gate = group("Platform_Gate", dynamic=True)
-    platform_gate.parent = target_platform
-    kettle_switch = group("Kettle_Switch", dynamic=True)
-    kettle_switch.parent = target_kettle
-    faucet_handle = group("Faucet_Handle", dynamic=True)
-    faucet_handle.parent = target_faucet
-    water_flow = group("Water_Flow", dynamic=True)
-    water_flow.parent = target_faucet
+def detach_preview_images():
+    for material in bpy.data.materials:
+        if not material.use_nodes or not material.name.startswith("Apartment Atlas "):
+            continue
+        tree = material.node_tree
+        shader = tree.nodes.get("Principled BSDF")
+        for node in list(tree.nodes):
+            if node.type in {"TEX_IMAGE", "SEPARATE_COLOR"}:
+                tree.nodes.remove(node)
+        for link in list(tree.links):
+            if link.to_node == shader and link.to_socket.name in {"Base Color", "Roughness", "Metallic"}:
+                tree.links.remove(link)
+        shader.inputs["Base Color"].default_value = (0.1, 0.09, 0.08, 1)
+        shader.inputs["Roughness"].default_value = 0.74
+        shader.inputs["Metallic"].default_value = 0.0
+    for material in (bpy.data.materials.get("Apartment Lettering"),
+                     bpy.data.materials.get("Apartment Phone Lettering")):
+        if not material or not material.use_nodes:
+            continue
+        tree = material.node_tree
+        shader = tree.nodes.get("Principled BSDF")
+        for node in list(tree.nodes):
+            if node.type == "TEX_IMAGE":
+                tree.nodes.remove(node)
+        for link in list(tree.links):
+            if link.to_node == shader and link.to_socket.name in {"Base Color", "Alpha"}:
+                tree.links.remove(link)
+        shader.inputs["Base Color"].default_value = (1, 1, 1, 1)
+        shader.inputs["Alpha"].default_value = 1
 
-    # Stage shell: four framed walls, ceiling and a continuous floor contain every bounded view.
-    box("Stage_Floor", (0, -0.06, 2.7), (6.2, 0.12, 5.4), floor_oak, stage=True, bevel=0.01)
-    # Fine seams break the broad floor into wide, polished oak boards without extra draw calls.
-    board_centres = [-2.57 + index * 0.86 for index in range(7)]
-    for x in (-2.14, -1.28, -0.42, 0.44, 1.30, 2.16, 3.02):
-        box(f"Floor board joint {x}", (x, 0.002, 2.7), (0.0025, 0.003, 5.28), oak_dark, stage=True, bevel=0)
-    for index, x in enumerate(board_centres):
-        for joint in range(4):
-            depth = 0.65 + joint * 1.32 + (0.55 if index % 2 else 0.0)
-            if depth < 5.25:
-                box(f"Staggered oak end joint {index} {joint}", (x, 0.002, depth), (0.85, 0.003, 0.0025), oak_dark, stage=True, bevel=0)
-    box("West plaster wall", (-3.06, 1.32, 2.7), (0.12, 2.65, 5.4), plaster, stage=True, bevel=0.006)
-    box("East plaster wall", (3.06, 1.32, 2.7), (0.12, 2.65, 5.4), plaster, stage=True, bevel=0.006)
-    box("North window wall left", (-2.08, 1.32, 5.34), (2.04, 2.65, 0.12), plaster, stage=True, bevel=0)
-    box("North window wall right", (2.08, 1.32, 5.34), (2.04, 2.65, 0.12), plaster, stage=True, bevel=0)
-    box("North window wall sill", (0.0, 0.43, 5.34), (2.12, 0.86, 0.12), plaster, stage=True, bevel=0)
-    box("North window wall header", (0.0, 2.42, 5.34), (2.12, 0.46, 0.12), plaster, stage=True, bevel=0)
-    box("South wall west pier", (-1.77, 1.32, 0.06), (2.66, 2.65, 0.12), plaster, stage=True, bevel=0.006)
-    box("South wall east pier", (1.77, 1.32, 0.06), (2.66, 2.65, 0.12), plaster, stage=True, bevel=0.006)
-    box("South wall door header", (0.0, 2.38, 0.06), (0.94, 0.54, 0.12), plaster, stage=True, bevel=0.006)
-    box("Ceiling plaster", (0.0, 2.68, 2.7), (6.2, 0.12, 5.4), plaster_light, stage=True, bevel=0.01)
 
-    # Warm oak skirting and a narrow ceiling cornice keep the wall joins composed at the view edges.
-    for side in (-1, 1):
-        box(f"Skirting {side}", (side * 2.97, 0.09, 2.7), (0.11, 0.18, 5.28), oak, stage=True, bevel=0.015)
-        box(f"Cornice {side}", (side * 2.96, 2.55, 2.7), (0.12, 0.19, 5.28), oak, stage=True, bevel=0.018)
-    box("North skirting", (0, 0.09, 5.25), (5.94, 0.18, 0.11), oak, stage=True, bevel=0.015)
-    box("South skirting left", (-1.77, 0.09, 0.13), (2.55, 0.18, 0.11), oak, stage=True, bevel=0.015)
-    box("South skirting right", (1.77, 0.09, 0.13), (2.55, 0.18, 0.11), oak, stage=True, bevel=0.015)
-
-    # The corridor door is already part of the spine; this open leaf and shallow lit return complete the room-side frame.
-    box("Room-side open door leaf", (-0.46, 1.05, 0.42), (0.9, 2.1, 0.055), enamel_green, stage=True, bevel=0.026, rotation=1.28)
-    box("Door inset upper panel", (-0.46, 1.54, 0.43), (0.65, 0.67, 0.018), wall_paint_old, stage=True, bevel=0.01, rotation=1.28)
-    box("Door inset lower panel", (-0.46, 0.54, 0.43), (0.65, 0.75, 0.018), wall_paint_old, stage=True, bevel=0.01, rotation=1.28)
-    cylinder("Door brass knob", (-0.45, 1.02, 0.9), 0.038, 0.035, brass, vertices=20, rotation=(math.pi / 2, 0, math.pi / 2))
-    box("Oak door jamb left", (-0.52, 1.05, 0.03), (0.11, 2.1, 0.14), oak, stage=True, bevel=0.02)
-    box("Oak door jamb right", (0.52, 1.05, 0.03), (0.11, 2.1, 0.14), oak, stage=True, bevel=0.02)
-    box("Oak door lintel", (0, 2.16, 0.03), (1.12, 0.15, 0.14), oak, stage=True, bevel=0.02)
-    box("Threshold brass strip", (0, 0.01, 0.2), (0.91, 0.025, 0.1), brass_worn, stage=True, bevel=0.006)
-    box("Threshold passage floor", (0, -0.03, -0.8), (1.32, 0.11, 3.0), oak_dark, stage=True, bevel=0.008)
-    box("Threshold warm side return", (-0.74, 1.28, -1.45), (0.12, 1.8, 1.6), plaster, stage=True, bevel=0.01)
-    box("Threshold far return", (0.74, 1.28, -1.45), (0.12, 1.8, 1.6), plaster, stage=True, bevel=0.01)
-    box("Threshold end wall", (0, 1.28, -2.22), (1.6, 2.65, 0.12), plaster_light, stage=True, bevel=0.01)
-    box("Small makers plate", (-1.08, 1.37, 0.16), (0.52, 0.15, 0.025), brass_worn, stage=True, bevel=0.008)
-    text_mesh("Small makers mark", "MACHINE-MADE", (-1.08, 1.405, 0.179), 0.026, paper)
-    text_mesh("Small makers credit", "CODEX / OPENAI", (-1.08, 1.345, 0.179), 0.022, paper)
-
-    # Window: the visible morning source has a deep painted reveal, two sashes, six panes and soft curtains.
-    box("Window sill oak", (0, 1.02, 5.21), (2.12, 0.11, 0.26), oak, stage=True, bevel=0.024)
-    box("Window lintel oak", (0, 2.03, 5.21), (2.12, 0.1, 0.24), oak, stage=True, bevel=0.024)
-    for x in (-0.98, 0.0, 0.98):
-        box(f"Window mullion {x}", (x, 1.53, 5.20), (0.075, 0.94, 0.12), oak, stage=True, bevel=0.014)
-    for y in (1.30, 1.76):
-        box(f"Window crossbar {y}", (0, y, 5.20), (1.9, 0.055, 0.1), oak, stage=True, bevel=0.01)
-    for x in (-0.49, 0.49):
-        for y in (1.30, 1.76):
-            box(f"Window pane {x} {y}", (x, y, 5.28), (0.85, 0.39, 0.018), glass, stage=True, bevel=0.003)
-    # The sash slides six centimetres against the framed opening, exposing the modeled morning exterior.
-    box("Window latch plate", (0.82, 1.08, 5.11), (0.13, 0.14, 0.05), brass_worn, parent=target_window, bevel=0.018)
-    box("Window latch lever", (0.82, 1.12, 5.07), (0.025, 0.11, 0.19), brass, parent=target_window, bevel=0.012)
-    # A pale fixed pane behind the sash keeps the glass visible at both turn limits.
-    box("Cool outside sky", (0, 1.55, 5.92), (3.8, 2.5, 0.025), daylight_sky, stage=True, bevel=0.002)
-    # Only the small exterior seen through this sash is built: two softened rooflines and one tree crown.
-    box("Outside west building", (-0.73, 1.05, 5.72), (0.68, 0.72, 0.045), outside_stone, stage=True, bevel=0.025)
-    box("Outside west roof", (-0.73, 1.43, 5.72), (0.78, 0.075, 0.07), outside_roof, stage=True, bevel=0.025)
-    box("Outside chimney", (-0.89, 1.57, 5.72), (0.14, 0.22, 0.09), outside_stone, stage=True, bevel=0.014)
-    box("Outside east building", (0.15, 0.99, 5.75), (0.52, 0.62, 0.04), outside_stone, stage=True, bevel=0.02)
-    box("Outside east roof", (0.15, 1.32, 5.75), (0.61, 0.07, 0.06), outside_roof, stage=True, bevel=0.02)
-    cylinder("Outside tree trunk", (0.83, 1.28, 5.77), 0.026, 0.68, outside_tree, stage=True, vertices=12, bevel=0.004)
-    for index, (x, y, z) in enumerate(((0.72, 1.44, 5.78), (0.90, 1.50, 5.78), (0.78, 1.66, 5.78), (0.95, 1.34, 5.78))):
-        sphere(f"Outside tree leaf {index + 1}", (x, y, z), (0.13, 0.16, 0.08), outside_leaf, stage=True, segments=12, rings=8)
-    sash_group = moving_sash
-    for x in (-0.49, 0.49):
-        for y in (1.30, 1.76):
-            box(f"Sash pane {x} {y}", (x, y, 5.16), (0.84, 0.39, 0.018), glass, parent=sash_group, bevel=0.002)
-    for x in (-0.98, 0.0, 0.98):
-        box(f"Sash upright {x}", (x, 1.53, 5.13), (0.065, 0.92, 0.07), oak, parent=sash_group, bevel=0.009)
-    for y in (1.30, 1.76):
-        box(f"Sash rail {y}", (0, y, 5.13), (1.95, 0.05, 0.07), oak, parent=sash_group, bevel=0.008)
-    box("Left curtain panel", (-1.12, 1.48, 4.98), (0.32, 1.34, 0.08), cream_linen, stage=True, bevel=0.07)
-    box("Right curtain panel", (1.12, 1.48, 4.98), (0.32, 1.34, 0.08), linen, stage=True, bevel=0.07)
-    for side in (-1, 1):
-        for fold in range(5):
-            x = side * (1.02 + fold * 0.047)
-            box(f"Curtain pleat {side} {fold}", (x, 1.48, 4.91), (0.028, 1.22, 0.12), cream_linen if side < 0 else linen, stage=True, bevel=0.014)
-        cylinder(f"Curtain tieback {side}", (side * 1.12, 1.43, 4.85), 0.022, 0.12, brass_worn, stage=True, vertices=16, rotation=(math.pi / 2, 0, 0), bevel=0.004)
-    box("Curtain rail", (0, 2.21, 5.0), (2.65, 0.035, 0.035), brass_worn, stage=True, bevel=0.012)
-    # Soft physical bars on the oak floor echo the mullion pattern without using shadow maps.
-    sunlit_board = material("Subdued window light", (0.34, 0.29, 0.22), 0.42)
-    for x in (-0.58, -0.12, 0.34, 0.8):
-        box(f"Window light bar {x}", (x, 0.005, 4.28), (0.13, 0.009, 1.22), sunlit_board, stage=True, bevel=0.002)
-
-    # Repaired west-wall kitchen: one cabinet door keeps the earlier paint at its edge.
-    box("Lower kitchen cabinet carcass", (-2.69, 0.37, 3.06), (0.70, 0.74, 2.48), cabinet_paint_shadow, stage=True, bevel=0.008)
-    for z in (1.92, 2.48, 3.08, 3.68, 4.24):
-        panel_height = 0.58 if z == 2.48 else 0.78
-        if z == 2.48:
-            box(f"Lower sink cabinet door {z}", (-2.49, 0.31, z), (0.35, panel_height, 0.53), cabinet_paint, stage=True, bevel=0.006)
+def apply_pose(rig, poses):
+    for name, value in poses.items():
+        obj = bpy.data.objects.get(name)
+        joint = rig["pivots"].get(name)
+        if not obj or not joint:
+            raise RuntimeError(f"Review pose names a node without a physical pivot: {name}")
+        if joint["kind"] == "rotate":
+            vector = {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}[joint["axis"]]
+            frame_rotation = quat_from_xyzw(joint.get("frameRotation", (0, 0, 0, 1)))
+            obj.rotation_mode = "QUATERNION"
+            obj.rotation_quaternion = runtime_quat_to_blender(
+                frame_rotation @ Quaternion(rv(vector), math.radians(value)))
         else:
-            box(f"Lower cabinet door {z}", (-2.49, 0.50, z), (0.35, panel_height, 0.53), cabinet_paint, stage=True, bevel=0.006)
-        cabinet_edge_frame(f"Lower cabinet edge wear {z}", -2.315, panel_height, 0.53,
-                           0.31 if z == 2.48 else 0.50, z, cabinet_edge_wear)
-        cylinder(f"Cabinet pull {z}", (-2.29, 0.54, z), 0.022, 0.045, brass_worn, vertices=16, rotation=(math.pi / 2, 0, math.pi / 2))
-    box("Repainted cupboard front", (-2.48, 0.5, 3.68), (0.35, 0.77, 0.5), cabinet_paint_shadow, stage=True, bevel=0.006)
-    box("Repaired cupboard latch", (-2.27, 0.54, 3.68), (0.045, 0.06, 0.07), brass_worn, stage=True, bevel=0.006)
-    box("Upper cabinet body", (-2.82, 1.88, 3.56), (0.48, 0.72, 1.62), cabinet_paint_shadow, stage=True, bevel=0.008)
-    for z in (2.84, 3.6, 4.32):
-        box(f"Upper cabinet inset {z}", (-2.55, 1.90, z), (0.06, 0.62, 0.66), cabinet_paint, stage=True, bevel=0.006)
-        cabinet_edge_frame(f"Upper cabinet edge wear {z}", -2.52, 0.62, 0.66, 1.90, z, cabinet_edge_wear)
-        sphere(f"Upper cabinet brass knob {z}", (-2.50, 1.88, z), (0.024, 0.024, 0.024), brass_worn, stage=True, segments=16, rings=10)
-    # Four counter pieces leave a real opening; the basin walls and drain sit below the metal rim.
-    box("Counter left of sink", (-2.83, 0.94, 3.06), (0.18, 0.12, 2.55), counter_stone, stage=True, bevel=0.012)
-    box("Counter right of sink", (-2.13, 0.94, 3.06), (0.18, 0.12, 2.55), counter_stone, stage=True, bevel=0.012)
-    for z in (1.68, 3.34):
-        box(f"Counter behind sink opening {z}", (-2.48, 0.94, z), (0.52, 0.12, 0.91), counter_stone, stage=True, bevel=0.012)
-    recessed_basin("Recessed stainless sink", -2.48, 2.5, 0.966, 0.762, 0.49, 0.68, 0.34, 0.48, sink_steel)
-    for x in (-2.745, -2.215):
-        box(f"Sink rim side {x}", (x, 1.002, 2.5), (0.018, 0.018, 0.72), chrome, stage=True, bevel=0.003)
-    for z in (2.14, 2.86):
-        box(f"Sink rim end {z}", (-2.48, 1.002, z), (0.54, 0.018, 0.018), chrome, stage=True, bevel=0.003)
-    cylinder("Sink drain bezel", (-2.48, 0.767, 2.68), 0.055, 0.008, chrome, stage=True, vertices=40, bevel=0.001)
-    cylinder("Sink drain opening", (-2.48, 0.771, 2.68), 0.035, 0.004, oak_dark, stage=True, vertices=32, bevel=0.0)
-    box("Sink drain crossbar", (-2.48, 0.773, 2.68), (0.052, 0.002, 0.006), chrome, stage=True, bevel=0.001)
-    box("Sink drain second crossbar", (-2.48, 0.774, 2.68), (0.006, 0.002, 0.052), chrome, stage=True, bevel=0.001)
-    box("Refrigerator body", (-2.72, 0.99, 4.72), (0.56, 1.98, 0.74), enamel, stage=True, bevel=0.018)
-    box("Refrigerator door", (-2.39, 0.99, 4.72), (0.065, 1.83, 0.68), enamel, stage=True, bevel=0.012)
-    box("Refrigerator handle", (-2.34, 1.05, 4.55), (0.035, 0.64, 0.055), chrome, stage=True, bevel=0.016)
-    box("Blank shopping list", (-2.33, 1.44, 4.72), (0.025, 0.28, 0.20), paper, parent=target_magnet, bevel=0.006)
-    box("Magnet painted face", (-2.31, 1.44, 4.72), (0.035, 0.075, 0.075), enamel_green, parent=moving_magnet, bevel=0.018)
-    box("Magnet painted edge", (-2.287, 1.44, 4.72), (0.012, 0.058, 0.058), brass_worn, parent=moving_magnet, bevel=0.007)
+            vector = {"X": Vector((1, 0, 0)), "Y": Vector((0, 1, 0)), "Z": Vector((0, 0, 1))}[joint["axis"]]
+            frame_rotation = quat_from_xyzw(joint.get("frameRotation", (0, 0, 0, 1)))
+            obj.location += bvec(frame_rotation @ vector * (value / 1000.0))
 
-    # The gooseneck gives the basin a legible, continuous tap silhouette from the threshold.
-    cylinder("Faucet base", (-2.86, 1.03, 2.5), 0.031, 0.042, chrome, parent=target_faucet, vertices=32)
-    tube_along_path("Faucet gooseneck", [
-        (-2.86, 1.045, 2.5), (-2.86, 1.28, 2.5), (-2.83, 1.38, 2.5),
-        (-2.76, 1.44, 2.5), (-2.65, 1.45, 2.5), (-2.56, 1.41, 2.5),
-        (-2.50, 1.33, 2.5), (-2.50, 1.12, 2.5),
-    ], 0.014, chrome, parent=target_faucet, sides=16, samples_per_segment=6)
-    cylinder("Faucet aerator", (-2.50, 1.105, 2.5), 0.016, 0.04, chrome, parent=target_faucet, vertices=24)
-    cylinder("Faucet valve pin", (-2.86, 1.22, 2.40), 0.012, 0.09, brass, parent=faucet_handle, vertices=16)
-    sphere("Faucet valve cap", (-2.86, 1.265, 2.40), (0.020, 0.018, 0.020), chrome, parent=faucet_handle, segments=16, rings=8)
-    box("Faucet valve handle", (-2.86, 1.30, 2.40), (0.13, 0.018, 0.03), chrome, parent=faucet_handle, bevel=0.007)
-    cylinder("Water stream", (-2.50, 0.91, 2.5), 0.009, 0.20, water, parent=water_flow, vertices=12, bevel=0.001)
 
-    # Kettle with a broad enamel body, finger-polished switch and a visible warm practical on the wall.
-    cylinder("Kettle foot", (-2.66, 1.01, 3.53), 0.14, 0.035, brass_worn, parent=target_kettle, vertices=32)
-    lathe("Kettle enamel body", (-2.66, 1.01, 3.53), [
-        (0.0, 0.004), (0.13, 0.004), (0.13, 0.022), (0.108, 0.21),
-        (0.096, 0.23), (0.09, 0.23), (0.087, 0.214), (0.101, 0.025), (0.0, 0.025),
-    ], enamel, target_kettle, segments=72)
-    torus("Kettle neck trim", (-2.66, 1.235, 3.53), 0.091, 0.004, brass_worn, target_kettle, rotation=(0, 0, 0))
-    cylinder("Kettle lid", (-2.66, 1.27, 3.53), 0.085, 0.028, chrome, parent=target_kettle, vertices=28)
-    torus("Kettle lid rolled rim", (-2.66, 1.285, 3.53), 0.082, 0.004, brass, target_kettle, rotation=(0, 0, 0))
-    sphere("Kettle lid knob", (-2.66, 1.30, 3.53), (0.035, 0.028, 0.035), brass, target_kettle, 16, 10)
-    cylinder("Kettle spout collar", (-2.52, 1.19, 3.53), 0.04, 0.08, chrome, parent=target_kettle, vertices=20, rotation=(0, 0, math.pi / 2))
-    box("Kettle spout", (-2.44, 1.24, 3.53), (0.16, 0.045, 0.07), enamel, parent=target_kettle, bevel=0.024, rotation=-0.2)
-    torus("Kettle handle", (-2.80, 1.17, 3.53), 0.085, 0.012, oak_dark, target_kettle, rotation=(math.pi / 2, 0, 0))
-    cylinder("Kettle switch seat", (-2.66, 1.30, 3.53), 0.023, 0.018, brass, parent=target_kettle, vertices=16)
-    box("Kettle switch tab", (-2.66, 1.325, 3.53), (0.055, 0.018, 0.024), brass, parent=kettle_switch, bevel=0.008)
-    for index, (x, height, depth, scale) in enumerate((
-        (-2.43, 1.40, 3.53, (0.040, 0.085, 0.042)),
-        (-2.40, 1.51, 3.55, (0.052, 0.095, 0.050)),
-        (-2.44, 1.63, 3.52, (0.036, 0.080, 0.038)),
-    )):
-        sphere(f"Kettle smoke wisp {index + 1}", (x, height, depth), scale, kettle_smoke, parent=kettle_smoke_group, segments=16, rings=10)
-    sphere("Kettle indicator", (-2.66, 1.31, 3.60), (0.012, 0.008, 0.012), emissive_amber, target_kettle, 12, 8)
-    box("Kitchen practical backplate", (-2.54, 1.50, 3.52), (0.04, 0.13, 0.30), brass_worn, stage=True, bevel=0.032)
-    sphere("Kitchen practical amber glass", (-2.48, 1.49, 3.52), (0.095, 0.07, 0.13), amber_glass, segments=24, rings=14)
-    box("Practical shade lip", (-2.37, 1.47, 3.52), (0.18, 0.035, 0.23), enamel_green, stage=True, bevel=0.025)
+def apply_rest_pose(rig):
+    transforms = node_transforms(rig)
+    names = rig["modelNodes"]["required"] + rig["modelNodes"]["auxiliary"]
+    for name in names:
+        if name == "AP_Root":
+            continue
+        obj = bpy.data.objects[name]
+        obj.rotation_mode = "QUATERNION"
+        obj.location = bvec(transforms[name]["localTranslation"])
+        obj.rotation_quaternion = runtime_quat_to_blender(transforms[name]["localRotation"])
+        joint = rig["pivots"].get(name)
+        if joint and joint["kind"] != "rotate":
+            vector = {"X": Vector((1, 0, 0)), "Y": Vector((0, 1, 0)), "Z": Vector((0, 0, 1))}[joint["axis"]]
+            frame_rotation = quat_from_xyzw(joint.get("frameRotation", (0, 0, 0, 1)))
+            obj.location += bvec(frame_rotation @ vector * (joint["rest"] / 1000.0))
 
-    # A narrow entrance shelf gives the keys their own light and separates them from the table scene.
-    box("Entry shelf top", (-1.9, 0.79, 0.8), (0.74, 0.06, 0.32), oak, stage=True, bevel=0.022)
-    for x in (-2.16, -1.64):
-        box(f"Entry shelf leg {x}", (x, 0.4, 0.8), (0.045, 0.74, 0.045), oak_dark, stage=True, bevel=0.012)
-    for index, (x, z) in enumerate(((-2.08, 0.77), (-1.91, 0.8), (-1.74, 0.83))):
-        key_node = group(("Key_A", "Key_B", "Key_C")[index])
-        key_node.parent = moving_keys
-        make_key(key_node.name, x, 0.84, z, brass if index != 1 else brass_worn, key_node, bent=index == 1)
-    box("Repaired latch sample plate", (-0.95, 1.02, 0.34), (0.34, 0.23, 0.045), oak_dark, parent=target_keys, bevel=0.025)
-    box("Repaired latch sample", (-0.95, 1.03, 0.31), (0.12, 0.1, 0.032), brass_worn, parent=target_keys, bevel=0.018)
 
-    # The table is dark walnut, with square joinery kept legible beneath its thinner top.
-    table_x, table_z = -0.7, 2.7
-    box("Dining table top", (table_x, 0.77, table_z), (1.3, 0.075, 0.78), walnut, stage=True, bevel=0.018)
-    box("Table apron long", (table_x, 0.69, table_z), (1.12, 0.13, 0.62), walnut, stage=True, bevel=0.009)
-    for x in (-1.22, -0.18):
-        for z in (2.42, 2.98):
-            box(f"Table leg {x} {z}", (x, 0.38, z), (0.07, 0.74, 0.07), oak_dark, stage=True, bevel=0.008)
-    box("Table underside note backing", (-0.7, 0.68, 2.7), (0.24, 0.015, 0.15), paper_shadow, parent=target_underside, bevel=0.003)
-    box("Table underside pencil note", (-0.7, 0.671, 2.7), (0.21, 0.007, 0.12), paper, parent=target_underside, bevel=0.002)
-    box("Table pencil", (-0.84, 0.813, 2.48), (0.007, 0.012, 0.14), oak_dark, stage=True, bevel=0.002, rotation=0.32)
+def camera_for(name, screen, rig, resolution, frame_override=None):
+    if name in rig["cameras"]:
+        frame = rig["cameras"][name][screen]
+    elif name in rig["reveals"]:
+        frame = rig["reveals"][name][screen]
+    else:
+        frame = rig["fitFrames"][name][screen]
+    if frame_override:
+        frame = {**frame, **frame_override}
+    camera_data = bpy.data.cameras.new("Review camera " + name + " " + screen)
+    camera_data.type = "PERSP"
+    camera_data.sensor_fit = "VERTICAL"
+    camera_data.sensor_height = 24
+    camera_data.lens = 24 / (2 * math.tan(math.radians(frame["fieldOfViewDegrees"]) / 2))
+    camera_data.dof.use_dof = False
+    camera = bpy.data.objects.new(camera_data.name, camera_data)
+    bpy.context.scene.collection.objects.link(camera)
+    camera.location = bvec(frame["position"])
+    direction = bvec(rv(frame["target"]) - rv(frame["position"]))
+    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    if frame.get("verticalPixelOffset"):
+        camera.rotation_euler.rotate_axis("X", math.atan2(frame["verticalPixelOffset"], resolution[1] / 2) * -1)
+    bpy.context.scene.camera = camera
+    return camera
 
-    # Phone: a quiet dark-glass slab, never an emissive target marker.
-    phone_x, phone_z = -0.73, 2.68
-    box("Phone lower case", (phone_x, 0.808, phone_z), (0.082, 0.014, 0.158), oak_dark, parent=target_phone, bevel=0.012, rotation=0.08)
-    box("Phone rim", (phone_x, 0.817, phone_z), (0.075, 0.004, 0.15), brass_worn, parent=target_phone, bevel=0.009, rotation=0.08)
-    box("Phone screen", (phone_x, 0.820, phone_z), (0.067, 0.003, 0.137), phone_glass, parent=target_phone, bevel=0.007, rotation=0.08)
-    box("Phone speaker slot", (phone_x, 0.822, phone_z + 0.052), (0.025, 0.002, 0.003), brass_worn, parent=target_phone, bevel=0.001, rotation=0.08)
-    for button_z in (phone_z - 0.018, phone_z + 0.008):
-        box(f"Phone side key {button_z}", (phone_x + 0.041, 0.816, button_z), (0.008, 0.006, 0.018), brass_worn, parent=target_phone, bevel=0.003, rotation=0.08)
-    cylinder("Phone home button", (phone_x, 0.823, phone_z - 0.064), 0.006, 0.002, brass, parent=target_phone, vertices=12)
 
-    # Cream A5 bill with a folded corner; it carries no printed personal data.
-    box("Unpaid bill sheet", (-1.16, 0.817, 2.82), (0.21, 0.008, 0.148), paper, parent=target_bill, bevel=0.002, rotation=-0.07)
-    box("Bill folded corner", (-1.245, 0.824, 2.87), (0.028, 0.004, 0.028), paper_shadow, parent=target_bill, bevel=0.001, rotation=0.14)
-    for i in range(3):
-        box(f"Bill print rule {i}", (-1.16, 0.823, 2.79 + i * 0.026), (0.13 - i * 0.014, 0.001, 0.003), paper_shadow, parent=target_bill, bevel=0.001)
-
-    # A blank folded letter and a closed notebook give the two table seats separate, quiet traces of use.
-    letter_cover = material("Unmarked letter paper", (0.62, 0.57, 0.47), 0.92)
-    notebook_cover = material("Olive canvas notebook", (0.22, 0.27, 0.20), 0.88)
-    box("Folded letter", (-1.01, 0.813, 2.48), (0.19, 0.01, 0.13), letter_cover, stage=True, bevel=0.002, rotation=-0.06)
-    box("Letter folded flap", (-1.01, 0.819, 2.48), (0.16, 0.003, 0.045), paper_shadow, stage=True, bevel=0.001, rotation=-0.06)
-
-    notebook_x, notebook_z = -0.35, 2.86
-    notebook_rotation = 0.92
-    box("Notebook lower cover", (notebook_x, 0.817, notebook_z), (0.34, 0.018, 0.24), notebook_cover, stage=True, bevel=0.004, rotation=notebook_rotation)
-    box("Notebook page block", (notebook_x, 0.829, notebook_z), (0.315, 0.012, 0.218), paper, stage=True, bevel=0.002, rotation=notebook_rotation)
-    box("Notebook upper cover", (notebook_x, 0.838, notebook_z), (0.34, 0.012, 0.24), notebook_cover, stage=True, bevel=0.003, rotation=notebook_rotation)
-    box("Notebook cloth spine", (notebook_x - 0.15, 0.84, notebook_z), (0.035, 0.014, 0.246), oak_dark, stage=True, bevel=0.002, rotation=notebook_rotation)
-
-    # Two unmatched cups and a saucer; a replacement handle is slightly warmer than its cup.
-    cylinder("Saucer base", (-0.38, 0.812, 2.48), 0.082, 0.012, ceramic_warm, parent=saucer, vertices=40, bevel=0.003)
-    cylinder("Saucer inner ring", (-0.38, 0.821, 2.48), 0.047, 0.005, brass_worn, parent=saucer, vertices=36, bevel=0.001)
-    lathe("Blue cup", (-0.38, 0.821, 2.48), [
-        (0.0, 0.004), (0.05, 0.004), (0.055, 0.012), (0.055, 0.076),
-        (0.052, 0.082), (0.047, 0.082), (0.045, 0.075), (0.035, 0.02), (0.0, 0.02),
-    ], ceramic, moving_cup, segments=56)
-    cylinder("Tea in blue cup", (-0.38, 0.894, 2.48), 0.041, 0.004, tea, parent=moving_cup, vertices=56, bevel=0.001)
-    torus("Blue cup rolled lip", (-0.38, 0.899, 2.48), 0.051, 0.003, ceramic_warm, moving_cup, rotation=(0, 0, 0))
-    torus("Blue cup replacement handle", (-0.32, 0.86, 2.48), 0.028, 0.006, brass_worn, moving_cup, rotation=(math.pi / 2, 0, 0))
-    cylinder("Second saucer base", (-1.1, 0.812, 2.93), 0.082, 0.012, ceramic_warm, parent=target_cup, vertices=40, bevel=0.003)
-    cylinder("Second saucer inner ring", (-1.1, 0.821, 2.93), 0.047, 0.005, brass_worn, parent=target_cup, vertices=36, bevel=0.001)
-    cylinder("Second cup foot", (-1.1, 0.827, 2.93), 0.052, 0.012, ceramic_warm, parent=target_cup, vertices=32, bevel=0.002)
-    lathe("Ivory cup", (-1.1, 0.821, 2.93), [
-        (0.0, 0.004), (0.05, 0.004), (0.055, 0.012), (0.055, 0.076),
-        (0.052, 0.082), (0.047, 0.082), (0.045, 0.075), (0.035, 0.02), (0.0, 0.02),
-    ], ceramic_warm, target_cup, segments=56)
-    cylinder("Tea in ivory cup", (-1.1, 0.894, 2.93), 0.041, 0.004, tea, parent=target_cup, vertices=56, bevel=0.001)
-    torus("Ivory cup rolled lip", (-1.1, 0.899, 2.93), 0.051, 0.003, ceramic_warm, target_cup, rotation=(0, 0, 0))
-    torus("Ivory cup handle", (-1.04, 0.86, 2.93), 0.028, 0.006, ceramic_warm, target_cup, rotation=(math.pi / 2, 0, 0))
-
-    # The chair starts tucked under its cup; its action slides it back by 18 cm.
-    chair_x, chair_z = -0.58, 2.32
-    box("Chair seat", (chair_x, 0.47, chair_z), (0.43, 0.065, 0.42), oak, parent=moving_chair, bevel=0.012)
-    box("Chair cushion", (chair_x, 0.51, chair_z), (0.36, 0.045, 0.35), linen, parent=moving_chair, bevel=0.012)
-    box("Chair back rail", (chair_x, 0.78, chair_z - 0.19), (0.43, 0.48, 0.06), oak, parent=moving_chair, bevel=0.015, rotation=-0.08)
-    box("Chair back inset", (chair_x, 0.78, chair_z - 0.155), (0.31, 0.29, 0.025), wall_paint_old, parent=moving_chair, bevel=0.008, rotation=-0.08)
-    for x in (chair_x - 0.16, chair_x + 0.16):
-        for z in (chair_z - 0.15, chair_z + 0.15):
-            box(f"Chair leg {x} {z}", (x, 0.235, z), (0.045, 0.47, 0.045), oak_dark, parent=moving_chair, bevel=0.006)
-    for x in (chair_x - 0.16, chair_x + 0.16):
-        box(f"Chair stretcher {x}", (x, 0.21, chair_z), (0.028, 0.028, 0.30), oak, parent=moving_chair, bevel=0.009)
-
-    # Sofa set along the east wall, with one removable cushion and a small mended patch underneath.
-    box("Sofa plinth", (2.55, 0.32, 3.17), (1.04, 0.44, 1.9), oak_dark, stage=True, bevel=0.025)
-    for index, z in enumerate((2.62, 3.17, 3.72), start=1):
-        upholstered_seat(f"Sofa seat pad {index}", (2.30, z), (0.72, 0.30, 0.52), 0.39, sofa_fabric, None)
-    box("Sofa back", (2.88, 0.82, 3.17), (0.30, 0.92, 1.85), sofa_fabric, stage=True, bevel=0.052, bevel_segments=6, soft_edges=True)
-    for z in (2.36, 3.98):
-        box(f"Sofa arm {z}", (2.51, 0.70, z), (0.92, 0.54, 0.22), sofa_fabric, stage=True, bevel=0.052, bevel_segments=6, soft_edges=True)
-    for z in (2.66, 3.17, 3.68):
-        upholstered_back_pad(f"Sofa back pillow {z}", (2.76, 0.98, z), (0.34, 0.62, 0.48), sofa_fabric, None)
-    for z in (2.91, 3.43):
-        box(f"Sofa seat seam {z}", (2.30, 0.608, z), (0.61, 0.008, 0.018), oak_dark, stage=True, bevel=0.004)
-    for z in (2.66, 3.17, 3.68):
-        sphere(f"Sofa back tuft {z}", (2.704, 1.0, z), (0.018, 0.024, 0.024), oak_dark, stage=True, segments=12, rings=8)
-    for z in (2.45, 3.17, 3.89):
-        box(f"Sofa seam {z}", (2.64, 0.57, z), (0.03, 0.012, 0.52), linen, stage=True, bevel=0.006)
-    box("Patch under cushion", (2.18, 0.68, 3.0), (0.18, 0.012, 0.13), clay, parent=target_cushion, bevel=0.012, rotation=0.16)
-    for x in (2.11, 2.25):
-        box(f"Patch seam {x}", (x, 0.69, 3.0), (0.006, 0.004, 0.12), cream_linen, parent=target_cushion, bevel=0.002)
-    compressed_cushion("Removable sofa cushion", (2.19, 3.0), (0.46, 0.045, 0.52), 0.70, sofa_fabric, moving_cushion)
-    for x in (1.99, 2.39):
-        box(f"Loose cushion side seam {x}", (x, 0.722, 3.0), (0.005, 0.003, 0.43), cream_linen, parent=moving_cushion, bevel=0.001)
-    for z in (2.79, 3.21):
-        box(f"Loose cushion end seam {z}", (2.19, 0.722, z), (0.40, 0.003, 0.005), cream_linen, parent=moving_cushion, bevel=0.001)
-    for x in (2.12, 2.86):
-        for z in (2.40, 3.94):
-            cylinder(f"Turned sofa foot {x} {z}", (x, 0.11, z), 0.046, 0.22, oak_dark, stage=True, vertices=28, bevel=0.012)
-            cylinder(f"Sofa foot ferrule {x} {z}", (x, 0.025, z), 0.047, 0.035, brass_worn, stage=True, vertices=28, bevel=0.006)
-
-    # A framed back-edge book shelf, a small plant and quiet household clutter give the set a present-day welcome.
-    box("Living room low shelf", (2.66, 0.76, 4.65), (0.44, 0.09, 0.92), oak, stage=True, bevel=0.035)
-    for z in (4.35, 4.52, 4.72):
-        box(f"Shelf book {z}", (2.42, 0.9, z), (0.22, 0.2, 0.1), paper_shadow if int(z * 100) % 2 else enamel_green, stage=True, bevel=0.008)
-    cylinder("Plant pot", (2.48, 1.04, 4.04), 0.11, 0.18, clay, stage=False, vertices=28, bevel=0.012)
-    for index, (x, y, z) in enumerate(((2.42, 1.22, 4.0), (2.52, 1.25, 4.02), (2.48, 1.31, 4.10), (2.43, 1.28, 3.94))):
-        sphere(f"Plant leaf {index}", (x, y, z), (0.035, 0.11, 0.06), leaf, segments=14, rings=10)
-
-    # The flush lift platform remains closed and solid. Its low brass gate rises before a selected departure.
-    platform_x, platform_z = 0.8, 4.1
-    box("Elevator platform oak inset", (platform_x, 0.01, platform_z), (1.5, 0.035, 1.5), oak, parent=target_platform, bevel=0.022)
-    box("Elevator platform centre", (platform_x, 0.032, platform_z), (1.36, 0.018, 1.36), floor_oak, parent=target_platform, bevel=0.018)
-    for x in (platform_x - 0.74, platform_x + 0.74):
-        box(f"Elevator seam side {x}", (x, 0.045, platform_z), (0.025, 0.012, 1.45), brass_worn, parent=target_platform, bevel=0.006)
-    for z in (platform_z - 0.74, platform_z + 0.74):
-        box(f"Elevator seam end {z}", (platform_x, 0.045, z), (1.45, 0.012, 0.025), brass_worn, parent=target_platform, bevel=0.006)
-    box("Platform Gate", (platform_x - 0.68, 0.18, platform_z), (0.06, 0.28, 1.26), oak, parent=platform_gate, bevel=0.025)
-    box("Platform gate brass cap", (platform_x - 0.68, 0.33, platform_z), (0.08, 0.03, 1.3), brass_worn, parent=platform_gate, bevel=0.016)
-
-    # A damped radiator, folded throw and a small glazed bowl provide texture without adding more actions.
-    box("Radiator body", (-2.9, 0.56, 1.08), (0.08, 0.66, 0.78), enamel, stage=True, bevel=0.03)
-    for z in (0.79, 0.95, 1.11, 1.27, 1.43):
-        box(f"Radiator fin {z}", (-2.84, 0.56, z), (0.045, 0.58, 0.045), chrome, stage=True, bevel=0.018)
-    sphere("Radiator valve", (-2.76, 0.38, 1.08), (0.04, 0.04, 0.04), brass_worn, segments=14, rings=8)
-    box("Throw folded over sofa arm", (2.27, 0.982, 2.36), (0.46, 0.022, 0.26), cream_linen, stage=True, bevel=0.005, rotation=0.02)
-    box("Throw folded top layer", (2.27, 0.997, 2.405), (0.34, 0.009, 0.15), cream_linen, stage=True, bevel=0.004, rotation=0.02)
-    box("Throw fold seam", (2.27, 1.002, 2.33), (0.33, 0.003, 0.006), cream_linen, stage=True, bevel=0.001, rotation=0.02)
-    box("Throw hanging over sofa arm", (2.045, 0.75, 2.36), (0.028, 0.44, 0.26), cream_linen, stage=True, bevel=0.005, rotation=0.02)
-    box("Throw hem", (2.032, 0.676, 2.36), (0.004, 0.008, 0.21), cream_linen, stage=True, bevel=0.001, rotation=0.02)
-    cylinder("Small glazed bowl", (2.41, 0.64, 4.62), 0.085, 0.055, ceramic, stage=False, vertices=28, bevel=0.012)
-
-    join_group_meshes()
-    join_static_meshes()
-
-    # No active camera, remote resources, animation, shadow maps or executable extensions are exported.
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.context.view_layer.objects.active = bpy.context.scene.objects[0]
-    bpy.ops.export_scene.gltf(
-        filepath=OUTPUT,
-        export_format="GLB",
-        export_apply=True,
-        export_image_format="AUTO",
-        export_materials="EXPORT",
-        export_texcoords=True,
-        export_normals=True,
-        export_cameras=False,
-        export_lights=False,
-        export_extras=True,
-        export_yup=True,
-        export_draco_mesh_compression_enable=False,
+def verify_pendant_recess_ray(rig):
+    """Check the open transmitter's direct line from the opal bulb to the tin recess."""
+    scene = bpy.context.scene
+    apply_rest_pose(rig)
+    apply_pose(rig, {
+        "AP_Key": 90, "AP_Latch": -8, "AP_Flap": -105,
+        "AP_StayL": 40, "AP_StayR": 40, "AP_RecordShutter": 32,
+    })
+    bpy.context.view_layer.update()
+    bulb = bvec(rv(rig["runtimeLights"][0]["position"]))
+    recess = bvec(panel_point(0.035, 0.005, -0.0075))
+    ray = recess - bulb
+    distance = ray.length
+    direction = ray.normalized()
+    origin = bulb + direction * 0.024
+    remaining = max(0.0, distance - 0.004)
+    hit, location, _normal, _face, obj, _matrix = scene.ray_cast(
+        bpy.context.evaluated_depsgraph_get(), origin, direction, distance=remaining
     )
+    target_hit = hit and obj and obj.name == "AP_RecessBack" and (location - recess).length <= 0.005
+    if hit and not target_hit:
+        print(f"APARTMENT_DIRECT_RAY blocked object={obj.name} distance={distance:.4f} hit={location}", flush=True)
+    else:
+        print(f"APARTMENT_DIRECT_RAY clear bulb=AP_Bulb recess=AP_RecessBack distance={distance:.4f}", flush=True)
+    apply_rest_pose(rig)
+    return not hit or target_hit
 
 
-def parse_output():
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if not args:
-        raise SystemExit("Expected output GLB path after --")
-    return os.path.abspath(args[0])
+def render_review_frames(rig, output_dir):
+    os.makedirs(output_dir, exist_ok=True)
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.resolution_percentage = 100
+    scene.render.film_transparent = False
+    scene.render.image_settings.color_depth = "8"
+    scene.render.resolution_x, scene.render.resolution_y = 1040, 845
+    scene.render.resolution_percentage = 100
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.image_settings.file_format = "PNG"
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "Medium High Contrast"
+    scene.view_settings.exposure = 1.0
+    scene.view_settings.gamma = 1
+    scene.render.resolution_percentage = 100
+    scene.render.use_file_extension = True
+    scene.camera = None
+    verify_pendant_recess_ray(rig)
+    records = [
+        ("table-arrival-desktop", "table", "desktop", (1040, 845), {}),
+        ("table-arrival-phone", "table", "phone", (390, 620), {}),
+        ("reveal-desktop", "transmitter-reveal", "desktop", (1040, 845),
+         {"AP_Key": 90, "AP_Latch": -8, "AP_Flap": -105, "AP_StayL": 40, "AP_StayR": 40, "AP_RecordShutter": 32, "AP_Wheel": 15}),
+        ("reveal-phone", "transmitter-reveal", "phone", (390, 620),
+         {"AP_Key": 90, "AP_Latch": -8, "AP_Flap": -105, "AP_StayL": 40, "AP_StayR": 40, "AP_RecordShutter": 32, "AP_Wheel": 15}),
+        ("reveal-found-desktop", "transmitter-reveal", "desktop", (1040, 845),
+         {"AP_Key": 90, "AP_Latch": -8, "AP_Flap": -105, "AP_StayL": 40, "AP_StayR": 40, "AP_RecordShutter": 32, "AP_Wheel": 15, "AP_PhoneRest": 62, "AP_PhoneSleeve": 70}),
+        ("reveal-found-phone", "transmitter-reveal", "phone", (390, 620),
+         {"AP_Key": 90, "AP_Latch": -8, "AP_Flap": -105, "AP_StayL": 40, "AP_StayR": 40, "AP_RecordShutter": 32, "AP_Wheel": 15, "AP_PhoneRest": 62, "AP_PhoneSleeve": 70}),
+        ("closeup-key-latch", "fit-bent-key", "desktop", (1040, 845),
+         {"AP_Flap": -105, "AP_StayL": 40, "AP_StayR": 40}),
+        ("closeup-open-mechanism", "fit-transmitter", "desktop", (1040, 845),
+         {"AP_Flap": -105, "AP_StayL": 40, "AP_StayR": 40, "AP_RecordShutter": 32, "AP_Button": -4, "AP_Finger": 12, "AP_Rod": 12, "AP_Pawl": 9, "AP_Wheel": 15}),
+        ("closeup-repair-cover-tin", "fit-repair-cover", "desktop", (1040, 845),
+         {"AP_Flap": -105, "AP_StayL": 40, "AP_StayR": 40, "AP_RepairCover": -100}),
+        ("closeup-cup-saucer-turned", "saucer-reveal", "desktop", (1040, 845),
+         {"AP_CupCradle": 40, "AP_SaucerTilt": -75, "AP_SaucerCarrier": -60}),
+        ("closeup-phone-raised", "fit-phone", "desktop", (1040, 845), {"AP_PhoneRest": 62, "AP_PhoneSleeve": 70}),
+        ("kitchen-list-open", "fit-shopping-list", "desktop", (1040, 845), {"AP_ListLeaf": 110, "AP_Magnet": 90}),
+        ("entry-sofa-cushion-lifted", "entry-sofa", "desktop", (1040, 845), {"AP_Cushion": -65, "AP_SeamFlap": 25}),
+        ("closeup-entry-cushion-lifted", "fit-cushion", "desktop", (1040, 845), {"AP_Cushion": -65, "AP_SeamFlap": 25}),
+        ("kitchen-wide-desktop", "kitchen", "desktop", (1040, 845), {"AP_ListLeaf": 110, "AP_Magnet": 90}),
+        ("kitchen-wide-phone", "kitchen", "phone", (390, 620), {"AP_ListLeaf": 110, "AP_Magnet": 90}),
+        ("entry-sofa-wide-desktop", "entry-sofa", "desktop", (1040, 845), {"AP_Cushion": -65, "AP_SeamFlap": 25}),
+        ("entry-sofa-wide-phone", "entry-sofa", "phone", (390, 620), {"AP_Cushion": -65, "AP_SeamFlap": 25}),
+    ]
+    for record_index, (filename, view, screen, resolution, poses) in enumerate(records):
+        if os.environ.get("APARTMENT_REMAINING_ONLY") == "1" and record_index < 6:
+            continue
+        for obj in bpy.context.scene.objects:
+            if obj.type == "CAMERA":
+                bpy.data.objects.remove(obj, do_unlink=True)
+        for name in rig["modelNodes"]["required"]:
+            obj = bpy.data.objects.get(name)
+            if obj:
+                obj.rotation_mode = "QUATERNION"
+                obj.rotation_quaternion = runtime_quat_to_blender(Quaternion())
+                joint = rig["pivots"].get(name)
+                if joint and joint["kind"] != "rotate":
+                    obj.location = bvec(node_transforms(rig)[name]["localTranslation"])
+        apply_rest_pose(rig)
+        apply_pose(rig, poses)
+        phone_print = bpy.data.objects.get("AP_PrintPhone")
+        if phone_print:
+            phone_print.hide_render = poses.get("AP_PhoneRest", 0) == 0
+        screen_material = bpy.data.materials.get("Apartment inactive phone screen")
+        screen_shader = screen_material.node_tree.nodes.get("Principled BSDF") if screen_material and screen_material.use_nodes else None
+        screen_colour = "#242824" if poses.get("AP_PhoneRest", 0) else "#101312"
+        if screen_shader:
+            screen_shader.inputs["Base Color"].default_value = (*rgb(screen_colour), 1)
+            emission = screen_shader.inputs.get("Emission Color") or screen_shader.inputs.get("Emission")
+            if emission:
+                emission.default_value = (*rgb(screen_colour), 1)
+            screen_shader.inputs["Emission Strength"].default_value = 0.15 if poses.get("AP_PhoneRest", 0) else 1.0
+        scene.render.resolution_x, scene.render.resolution_y = resolution
+        frame_name = view if view != "table" else "table"
+        camera_override = {"fieldOfViewDegrees": 71} if filename == "reveal-found-phone" else None
+        if filename == "closeup-cup-saucer-turned":
+            camera_override = {
+                "position": [-0.2, 1.05, 0.1],
+                "target": [0.355, 0.82, -0.32],
+                "fieldOfViewDegrees": 34,
+            }
+        camera_for(frame_name, screen, rig, resolution, camera_override)
+        scene.render.filepath = os.path.join(output_dir, filename + ".png")
+        bpy.ops.render.render(write_still=True)
+        if screen_shader:
+            screen_shader.inputs["Base Color"].default_value = (*rgb("#101312"), 1)
+            emission = screen_shader.inputs.get("Emission Color") or screen_shader.inputs.get("Emission")
+            if emission:
+                emission.default_value = (*rgb("#101312"), 1)
+            screen_shader.inputs["Emission Strength"].default_value = 1.0
+        bpy.data.objects.remove(scene.camera, do_unlink=True)
+        scene.camera = None
+        if os.environ.get("APARTMENT_FIRST_REVIEW_ONLY") == "1" and record_index == 5:
+            apply_rest_pose(rig)
+            return
+    for station in ("table",):
+        for screen, resolution in (("desktop", (1040, 845)),):
+            source = rig["cameras"][station][screen]
+            target = rv(source["target"])
+            pos = rv(source["position"])
+            orbit = pos - target
+            for angle, suffix in ((90, "left"), (-90, "right")):
+                apply_rest_pose(rig)
+                turned_position = target + Quaternion((0, 1, 0), math.radians(angle)) @ orbit
+                camera_data = bpy.data.cameras.new(f"Review camera {station} {screen} quarter {suffix}")
+                camera_data.sensor_fit = "VERTICAL"
+                camera_data.sensor_height = 24
+                camera_data.lens = 24 / (2 * math.tan(math.radians(source["fieldOfViewDegrees"]) / 2))
+                camera = bpy.data.objects.new(camera_data.name, camera_data)
+                scene.collection.objects.link(camera)
+                camera.location = bvec(turned_position)
+                camera.rotation_euler = bvec(target - turned_position).to_track_quat("-Z", "Y").to_euler()
+                scene.camera = camera
+                scene.render.resolution_x, scene.render.resolution_y = resolution
+                if station == "table" and screen == "desktop":
+                    filename = f"table-quarter-turn-{suffix}.png"
+                else:
+                    filename = f"{station}-quarter-turn-{suffix}-{screen}.png"
+                scene.render.filepath = os.path.join(output_dir, filename)
+                bpy.ops.render.render(write_still=True)
+                bpy.data.objects.remove(camera, do_unlink=True)
+                scene.camera = None
+    apply_rest_pose(rig)
 
 
-OUTPUT = parse_output()
-os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
-build_room()
+def validate_scene(rig, objects):
+    expected = set(rig["modelNodes"]["required"]) | set(rig["modelNodes"]["auxiliary"]) | set(rig["anchors"])
+    expected.add("AP_PrintTinMark")
+    missing = sorted(expected - set(objects))
+    if missing:
+        raise RuntimeError("Missing model or anchor nodes: " + ", ".join(missing))
+    for child, parent in rig["modelNodes"]["parentContracts"].items():
+        obj = bpy.data.objects.get(child)
+        if not obj or not obj.parent or obj.parent.name != parent:
+            raise RuntimeError(f"Model parent contract mismatch: {child} must follow {parent}")
+    for name in rig["modelNodes"]["required"]:
+        if name == "AP_Root":
+            continue
+        obj = bpy.data.objects.get(name)
+        if not obj or obj.type != "MESH" or not obj.data.polygons:
+            raise RuntimeError(f"Required node has no fabricated fitting: {name}")
+    if any(any(value <= 0 for value in obj.scale) for obj in bpy.data.objects):
+        raise RuntimeError("Negative or zero scale found")
+
+
+def build(output_path, render_dir=None, review_blend_path=None):
+    if bpy.app.version[:3] != (5, 2, 2):
+        raise RuntimeError(f"Apartment source requires Blender 5.2.2, found {bpy.app.version_string}")
+    with open(RIG_PATH, "r", encoding="utf-8") as handle:
+        rig = json.load(handle)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.resolution_x, scene.render.resolution_y = 64, 64
+    scene.render.resolution_percentage = 100
+    scene.render.fps = 30
+    objects, builders = make_builders(rig)
+    materials = make_materials()
+    global M
+    M = materials
+    build_room_shell(builders, materials)
+    build_table(builders, materials)
+    build_kitchen(builders, materials)
+    build_soft_furnishings(builders, materials)
+    build_phone_bill_and_plate(builders, materials)
+    build_cup_set(builders, materials)
+    build_transmitter(builders, materials)
+    build_door_and_pendant(builders, materials)
+    build_fixed_fittings(builders, materials)
+    print(f"APARTMENT_STAGE_GEOMETRY nodes={len(builders)}", flush=True)
+    for name, builder in builders.items():
+        builder.build(objects, rig)
+        builder.vertices.clear()
+        builder.faces.clear()
+        builder.materials.clear()
+    gc.collect()
+    for name in rig["modelNodes"]["required"] + rig["modelNodes"]["auxiliary"]:
+        if name == "AP_Root":
+            continue
+        obj = objects[name]
+        target = action_target(name)
+        if target:
+            obj["actionTarget"] = target
+    create_anchor_nodes(objects, rig)
+    lettering_path = os.path.join(ASSET_DIR, "apartment-lettering.png")
+    python = os.environ.get("APARTMENT_PYTHON", "/usr/bin/python3")
+    subprocess.run([python, os.path.join(HERE, "lettering.py"), RIG_PATH, lettering_path], check=True)
+    add_print_meshes(objects, rig, lettering_path)
+    apply_rest_pose(rig)
+    setup_lighting(rig)
+    print("APARTMENT_STAGE_LIGHTING", flush=True)
+    for record in rig["runtimeLights"]:
+        light = bpy.data.objects.get(record["name"])
+        if light:
+            light["runtimeLight"] = True
+    validate_scene(rig, objects)
+    print("APARTMENT_STAGE_ATLASES", flush=True)
+    bake_material_atlases(list(bpy.context.scene.objects), materials)
+    # The propkit texture bake temporarily uses a white world for emission maps.
+    set_black_world()
+    if render_dir:
+        if review_blend_path:
+            os.makedirs(os.path.dirname(os.path.abspath(review_blend_path)), exist_ok=True)
+            bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(review_blend_path))
+        preview_materials(list(bpy.context.scene.objects))
+        render_review_frames(rig, render_dir)
+        detach_preview_images()
+    triangles = sum(sum(max(0, len(poly.vertices) - 2) for poly in obj.data.polygons)
+                    for obj in bpy.context.scene.objects if obj.type == "MESH")
+    draw_calls = sum(max(1, len(obj.data.materials)) for obj in bpy.context.scene.objects
+                     if obj.type == "MESH" and obj.data.polygons)
+    print(f"APARTMENT_MODEL nodes={len(bpy.context.scene.objects)} drawCalls={draw_calls} triangles={triangles}", flush=True)
+    if triangles > rig["budgets"]["maxTriangles"]:
+        raise RuntimeError(f"Apartment exceeds triangle budget: {triangles} > {rig['budgets']['maxTriangles']}")
+    if draw_calls > rig["budgets"]["maxDrawCalls"]:
+        raise RuntimeError(f"Apartment exceeds draw-call budget: {draw_calls} > {rig['budgets']['maxDrawCalls']}")
+    for obj in list(bpy.context.scene.objects):
+        if obj.type in {"LIGHT", "CAMERA"}:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    for image in list(bpy.data.images):
+        if image.users == 0:
+            bpy.data.images.remove(image)
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    bpy.ops.object.select_all(action="SELECT")
+    root = bpy.data.objects[rig["modelNodes"]["root"]]
+    bpy.context.view_layer.objects.active = root
+    bpy.ops.export_scene.gltf(
+        filepath=os.path.abspath(output_path), export_format="GLB", export_yup=True,
+        export_apply=True, export_extras=True, export_texcoords=False, export_attributes=True,
+        export_normals=True, export_materials="EXPORT", export_image_format="AUTO",
+    )
+    print(f"APARTMENT_SOURCE {os.path.abspath(output_path)}", flush=True)
+
+
+arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+if arguments and arguments[0] == "--review-only":
+    if len(arguments) != 3:
+        raise SystemExit("Usage: blender -b --factory-startup --python build.py -- --review-only <review-scene.blend> <review-render-dir>")
+    bpy.ops.wm.open_mainfile(filepath=os.path.abspath(arguments[1]))
+    with open(RIG_PATH, "r", encoding="utf-8") as handle:
+        review_rig = json.load(handle)
+    for obj in list(bpy.context.scene.objects):
+        if obj.type == "LIGHT":
+            bpy.data.objects.remove(obj, do_unlink=True)
+    phone_ink = bpy.data.materials.get("Apartment Phone Lettering")
+    if phone_ink and phone_ink.use_nodes:
+        phone_ink.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.35
+    screen_material = bpy.data.materials.get("Apartment inactive phone screen")
+    if screen_material and screen_material.use_nodes:
+        screen_shader = screen_material.node_tree.nodes.get("Principled BSDF")
+        if screen_shader:
+            screen_shader.inputs["Base Color"].default_value = (*rgb("#101312"), 1)
+            emission = screen_shader.inputs.get("Emission Color") or screen_shader.inputs.get("Emission")
+            if emission:
+                emission.default_value = (*rgb("#101312"), 1)
+            screen_shader.inputs["Roughness"].default_value = 0.78
+            screen_specular = screen_shader.inputs.get("Specular IOR Level")
+            if screen_specular:
+                screen_specular.default_value = 0.06
+    setup_lighting(review_rig)
+    set_black_world()
+    preview_materials(list(bpy.context.scene.objects))
+    render_review_frames(review_rig, arguments[2])
+    detach_preview_images()
+elif arguments:
+    build(arguments[0], arguments[1] if len(arguments) > 1 else os.environ.get("APARTMENT_RENDER_DIR"),
+          arguments[2] if len(arguments) > 2 else os.environ.get("APARTMENT_REVIEW_BLEND"))
+else:
+    raise SystemExit("Usage: blender -b --factory-startup --python build.py -- <source.glb> [review-render-dir] [review-scene.blend]")

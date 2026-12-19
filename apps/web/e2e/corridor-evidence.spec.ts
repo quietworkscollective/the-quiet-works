@@ -5,7 +5,7 @@ import { door, expectSpine } from './helpers.ts';
 
 /**
  * Captures the camera lane's screenshots for art review: the page walk-in at the hero, 30%, 65%
- * and 100% of the run (and engaged), door framing, a door opening, the sealed rattle, the return, reduced motion and
+ * and 100% of the run (and engaged), door framing, an open-door entry, the return, reduced motion and
  * the touch controls. Opt-in (TQW_EVIDENCE=1) and written to TQW_EVIDENCE_DIR, never to the repo.
  */
 test.skip(!process.env['TQW_EVIDENCE'] || !process.env['TQW_EVIDENCE_DIR'], 'set TQW_EVIDENCE=1 and TQW_EVIDENCE_DIR');
@@ -116,7 +116,7 @@ test('walking, door focus and the framed views', async ({ page }, info) => {
   await reachDoor(page, 'certification-office');
   await shot(page, p, '04-framed-office');
 
-  await door(page, 'The Apartment', 'sealed').focus();
+  await door(page, 'The Apartment', 'open').focus();
   await reachDoor(page, 'apartment');
   await shot(page, p, '05-framed-apartment');
   await door(page, 'The Great Atrium', 'open').focus();
@@ -124,7 +124,7 @@ test('walking, door focus and the framed views', async ({ page }, info) => {
   await shot(page, p, '06-framed-atrium-far-end');
 });
 
-test('a door opening, frame by frame, and the sealed rattle', async ({ page }, info) => {
+test('Apartment entry and the Office opening, frame by frame', async ({ page }, info) => {
   const p = info.project.name;
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -133,13 +133,15 @@ test('a door opening, frame by frame, and the sealed rattle', async ({ page }, i
     await route.continue();
   });
   await toHandOver(page);
-  await door(page, 'The Apartment', 'sealed').focus();
+  await door(page, 'The Apartment', 'open').focus();
   await reachDoor(page, 'apartment');
-  await door(page, 'The Apartment', 'sealed').press('Enter');
-  await page.waitForTimeout(120);
-  await shot(page, p, '07-sealed-rattle-a');
-  await page.waitForTimeout(120);
-  await shot(page, p, '07-sealed-rattle-b');
+  await shot(page, p, '07-apartment-door-ready');
+  await door(page, 'The Apartment', 'open').press('Enter');
+  await expectSpine(page, 'chamber');
+  await expect(page).toHaveURL(/\/apartment$/);
+  await shot(page, p, '07-apartment-entry');
+  await page.goBack();
+  await expectSpine(page, 'corridor');
   await settle(page);
 
   await door(page, 'The Certification Office', 'open').focus();

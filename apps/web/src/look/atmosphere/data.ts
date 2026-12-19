@@ -258,26 +258,20 @@ export const ATMOSPHERES: Readonly<Record<SpaceId, AtmosphereProfile>> = {
     dust: { count: 700, sizePx: [1, 2.4], brightness: 0.72, drift: 0.008, rise: 0.006, volume: [4.2, 12.6, 9] },
     budget: { drawCalls: 2, triangles: 2 * CONE_TRIANGLES },
   },
-  // A short lived-in room: pale air holds the view together, with warm light at the kettle and sun through the sash.
+  // Apartment uses its two physical lights and a nearly black floor, with no atmosphere geometry.
   apartment: {
     ceilingY: 2.65,
     darkness: DARKNESS,
     heightFog: [
-      { id: 'floor-mist', y: 0, thins: 'up', scaleHeight: 0.38, density: 0.055, colour: '#D2D0CA' },
-      { id: 'mid-haze', y: 0, thins: 'up', scaleHeight: 3.0, density: 0.006, colour: '#D8D6D0' },
-      { id: 'ceiling-smoke', y: 2.65, thins: 'down', scaleHeight: 0.6, density: 0.025, colour: '#D9D6CF' },
+      { id: 'floor-mist', y: 0, thins: 'up', scaleHeight: 0.38, density: 0, colour: '#D2D0CA' },
+      { id: 'mid-haze', y: 0, thins: 'up', scaleHeight: 3.0, density: 0, colour: '#D8D6D0' },
+      { id: 'ceiling-smoke', y: 2.65, thins: 'down', scaleHeight: 0.6, density: 0, colour: '#D9D6CF' },
     ],
-    farGlow: { from: 4.5, to: 12, colour: '#D0B889', strength: 0.05 },
-    cones: {
-      specs: [
-        { lamp: 'window', halfAngleDeg: 26, length: 5.8, opacity: 0.1, falloff: 0.9, edge: 0.35, kelvin: 5000, breakup: 0.18, patch: 0.55, gobo: { columns: 3, rows: 2, bar: 0.14, soft: 0.12 } },
-        { lamp: 'kitchen-practical', halfAngleDeg: 32, length: 2.4, opacity: 0.1, falloff: 1.4, edge: 0.35, kelvin: 2900, breakup: 0.15, patch: 0.22 },
-      ],
-      maxVisible: 2,
-    },
-    haze: { amplitude: 0.22, scale: 4.8, drift: 0.008 },
-    dust: { count: 600, sizePx: [1, 2.2], brightness: 0.72, drift: 0.008, rise: 0.006, volume: [6.2, 2.65, 5.4] },
-    budget: { drawCalls: 2, triangles: 2 * CONE_TRIANGLES },
+    farGlow: { from: 4.5, to: 12, colour: '#D0B889', strength: 0 },
+    cones: { specs: [], maxVisible: 0 },
+    haze: { amplitude: 0, scale: 4.8, drift: 0 },
+    dust: { count: 0, sizePx: [1, 2.2], brightness: 0.72, drift: 0, rise: 0, volume: [6.2, 2.65, 5.4] },
+    budget: { drawCalls: 0, triangles: 0 },
   },
 };
 

@@ -1,7 +1,8 @@
 # ADR 0013 — The Apartment core stage set
 
-- **Status:** proposed for maintainer approval.
+- **Status:** superseded by ADR 0019.
 - **Date:** 15 October 2026.
+- **Superseded by:** ADR 0019 (accepted, 19 December 2026).
 - **Applies to:** the core Apartment chamber, its existing corridor door, and its baked room asset.
 - **Depends on:** ADR 0001 (corridor spine), ADR 0007 (stage-set spaces), ADR 0008 (baked indirect light).
 

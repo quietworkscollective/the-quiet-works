@@ -18,7 +18,7 @@ export const DECOR_LAYOUT = {
   bench: { position: [LOBBY.width / 2 - 0.25, 0, 9.75], yaw: -Math.PI / 2, scale: 1 } satisfies DecorPlacement,
   plants: [
     { position: [-1.15, 0, -31.4], yaw: 0 },
-    { position: [1.15, 0, -22.4], yaw: 0 },
+    { position: [1.15, 0, -20.9], yaw: 0 },
   ] satisfies readonly DecorPlacement[],
   clock: { position: [CORRIDOR.width / 2 - 0.1, 2.72, -22.4], yaw: -Math.PI / 2 } satisfies DecorPlacement,
   frame: { position: [-CORRIDOR.width / 2 + 0.1, 2.48, -31.4], yaw: Math.PI / 2 } satisfies DecorPlacement,

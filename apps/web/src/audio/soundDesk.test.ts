@@ -4,6 +4,7 @@ import { TIMING } from '../timing.ts';
 import { createSoundDesk } from './soundDesk.ts';
 import { LEVEL, serviceBell, strikeVariation } from './voices.ts';
 import { createNoiseBuffers } from './noise.ts';
+import { initialApartmentState, stepApartment } from '../chambers/apartment/model.ts';
 
 // --- A minimal fake Web Audio graph --------------------------------------------------------
 // Records connections, scheduling and parameter automation so tests can assert on what the desk
@@ -948,6 +949,101 @@ describe('ambience', () => {
     const beforeCue = ctx.nodes.length;
     desk.playAtrium?.('finale');
     expect(ctx.nodes.length).toBeGreaterThan(beforeCue);
+    desk.dispose();
+  });
+
+  it('starts Apartment low air after a gesture without corridor music or pitched drones', () => {
+    const desk = createSoundDesk();
+    desk.setRoom('apartment');
+    expect(FakeAudioContext.instances).toHaveLength(0);
+    desk.unlock();
+    const ctx = context();
+    expect(ctx.of(FakeBufferSource).filter((source) => source.loop)).toHaveLength(1);
+    expect(ctx.of(FakeBiquad).some((filter) => filter.type === 'lowpass' && filter.frequency.value === 1100)).toBe(true);
+    expect(ctx.of(FakeOscillator)).toHaveLength(0);
+    desk.setRoom('corridor');
+    expect(ctx.of(FakeGain).some((gate) => gate.gain.events.some((event) => event.kind === 'linear' && event.value < 1e-6))).toBe(true);
+    desk.dispose();
+  });
+
+  it('schedules the Apartment Test feedback sequence against the audio clock', () => {
+    const desk = createSoundDesk();
+    desk.setRoom('apartment');
+    desk.unlock();
+    const ctx = context();
+    let state = initialApartmentState();
+    state = stepApartment(state, { type: 'activate-fitting', object: 'transmitter', part: 'flap' }).state;
+    state = stepApartment(state, { type: 'activate-fitting', object: 'transmitter', part: 'button' }).state;
+    const feedback = state.feedback;
+    if (!feedback) throw new Error('Test returned no feedback descriptor');
+    const beforeCue = ctx.nodes.length;
+    desk.playApartment?.(feedback);
+    const onsets = sourcesIn(ctx.nodes.slice(beforeCue)).map((source) => source.startTime);
+    expect(onsets.some((onset) => near(onset ?? undefined, 0.06, 1e-9))).toBe(true);
+    expect(onsets.some((onset) => near(onset ?? undefined, 0.14, 1e-9))).toBe(true);
+    expect(onsets.some((onset) => near(onset ?? undefined, 0.25, 1e-9))).toBe(true);
+    desk.dispose();
+  });
+
+  it('silences a delayed Apartment cue when the visitor leaves for the corridor', () => {
+    const desk = createSoundDesk();
+    desk.setRoom('apartment');
+    desk.unlock();
+    const ctx = context();
+    const feedback = stepApartment(initialApartmentState(), {
+      type: 'activate-fitting', object: 'transmitter', part: 'flap',
+    }).state.feedback;
+    if (!feedback) throw new Error('Opening the service flap returned no feedback descriptor');
+
+    const firstCueNode = ctx.nodes.length;
+    desk.playApartment?.(feedback);
+    const scheduled = ctx.nodes.slice(firstCueNode);
+    const delayed = sourcesIn(scheduled).filter((source) => (source.startTime ?? 0) >= 0.39);
+    expect(delayed.length, 'the flap stop cue is scheduled for 390 ms after the action').toBeGreaterThan(0);
+    const priorNodes = new Set(ctx.nodes.slice(0, firstCueNode));
+    const roomRun = ctx.of(FakeGain, firstCueNode).find((gain) =>
+      [...gain.outputs].some((output) => output instanceof FakeNode && priorNodes.has(output)));
+    expect(roomRun, 'Apartment feedback has a room-owned output gate').toBeDefined();
+    if (!roomRun) return;
+    expect(ctx.upstreamSources(roomRun).some((source) => delayed.includes(source))).toBe(true);
+
+    desk.setRoom('corridor');
+
+    const silence = roomRun.gain.events.find((event) => event.value === 0);
+    expect(silence, 'the Apartment feedback gate is silenced before the delayed cue starts').toBeDefined();
+    expect(silence?.time).toBeLessThan(0.39);
+    desk.dispose();
+  });
+
+  it('silences a delayed Apartment cue across a muted exit and re-entry', () => {
+    const desk = createSoundDesk();
+    desk.setRoom('apartment');
+    desk.unlock();
+    const ctx = context();
+    const feedback = stepApartment(initialApartmentState(), {
+      type: 'activate-fitting', object: 'transmitter', part: 'flap',
+    }).state.feedback;
+    if (!feedback) throw new Error('Opening the service flap returned no feedback descriptor');
+
+    const firstCueNode = ctx.nodes.length;
+    desk.playApartment?.(feedback);
+    const scheduled = ctx.nodes.slice(firstCueNode);
+    const delayed = sourcesIn(scheduled).filter((source) => (source.startTime ?? 0) >= 0.39);
+    expect(delayed.length, 'the flap stop cue is scheduled for 390 ms after the action').toBeGreaterThan(0);
+    const priorNodes = new Set(ctx.nodes.slice(0, firstCueNode));
+    const cueGate = ctx.of(FakeGain, firstCueNode).find((gain) =>
+      [...gain.outputs].some((output) => output instanceof FakeNode && priorNodes.has(output)));
+    expect(cueGate, 'Apartment feedback has a room-owned output gate').toBeDefined();
+    if (!cueGate) return;
+
+    desk.setMuted(true);
+    desk.setRoom('corridor');
+    desk.setRoom('apartment');
+    desk.setMuted(false);
+
+    const silence = cueGate.gain.events.find((event) => event.value === 0);
+    expect(silence, 'the delayed Apartment cue is cancelled across the muted exit').toBeDefined();
+    expect(silence?.time).toBeLessThan(0.39);
     desk.dispose();
   });
 

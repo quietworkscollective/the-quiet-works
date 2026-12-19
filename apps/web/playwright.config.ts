@@ -34,7 +34,7 @@ export default defineConfig({
   testDir: './e2e',
   // The raw authored route contract gates separately against dist-authored; other cases stay here.
   grep: /^(?!.*luna-exit\.spec\.ts.*the corridor return appears only on the current open room across every chamber route)/,
-  testIgnore: ['full-tier.spec.ts', 'exchange.spec.ts', 'office-budget.spec.ts', 'apartment.spec.ts', 'tomorrow-engine-authored.spec.ts', 'tomorrow-rules.spec.ts', 'tomorrow-chain.spec.ts', 'exchange-chain.spec.ts', 'exchange-guards.spec.ts'],
+  testIgnore: ['full-tier.spec.ts', 'exchange.spec.ts', 'office-budget.spec.ts', 'tomorrow-engine-authored.spec.ts', 'tomorrow-rules.spec.ts', 'tomorrow-chain.spec.ts', 'exchange-chain.spec.ts', 'exchange-guards.spec.ts', 'apartment-frames-authored.spec.ts', 'apartment-budget-authored.spec.ts'],
   // Cold software renders and repeated room visits need a larger CI budget, not weaker predicates.
   timeout: process.env.CI ? 300_000 : 60_000,
   expect: { timeout: process.env.CI ? 90_000 : 10_000 },
@@ -49,17 +49,16 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'retain-on-failure',
-    launchOptions: { args: gpuArgs },
   },
   projects: [
     {
       name: 'desktop',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+      use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
     },
     {
       name: 'mobile',
       // Software correctness checks keep the phone's CSS viewport without paying for a denser backbuffer.
-      use: { ...devices['Pixel 7'], deviceScaleFactor: angle === 'metal' ? devices['Pixel 7'].deviceScaleFactor : 1 },
+      use: { ...devices['Pixel 7'], channel: 'chrome', deviceScaleFactor: angle === 'metal' ? devices['Pixel 7'].deviceScaleFactor : 1, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
     },
     {
       name: 'webkit-iphone',
@@ -76,7 +75,7 @@ export default defineConfig({
     {
       name: 'reading-no-js',
       testMatch: ['**/readable.spec.ts'],
-      use: { javaScriptEnabled: false },
+      use: { channel: 'chrome', javaScriptEnabled: false, launchOptions: { args: gpuArgs, chromiumSandbox: true } },
     },
   ],
   webServer: webkitPort === port

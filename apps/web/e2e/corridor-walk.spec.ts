@@ -638,12 +638,12 @@ test.describe('doors', () => {
 
   test('Tab to a door frames it: the view glides there and the list marks it', { tag: '@extended' }, async ({ page }) => {
     await scrollToHandOver(page);
-    await door(page, 'The Apartment', 'sealed').focus();
+    await door(page, 'The Apartment', 'open').focus();
     await expect(site(page)).toHaveAttribute('data-focus', 'apartment');
     await expect.poll(async () => (await pose(page)).yaw, { timeout: 60_000 }).toBeCloseTo(-90, 0);
     await settle(page);
     expectPose(await pose(page), frameOf('apartment'));
-    await expect(door(page, 'The Apartment', 'sealed')).toHaveAttribute('aria-current', 'true');
+    await expect(door(page, 'The Apartment', 'open')).toHaveAttribute('aria-current', 'true');
     // And on to the next door in corridor order.
     await door(page, 'The Tomorrow Engine', 'open').focus();
     await expect
@@ -653,25 +653,16 @@ test.describe('doors', () => {
     expectPose(await pose(page), frameOf('tomorrow-engine'));
   });
 
-  test('a sealed door rattles when tried and the visitor stays in the corridor in front of it', { tag: '@extended' }, async ({
-    page,
-    isMobile,
-  }) => {
+  test('the open Apartment door enters its public route when activated', { tag: '@extended' }, async ({ page }) => {
     await scrollToHandOver(page);
-    await bringIntoView(page, 'apartment');
-    await clickDoor(page, isMobile, 'apartment');
+    const apartmentDoor = door(page, 'The Apartment', 'open');
+    await apartmentDoor.focus();
+    await expect(site(page)).toHaveAttribute('data-focus', 'apartment');
     await expect.poll(async () => (await pose(page)).yaw, { timeout: 60_000 }).toBeCloseTo(-90, 0);
     await settle(page);
-    const at = await pose(page);
-    const before = await frames(page);
-    await clickDoor(page, isMobile, 'apartment');
-    // The rattle is a short animation: it draws frames, then the scene goes quiet again.
-    await expect.poll(() => frames(page), { timeout: 3000 }).toBeGreaterThan(before + 2);
-    await settle(page);
-    await expectSpine(page, 'corridor');
-    await expect(site(page)).toHaveAttribute('data-focus', 'apartment');
-    await expect(page).toHaveURL(/\/$/);
-    expect(await pose(page)).toEqual(at);
+    await apartmentDoor.press('Enter');
+    await expectSpine(page, 'chamber');
+    await expect(page).toHaveURL(/\/apartment$/);
   });
 
   test('coming back from the Office stands the visitor in front of its door, facing it', { tag: '@extended' }, async ({ page }) => {
@@ -739,7 +730,7 @@ test.describe('the frame loop', () => {
     await page.waitForTimeout(500);
     await page.keyboard.up('KeyW');
     await quiet('after walking');
-    await door(page, 'The Apartment', 'sealed').focus();
+    await door(page, 'The Apartment', 'open').focus();
     await expect.poll(async () => (await pose(page)).yaw, { timeout: 60_000 }).toBeCloseTo(-90, 0);
     await quiet('after a glide');
   });
@@ -921,7 +912,7 @@ test.describe('reduced motion switched on during the visit', () => {
     await menu.getByRole('button', { name: 'Close the menu' }).click();
     await expect(menu).toBeHidden();
     await recordPoses(page);
-    await door(page, 'The Apartment', 'sealed').focus();
+    await door(page, 'The Apartment', 'open').focus();
     await expectPoseSoon(page, frameOf('apartment'), 10_000);
     await page.waitForTimeout(500);
     // One cut to the door's view, no glide on the way.
@@ -964,7 +955,7 @@ test.describe('reduced motion', () => {
       };
       requestAnimationFrame(tick);
     });
-    await door(page, 'The Apartment', 'sealed').focus();
+    await door(page, 'The Apartment', 'open').focus();
     await expectPoseSoon(page, frameOf('apartment'), 10_000);
     await page.waitForTimeout(600);
     const seen = await recorded(page);

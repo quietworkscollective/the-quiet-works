@@ -26,6 +26,8 @@ const at = (t: number) => t * SITE_SCROLL.handoverAt;
 const DESKTOP_START = { x: 0, z: 7, yawDeg: -13, pitchDeg: -1 };
 const PHONE_START = { x: 0, z: 9.8, yawDeg: -10, pitchDeg: -1 };
 const PRODUCTION_OPEN = (id: ChamberId) => isChamberOpenInBuild(id, false);
+/** A release in which the Apartment is still sealed: the sealed-door behaviour stays covered once every room is open. */
+const APARTMENT_SEALED = (id: ChamberId) => id !== 'apartment' && PRODUCTION_OPEN(id);
 
 describe('landing walk-in', () => {
   it('starts at the landing view: eye height, at the back of the lobby, looking down the axis', () => {
@@ -703,7 +705,7 @@ describe('opening a door', () => {
 
 describe('a sealed door', () => {
   it('rattles for 420 ms, stays shut, and the visitor stays where they were', () => {
-    const r = inCorridor({ isOpen: PRODUCTION_OPEN });
+    const r = inCorridor({ isOpen: APARTMENT_SEALED });
     r.settle();
     r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'apartment' });
     r.settle();
@@ -723,14 +725,14 @@ describe('a sealed door', () => {
   });
 
   it('does not rattle under reduced motion (the caption and the DOM say it is sealed)', () => {
-    const r = inCorridor({ reduced: true, isOpen: PRODUCTION_OPEN });
+    const r = inCorridor({ reduced: true, isOpen: APARTMENT_SEALED });
     r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'apartment' });
     r.spine.dispatch({ type: 'OPEN_DOOR', id: 'apartment', via: 'door' });
     r.run(600, () => expect(r.animation.apartment.rattle).toBe(0));
   });
 
   it('can be tried again to rattle again', () => {
-    const r = inCorridor({ isOpen: PRODUCTION_OPEN });
+    const r = inCorridor({ isOpen: APARTMENT_SEALED });
     r.settle();
     r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'apartment' });
     r.settle();
@@ -790,7 +792,7 @@ describe('returning from a chamber', () => {
   });
 
   it('a deep link to a sealed chamber stands in front of its closed door', () => {
-    const r = rig({ route: { kind: 'chamber', id: 'apartment' }, isOpen: PRODUCTION_OPEN });
+    const r = rig({ route: { kind: 'chamber', id: 'apartment' }, isOpen: APARTMENT_SEALED });
     expect(r.spine.getState().phase).toBe('corridor');
     r.settle();
     const frame = doorFrame('apartment');

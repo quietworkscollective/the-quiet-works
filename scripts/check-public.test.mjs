@@ -11,6 +11,35 @@ import test from 'node:test';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const checker = path.join(repo, 'scripts', 'check-public.mjs');
 
+test('check:public allows the Apartment record identity table but still rejects real credential assignments', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-apartment-public-identities-'));
+  try {
+    const contractPath = path.join(root, 'apps/web/src/chambers/apartment/contract.ts');
+    const enginePath = path.join(root, 'packages/engine/src/apartmentProgress.ts');
+    const unlocksPath = path.join(root, 'packages/ui/src/spine/Unlocks.test.tsx');
+    const descriptor = "  { id: 'missed-call', kind: 'memo', title: 'Missed call', token: 'apartment-" + "missed-call' },\n";
+    mkdirSync(path.dirname(contractPath), { recursive: true });
+    mkdirSync(path.dirname(enginePath), { recursive: true });
+    mkdirSync(path.dirname(unlocksPath), { recursive: true });
+    writeFileSync(contractPath, descriptor);
+    writeFileSync(enginePath, descriptor);
+    writeFileSync(unlocksPath, "    memo: 'missed-call', secret: 'saucer-" + "inscription', payoff: 'a-transmission-recorded',\n");
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['add', '.'], { cwd: root }).status, 0);
+
+    const clean = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
+    assert.equal(clean.status, 0, `${clean.stdout}${clean.stderr}`);
+
+    const apiKeyValue = ['sensitive-api', 'key-', '0123456789'].join('');
+    writeFileSync(contractPath, `${descriptor}${'const apiKey = '}${JSON.stringify(apiKeyValue)};\n`);
+    const unsafe = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
+    assert.notEqual(unsafe.status, 0, 'check:public passed although the record file contains a credential assignment');
+    assert.match(`${unsafe.stdout}${unsafe.stderr}`, /credential-assignment/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('check:public catches an indexed marker hidden by an unstaged edit', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'unheld-check-public-'));
   try {

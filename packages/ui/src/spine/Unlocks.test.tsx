@@ -1,13 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { ARCHIVE_COPY, CHAMBERS, type DiscoveryStore, type Finding } from '@tqw/engine';
+import { APARTMENT_RECORDS, ARCHIVE_COPY, CHAMBERS, initialApartmentSnapshot, type ApartmentRecordId, type DiscoveryStore, type Finding } from '@tqw/engine';
 import { createMemoryDiscoveryStore } from './testHelpers.ts';
 import { Unlocks } from './Unlocks.tsx';
 import type { UnlocksProps } from './types.ts';
 
 const OFFICE = 'certification-office';
 const APARTMENT = 'apartment';
+
+function recordApartment(store: DiscoveryStore, finding: Finding): Finding {
+  const aliases: Readonly<Record<string, ApartmentRecordId>> = {
+    'memo-1': 'missed-call', 'memo-2': 'unpaid-bill', 'memo-3': 'bent-house-key-note',
+    'secret-1': 'saucer-inscription', 'secret-2': 'apartment-tin-packing',
+  };
+  const byKind: Readonly<Record<Finding['kind'], ApartmentRecordId>> = {
+    memo: 'missed-call', secret: 'saucer-inscription', payoff: 'a-transmission-recorded',
+    line: 'phone-message', specimen: 'repair-patch',
+  };
+  const id = aliases[finding.id] ?? byKind[finding.kind];
+  const record = APARTMENT_RECORDS.find((item) => item.id === id)!;
+  const previous = store.getRoomState(APARTMENT) ?? initialApartmentSnapshot();
+  store.commitApartment({ ...previous, found: [...previous.found, id] }, store.getArchiveEpoch());
+  return { id, kind: record.kind, title: record.title };
+}
 
 function setup(over: Partial<UnlocksProps> = {}, store: DiscoveryStore = createMemoryDiscoveryStore()) {
   const view = render(<Unlocks store={store} chambers={CHAMBERS} {...over} />);
@@ -77,7 +93,7 @@ describe('Unlocks: the archive section', () => {
   it('does not render findings stored under a sealed room', () => {
     const chambers = CHAMBERS.map((chamber) => chamber.id === 'exchange' ? { ...chamber, status: 'sealed' as const } : chamber);
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, { id: 'memo-1', kind: 'memo' });
+    recordApartment(store, { id: 'memo-1', kind: 'memo' });
     const sealedFinding = { id: 'memo-2', kind: 'memo' as const };
     store.record('exchange', sealedFinding);
     const { section } = setup({ chambers }, store);
@@ -123,7 +139,7 @@ describe('Unlocks: only found items appear', () => {
 
   it('shows one room with only its one found paper', () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, { id: 'memo-3', kind: 'memo' });
+    recordApartment(store, { id: 'memo-3', kind: 'memo' });
     const { section } = setup({}, store);
     expect(section.querySelectorAll('.tqw-archive__room')).toHaveLength(1);
     expect(section.querySelector('[data-room="apartment"]')).toBeTruthy();
@@ -137,18 +153,18 @@ describe('Unlocks: found papers', () => {
 
   it('names a found paper with its approved title and fragment when the shell supplies them', () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, found());
+    const canonical = recordApartment(store, found());
     const describe = vi.fn((_room: string, finding: Finding) => ({ title: `Title for ${finding.id}`, fragment: 'A modest fragment.' }));
     setup({ describe }, store);
-    expect(describe).toHaveBeenCalledWith(APARTMENT, found());
-    const paper = screen.getByRole('heading', { level: 4, name: 'Title for memo-3' }).closest('.tqw-paper') as HTMLElement;
+    expect(describe).toHaveBeenCalledWith(APARTMENT, canonical);
+    const paper = screen.getByRole('heading', { level: 4, name: canonical.title! }).closest('.tqw-paper') as HTMLElement;
     expect(paper.dataset['state']).toBe('found');
     expect(within(paper).getByText('A modest fragment.').className).toContain('tqw-paper__fragment');
   });
 
   it('falls back to the kind of thing it is, never to its id, when there is no approved title', () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, found('memo-3'));
+    store.record(OFFICE, found('memo-3'));
     const { section } = setup({}, store);
     expect(within(section).getByRole('heading', { level: 4, name: ARCHIVE_COPY.kinds.memo })).toBeTruthy();
     expect(section.textContent).not.toContain('memo-3');
@@ -161,14 +177,14 @@ describe('Unlocks: found papers', () => {
     ['line', 'A note'],
   ] as const)('calls an untitled %s "%s"', (kind, label) => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, found('x-1', kind));
+    store.record(OFFICE, found('x-1', kind));
     setup({}, store);
     expect(screen.getByRole('heading', { level: 4, name: label })).toBeTruthy();
   });
 
   it('shows a paper\'s fragment only when there is one', () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, found());
+    recordApartment(store, found());
     const { section } = setup({ describe: () => ({ title: 'Form 27-B' }) }, store);
     expect(section.querySelector('.tqw-paper__fragment')).toBeNull();
   });
@@ -186,7 +202,7 @@ describe('Unlocks: found papers', () => {
 
   it('lists a found secret as an item without drawing unfound rows', () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, found('secret-1', 'secret'));
+    recordApartment(store, found('secret-1', 'secret'));
     const { section } = setup({}, store);
     const papers = papersOf(section);
     expect(papers.filter((p) => p.dataset['state'] === 'found')).toHaveLength(1);
@@ -195,22 +211,22 @@ describe('Unlocks: found papers', () => {
 
   it('gives a found item a "Read again" action only when the shell can open it', () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, found());
+    const canonical = recordApartment(store, found());
     const { section } = setup({}, store);
     expect(within(section).queryByRole('button', { name: /Read again/ })).toBeNull();
     cleanup();
     const onReread = vi.fn();
     setup({ onReread, describe: () => ({ title: 'Form 27-B' }) }, store);
-    fireEvent.click(screen.getByRole('button', { name: 'Read again: Form 27-B' }));
-    expect(onReread).toHaveBeenCalledWith(APARTMENT, found());
+    fireEvent.click(screen.getByRole('button', { name: 'Read again: Key and latch' }));
+    expect(onReread).toHaveBeenCalledWith(APARTMENT, canonical);
   });
 
   it('fades a newly found paper in, and does not animate what was already there', () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, found('memo-1'));
+    recordApartment(store, found('memo-1'));
     const { section } = setup({}, store);
     expect(papersOf(section).find((p) => p.dataset['state'] === 'found')?.hasAttribute('data-new')).toBe(false);
-    act(() => store.record(APARTMENT, found('memo-2')));
+    act(() => recordApartment(store, found('memo-2')));
     const fresh = papersOf(section).filter((p) => p.dataset['state'] === 'found');
     expect(fresh).toHaveLength(2);
     expect(fresh.filter((p) => p.dataset['new'] === 'true')).toHaveLength(1);
@@ -220,7 +236,7 @@ describe('Unlocks: found papers', () => {
 describe('Unlocks: no scores, no progress', () => {
   it('draws no progress bar, meter, ring or percentage, and no total across rooms', () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, { id: 'memo-1', kind: 'memo' });
+    recordApartment(store, { id: 'memo-1', kind: 'memo' });
     const { section } = setup({}, store);
     expect(section.querySelector('progress, meter, [role="progressbar"], [role="meter"], svg, canvas')).toBeNull();
     expect(section.textContent).not.toMatch(/%/);
@@ -285,7 +301,7 @@ describe('Unlocks: its messages', () => {
 describe('Unlocks: export', () => {
   it('saves the archive as unheld-discoveries.json, from this device, and says so', async () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, { id: 'memo-1', kind: 'memo' });
+    recordApartment(store, { id: 'memo-1', kind: 'memo' });
     const capture = captureDownload();
     setup({}, store);
     fireEvent.click(screen.getByRole('button', { name: ARCHIVE_COPY.export }));
@@ -329,10 +345,10 @@ describe('Unlocks: import', () => {
   it('replaces the archive with a valid file, says so, and tells the shell it was replaced', async () => {
     const onReplaced = vi.fn();
     const { section, store } = setup({ onReplaced });
-    const text = JSON.stringify({ version: 1, found: { [APARTMENT]: [{ id: 'memo-1', kind: 'memo' }] }, recognitions: [] });
+    const text = JSON.stringify({ version: 1, found: { [APARTMENT]: [{ id: 'unpaid-bill', kind: 'memo', title: 'Spoofed title' }] }, recognitions: [] });
     fireEvent.change(fileInput(section), { target: { files: [jsonFile(text)] } });
     await waitFor(() => expect(message().textContent).toBe(ARCHIVE_COPY.imported));
-    expect(store.has(APARTMENT, 'memo-1')).toBe(true);
+    expect(store.has(APARTMENT, 'unpaid-bill')).toBe(true);
     expect(onReplaced).toHaveBeenCalledTimes(1);
     expect(section.querySelectorAll('[data-room="apartment"] .tqw-paper')).toHaveLength(1);
     expectNoUnfoundArchiveCopy(section);
@@ -355,12 +371,12 @@ describe('Unlocks: import', () => {
 
   it('changes nothing for a file it cannot read, and says so', async () => {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, { id: 'memo-1', kind: 'memo' });
+    const canonical = recordApartment(store, { id: 'memo-1', kind: 'memo' });
     const onReplaced = vi.fn();
     const { section } = setup({ onReplaced }, store);
     fireEvent.change(fileInput(section), { target: { files: [jsonFile('this is not an archive')] } });
     await waitFor(() => expect(message().textContent).toBe(ARCHIVE_COPY.importFailed));
-    expect(store.getState().found[APARTMENT]).toEqual([{ id: 'memo-1', kind: 'memo' }]);
+    expect(store.getState().found[APARTMENT]).toEqual([canonical]);
     expect(onReplaced).not.toHaveBeenCalled();
   });
 
@@ -376,8 +392,8 @@ describe('Unlocks: forget everything', () => {
 
   function withFound() {
     const store = createMemoryDiscoveryStore();
-    store.record(APARTMENT, { id: 'memo-1', kind: 'memo' });
-    store.record(APARTMENT, { id: 'secret-1', kind: 'secret' });
+    recordApartment(store, { id: 'memo-1', kind: 'memo' });
+    recordApartment(store, { id: 'secret-1', kind: 'secret' });
     return store;
   }
 

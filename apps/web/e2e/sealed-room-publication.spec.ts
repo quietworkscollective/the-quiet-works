@@ -31,7 +31,9 @@ test('sealed rooms appear only by name and status in doors and clippings, never 
 
 test('imported sealed discoveries stay stored but never render across reload and forgetting', async ({ page }) => {
   await page.goto('/?mode=text');
-  const found = Object.fromEntries(rooms.map(room => [room.id, [{ id: 'publication-test-paper', kind: 'memo' }]]));
+  const found = Object.fromEntries(rooms.map(room => [room.id, [room.id === 'apartment'
+    ? { id: 'missed-call', kind: 'memo' }
+    : { id: 'publication-test-paper', kind: 'memo' }]]));
   const storedFindings = () => page.evaluate(() => {
     const stored = localStorage.getItem('unheld.v1');
     return stored ? (JSON.parse(stored) as { found: Record<string, unknown> }).found : null;

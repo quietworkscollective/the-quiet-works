@@ -141,9 +141,8 @@ test.describe('corridor world', () => {
     await expect.poll(cursor).toBe('pointer');
     await page.mouse.click(x, y);
     await expect(site(page)).toHaveAttribute('data-focus', 'apartment');
-    // A sealed door stays shut: the visitor is still in the corridor, at the same URL.
-    await expectSpine(page, 'corridor');
-    await expect(page).toHaveURL(/\/$/);
+    await expectSpine(page, 'chamber');
+    await expect(page).toHaveURL(/\/apartment$/);
   });
 
   test('going through the Office and back twice leaves a working corridor each time', async ({ page }) => {

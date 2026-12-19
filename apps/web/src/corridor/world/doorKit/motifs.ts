@@ -64,7 +64,8 @@ export function rectField(c: Ctx, field: Member, bead: Member, r: Region, f: Fra
 
 /** An arched panel: a recessed rectangular field with a raised arched panel in it, beaded round the arch. */
 export function archField(c: Ctx, field: Member, bead: Member, r: Region, f: Frame): void {
-  const bv = bevelOf(c, 0.002);
+  const beadBevel = c.spec.character?.joineryEasing?.bead ?? 0.002;
+  const bv = bevelOf(c, beadBevel);
   const fieldFront = zFace - DEPTH.field;
   span(field.bucket, r.x, r.y, [f.z[0] + 0.008, fieldFront], bv, field.style);
   c.relief.push({ x: r.x, y: r.y, z: fieldFront });
@@ -75,7 +76,7 @@ export function archField(c: Ctx, field: Member, bead: Member, r: Region, f: Fra
   const x1 = r.x[1] - m;
   const rise = Math.min((x1 - x0) / 2, (r.y[1] - r.y[0]) * 0.42);
   const outline = archOutline(x0, x1, r.y[0] + m, r.y[1] - m, rise, c.lod === 'near' ? 14 : 7);
-  extrude(field.bucket, outline, fieldFront - 0.002, zFace - DEPTH.raised, field.style, bevelOf(c, 0.003));
+  extrude(field.bucket, outline, fieldFront - 0.002, zFace - DEPTH.raised, field.style, bevelOf(c, c.spec.character?.joineryEasing?.bead ?? 0.003));
   c.relief.push({ x: [x0, x1], y: [r.y[0] + m, r.y[1] - m], z: zFace - DEPTH.raised });
   if (c.lod === 'near') {
     const ring = insetOutline(outline, 0.022);

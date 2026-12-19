@@ -14,12 +14,12 @@ UNHELD is made by Siri (Asiri) Dalugoda. It is played in the browser as The Quie
 - **The Tomorrow Engine**: a riveted green steel door with a valve wheel and the plate TOMORROW ENGINE · PLANT ROOM.
 - **The Exchange**: a tall black lacquer door with cream enamel bands, a small engaged lamp, and a brass push plate.
 
-The Great Atrium and The Outline Room are open in the corridor. The Apartment remains closed. Every room can also be read in text mode.
+The Apartment, Great Atrium and Outline Room are open in the corridor. Every room can also be read in text mode.
 
 ## Status
 
 - In active development: the corridor, the site and the rooms are being built and finished in the open.
-- New rooms available: The Great Atrium, The Tomorrow Engine and The Exchange are open alongside The Certification Office at [unheld.space](https://unheld.space). The Outline Room is also open.
+- New rooms available: The Apartment, The Great Atrium, The Tomorrow Engine and The Exchange are open alongside The Certification Office at [unheld.space](https://unheld.space). The Outline Room is also open.
 - `unheld.space` is the canonical public domain (set in `apps/web/src/site.ts`).
 - Hosting: Cloudflare Workers static assets (`apps/web/wrangler.jsonc`; the build emits `_headers` with the CSP and caching rules). Deploying requires explicit founder approval.
 

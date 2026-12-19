@@ -10,6 +10,7 @@ import {
   ROOM_ROUTE_BUDGET_BYTES,
   ANNEX_CODEX_COLD_TARGET_BYTES,
   GREAT_ATRIUM_COLD_TARGET_BYTES,
+  APARTMENT_COLD_TARGET_BYTES,
   ANNEX_CODEX_COLD_ALLOWANCES_BYTES,
   SHARED_MEDIA_BUDGET_BYTES,
   WHOLE_BUILD_BUDGET_BYTES,
@@ -38,6 +39,7 @@ function fixture(t) {
   write('outline-room/index.html', document);
   write('certification-office/index.html', document);
   write('great-atrium/index.html', document);
+  write('apartment/index.html', document);
   write('assets/site.css', "@font-face{font-family:fixture;src:url('/assets/site.woff2')}body{background-image:url('/assets/startup.webp')}");
   write('assets/site.woff2', 'startup font');
   write('assets/startup.webp', 'startup media');
@@ -63,10 +65,20 @@ function fixture(t) {
   write('assets/great-atrium-bake-test.js', 'export const greatAtriumBake = true;');
   write('assets/great-atrium-geometry-0-test.js', 'export const geometry = [];');
   write('assets/great-atrium-manifest-test.js', 'export const bakeManifest = {};');
+  write('assets/apartment-room-test.js', 'export const apartment = true;');
+  write('assets/apartment-chamber-test.js', 'export const apartmentChamber = true;');
+  write('assets/apartment-scene-test.js', 'export const apartmentScene = true;');
+  write('assets/apartment-runtime.glb.gz', 'Apartment inline runtime model');
+  write('assets/apartment-rig-test.js', 'export const apartmentRig = {};');
+  write('assets/apartment-decoder-test.js', 'export const decoder = true;');
+  write('assets/apartment-bake-test.js', 'export const apartmentBake = true;');
+  write('assets/apartment-geometry-0-test.js', 'export const geometry = [];');
+  write('assets/apartment-manifest-test.js', 'export const bakeManifest = {};');
   write('assets/office-model-test.js', 'export const officeModel = true;');
   write('assets/office-map.webp', 'office bake map');
   write('assets/annex-codex-map.webp', 'Annex bake map');
   write('assets/great-atrium-0-atlas.webp', 'Great Atrium bake atlas');
+  write('assets/apartment-atlas-0.webp', 'Apartment baked atlas and lightmap');
   write('assets/exchange-map.webp', 'Exchange bake map');
   write('assets/office-model.glb', 'interaction-time office prop');
   write('assets/cart-tool-green.js', 'office-selected shared catalogue model');
@@ -93,7 +105,13 @@ function fixture(t) {
     'src/chambers/great-atrium/Chamber.tsx': { file: 'assets/great-atrium-chamber-test.js', imports: ['src/baked/BakedSpace.tsx'], dynamicImports: ['src/chambers/great-atrium/scene/scene.tsx'] },
     'src/chambers/great-atrium/scene/scene.tsx': { file: 'assets/great-atrium-scene-test.js', imports: [], dynamicImports: ['src/chambers/great-atrium/scene/dracoDecoder.ts'] },
     'src/chambers/great-atrium/scene/dracoDecoder.ts': { file: 'assets/great-atrium-draco-decoder-test.js' },
-    'src/baked/BakedSpace.tsx': { file: 'assets/baked-space-test.js', imports: [], dynamicImports: ['src/baked/assets/office.ts', 'src/baked/assets/exchange.ts', 'src/baked/assets/great-atrium.ts'] },
+    'src/chambers/apartment/index.ts': { file: 'assets/apartment-room-test.js', isDynamicEntry: true, imports: ['index.html'], dynamicImports: ['src/chambers/apartment/ApartmentChamber.tsx'] },
+    'src/chambers/apartment/ApartmentChamber.tsx': { file: 'assets/apartment-chamber-test.js', imports: ['src/baked/BakedSpace.tsx'], dynamicImports: ['src/chambers/apartment/scene/ApartmentScene.tsx'] },
+    'src/chambers/apartment/scene/ApartmentScene.tsx': { file: 'assets/apartment-scene-test.js', imports: ['src/chambers/apartment/rig.json'], dynamicImports: ['src/chambers/apartment/assets/apartment-runtime.glb.gz?url&inline', 'src/chambers/apartment/scene/decoder.ts'] },
+    'src/chambers/apartment/rig.json': { file: 'assets/apartment-rig-test.js' },
+    'src/chambers/apartment/assets/apartment-runtime.glb.gz?url&inline': { file: 'assets/apartment-runtime.glb.gz' },
+    'src/chambers/apartment/scene/decoder.ts': { file: 'assets/apartment-decoder-test.js' },
+    'src/baked/BakedSpace.tsx': { file: 'assets/baked-space-test.js', imports: [], dynamicImports: ['src/baked/assets/office.ts', 'src/baked/assets/exchange.ts', 'src/baked/assets/great-atrium.ts', 'src/baked/assets/apartment.ts'] },
     'src/baked/assets/office.ts': { file: 'assets/office-bake-test.js', css: [], assets: ['assets/office-map.webp'], imports: [], dynamicImports: [] },
     'src/chambers/annex-codex/Chamber.tsx': { file: 'assets/outline-room-runtime-test.js', imports: [], dynamicImports: ['src/baked/assets/annex-codex.ts'] },
     'src/baked/assets/annex-codex.ts': { file: 'assets/annex-codex-bake-test.js', css: [], assets: ['assets/annex-codex-map.webp'], imports: [], dynamicImports: [] },
@@ -101,6 +119,9 @@ function fixture(t) {
     'src/baked/assets/great-atrium.ts': { file: 'assets/great-atrium-bake-test.js', css: [], assets: ['assets/great-atrium-0-atlas.webp'], imports: ['src/baked/assets/great-atrium-geometry-0.json', 'src/baked/assets/great-atrium.manifest.json'], dynamicImports: [] },
     'src/baked/assets/great-atrium-geometry-0.json': { file: 'assets/great-atrium-geometry-0-test.js' },
     'src/baked/assets/great-atrium.manifest.json': { file: 'assets/great-atrium-manifest-test.js' },
+    'src/baked/assets/apartment.ts': { file: 'assets/apartment-bake-test.js', css: [], assets: ['assets/apartment-atlas-0.webp'], imports: ['src/baked/assets/apartment-geometry-0.json', 'src/baked/assets/apartment.manifest.json'], dynamicImports: [] },
+    'src/baked/assets/apartment-geometry-0.json': { file: 'assets/apartment-geometry-0-test.js' },
+    'src/baked/assets/apartment.manifest.json': { file: 'assets/apartment-manifest-test.js' },
     'src/chambers/certification-office/scene/lazyProps.ts': { file: 'assets/office-model-test.js', imports: [], dynamicImports: ['src/chambers/certification-office/scene/catalogue/office-model.glb?url&inline'] },
     'src/chambers/certification-office/scene/catalogue/office-model.glb?url&inline': { file: 'assets/office-model.glb' },
     'src/assets/models/cart-tool-green.glb?url&inline': { file: 'assets/cart-tool-green.js' },
@@ -135,7 +156,7 @@ test('measures the first-visit graph and the built room graphs independently', t
   const build = fixture(t);
   const result = measureAssetBudgets(build.dist);
   assert.deepEqual(result.errors, []);
-  assert.equal(result.roomRoutes.map(route => route.label).join(', '), 'Annex / Codex, Office, Annex / Exchange, Great Atrium');
+  assert.equal(result.roomRoutes.map(route => route.label).join(', '), 'Annex / Codex, Apartment, Office, Annex / Exchange, Great Atrium');
   assert.ok(result.roomRoutes.find(route => route.label === 'Office').files.has('assets/office-map.webp'));
   assert.ok(result.roomRoutes.find(route => route.label === 'Office').files.has('assets/office-model.glb'));
   assert.ok(result.roomRoutes.find(route => route.label === 'Office').files.has('assets/cart-tool-green.js'));
@@ -166,9 +187,80 @@ test('measures the first-visit graph and the built room graphs independently', t
   assert.ok(atriumCold.files.has('assets/great-atrium-0-atlas.webp'));
   assert.equal(new Set(atriumCold.files).size, atriumCold.files.size);
   assert.equal(atriumCold.gzipBytes, [...atriumCold.files].reduce((sum, file) => sum + gzipSync(readFileSync(path.join(build.dist, file))).byteLength, 0));
+  const apartmentCold = result.apartmentColdVisit;
+  assert.ok(apartmentCold.files.has('apartment/index.html'));
+  assert.ok(apartmentCold.files.has('assets/main.js'));
+  assert.ok(apartmentCold.files.has('assets/site.css'));
+  assert.ok(apartmentCold.files.has('assets/site.woff2'));
+  assert.ok(apartmentCold.files.has('assets/startup.webp'));
+  assert.ok(apartmentCold.files.has('assets/apartment-room-test.js'));
+  assert.ok(apartmentCold.files.has('assets/apartment-runtime.glb.gz'));
+  assert.ok(apartmentCold.files.has('assets/apartment-rig-test.js'));
+  assert.ok(apartmentCold.files.has('assets/apartment-decoder-test.js'));
+  assert.ok(apartmentCold.files.has('assets/apartment-bake-test.js'));
+  assert.ok(apartmentCold.files.has('assets/apartment-geometry-0-test.js'));
+  assert.ok(apartmentCold.files.has('assets/apartment-manifest-test.js'));
+  assert.ok(apartmentCold.files.has('assets/apartment-atlas-0.webp'));
+  assert.equal(new Set(apartmentCold.files).size, apartmentCold.files.size);
+  assert.equal(apartmentCold.gzipBytes, [...apartmentCold.files].reduce((sum, file) => sum + gzipSync(readFileSync(path.join(build.dist, file))).byteLength, 0));
+  assert.ok(result.roomRoutes.find(route => route.label === 'Apartment').files.has('assets/apartment-bake-test.js'));
   assert.ok(!result.initialFiles.has('assets/office-map.webp'));
   assert.deepEqual(budgetViolations(result), []);
   assert.deepEqual(budgetWarnings(result), []);
+});
+
+test('an Apartment cold route fails when its document, runtime dependency, rig, bake or atlas is missing', t => {
+  const documentMissing = fixture(t);
+  rmSync(path.join(documentMissing.dist, 'apartment/index.html'));
+  assert.ok(measureAssetBudgets(documentMissing.dist).errors.some(message => message.includes('Apartment cold route document is missing')));
+
+  const runtimeMissing = fixture(t);
+  const runtimeManifestPath = path.join(runtimeMissing.dist, '.vite/manifest.json');
+  let manifest = JSON.parse(readFileSync(runtimeManifestPath, 'utf8'));
+  delete manifest['src/chambers/apartment/assets/apartment-runtime.glb.gz?url&inline'];
+  writeFileSync(runtimeManifestPath, JSON.stringify(manifest));
+  assert.ok(measureAssetBudgets(runtimeMissing.dist).errors.some(message => message.includes('apartment-runtime.glb.gz?url&inline')));
+
+  const rigMissing = fixture(t);
+  const rigManifestPath = path.join(rigMissing.dist, '.vite/manifest.json');
+  manifest = JSON.parse(readFileSync(rigManifestPath, 'utf8'));
+  delete manifest['src/chambers/apartment/rig.json'];
+  writeFileSync(rigManifestPath, JSON.stringify(manifest));
+  assert.ok(measureAssetBudgets(rigMissing.dist).errors.some(message => message.includes('rig.json')));
+
+  const bakeMissing = fixture(t);
+  const bakeManifestPath = path.join(bakeMissing.dist, '.vite/manifest.json');
+  manifest = JSON.parse(readFileSync(bakeManifestPath, 'utf8'));
+  delete manifest['src/baked/assets/apartment.ts'];
+  writeFileSync(bakeManifestPath, JSON.stringify(manifest));
+  assert.ok(measureAssetBudgets(bakeMissing.dist).errors.some(message => message.includes('src/baked/assets/apartment.ts')));
+
+  const geometryMissing = fixture(t);
+  const geometryManifestPath = path.join(geometryMissing.dist, '.vite/manifest.json');
+  manifest = JSON.parse(readFileSync(geometryManifestPath, 'utf8'));
+  delete manifest['src/baked/assets/apartment-geometry-0.json'];
+  writeFileSync(geometryManifestPath, JSON.stringify(manifest));
+  assert.ok(measureAssetBudgets(geometryMissing.dist).errors.some(message => message.includes('Apartment cold route is missing its required geometry slices')));
+
+  const atlasMissing = fixture(t);
+  const atlasManifestPath = path.join(atlasMissing.dist, '.vite/manifest.json');
+  manifest = JSON.parse(readFileSync(atlasManifestPath, 'utf8'));
+  manifest['src/baked/assets/apartment.ts'].assets = [];
+  writeFileSync(atlasManifestPath, JSON.stringify(manifest));
+  assert.ok(measureAssetBudgets(atlasMissing.dist).errors.some(message => message.includes('Apartment cold route is missing its required baked atlas')));
+});
+
+test('Apartment cold-route ceiling is inclusive at 3 MB and target warnings begin above 2.8 MB', () => {
+  const atLimit = { apartmentColdVisit: { gzipBytes: ROOM_ROUTE_BUDGET_BYTES } };
+  assert.deepEqual(budgetViolations(atLimit), []);
+  assert.deepEqual(budgetTargets({ apartmentColdVisit: { gzipBytes: APARTMENT_COLD_TARGET_BYTES } }), []);
+
+  const overLimit = { apartmentColdVisit: { gzipBytes: ROOM_ROUTE_BUDGET_BYTES + 1 } };
+  assert.ok(budgetViolations(overLimit).some(message => message.includes('Apartment cold route')));
+  assert.deepEqual(
+    budgetTargets({ apartmentColdVisit: { gzipBytes: APARTMENT_COLD_TARGET_BYTES + 1 } }),
+    [`Apartment cold route is ${APARTMENT_COLD_TARGET_BYTES + 1} B gzip; target ${APARTMENT_COLD_TARGET_BYTES} B`],
+  );
 });
 
 test('fails then passes the first-visit compressed graph', t => {
@@ -279,6 +371,14 @@ test('the Great Atrium cold route warns above target and has a strict 3 MB cap',
   assert.deepEqual(budgetViolations(cold(2_999_999)), []);
   assert.ok(budgetTargets(cold(2_999_999)).length > 0);
   assert.deepEqual(budgetViolations(cold(3_000_000)), ['Great Atrium cold route is 3000000 gzip; must be below 3000000']);
+});
+
+test('the Apartment cold route warns above its 2.8 MB target and fails only above 3 MB', () => {
+  const cold = (gzipBytes) => ({ apartmentColdVisit: { files: new Set(), gzipBytes } });
+  assert.deepEqual(budgetTargets(cold(APARTMENT_COLD_TARGET_BYTES)), []);
+  assert.deepEqual(budgetTargets(cold(APARTMENT_COLD_TARGET_BYTES + 1)), [`Apartment cold route is ${APARTMENT_COLD_TARGET_BYTES + 1} B gzip; target ${APARTMENT_COLD_TARGET_BYTES} B`]);
+  assert.deepEqual(budgetViolations(cold(ROOM_ROUTE_BUDGET_BYTES)), []);
+  assert.deepEqual(budgetViolations(cold(ROOM_ROUTE_BUDGET_BYTES + 1)), [`Apartment cold route is ${ROOM_ROUTE_BUDGET_BYTES + 1} gzip; limit ${ROOM_ROUTE_BUDGET_BYTES}`]);
 });
 
 test('a cold Great Atrium route fails when its document, room entry, bake or atlas is missing', (t) => {

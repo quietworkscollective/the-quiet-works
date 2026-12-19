@@ -70,8 +70,8 @@ export const CHAMBERS: readonly ChamberEntry[] = [
       dek: 'A furnished apartment is available to inspect; the corridor remains a corridor.',
       dateline: 'Notice No. 000 · Residential Wing',
     },
-    doorDescription: 'A painted apartment door with a brass number 4 and a doormat. It opens into a furnished room.',
-    findings: { papers: 5, secrets: 1 },
+    doorDescription: 'A painted panelled timber door with a brass number 4, an opaque upper pane and a plain doormat.',
+    findings: { papers: 0, secrets: 0 },
   },
   {
     id: 'tomorrow-engine',

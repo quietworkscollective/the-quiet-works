@@ -139,20 +139,22 @@ export const APARTMENT_LOOK: LookProfile = {
   ...OFFICE_LOOK,
   space: 'apartment',
   ao: { ...OFFICE_LOOK.ao, radius: 0.22, intensity: 0.32 },
-  bloom: { ...OFFICE_LOOK.bloom, strength: 0.14, threshold: 1.18 },
-  lut: { intensity: 0.3, mobileIntensity: 0.38 },
-  vignette: { amount: 0.025, inner: 0.56 },
-  environment: { intensity: 0.2, ceilingKelvin: 3000, windowKelvin: 6500, windowWeight: 0.52, floorBounceWeight: 0.12 },
+  bloom: { ...OFFICE_LOOK.bloom, strength: 0.12, threshold: 1.3 },
+  lut: { intensity: 0.1, mobileIntensity: 0.1 },
+  vignette: { amount: 0.06, inner: 0.56 },
+  grain: { amount: 0.02 },
+  environment: { intensity: 0.012, ceilingKelvin: 3000, windowKelvin: 6500, windowWeight: 0.06, floorBounceWeight: 0.02 },
   atmosphere: {
     ...ATMOSPHERES.apartment,
-    heightFog: ATMOSPHERES.apartment.heightFog.map((layer) => ({ ...layer, density: layer.density * 0.35 })),
-    cones: {
-      ...ATMOSPHERES.apartment.cones,
-      specs: ATMOSPHERES.apartment.cones.specs.map((spec) => spec.lamp === 'window'
-        ? { ...spec, kelvin: 3200, opacity: 0.015, patch: 0.25 }
-        : { ...spec, opacity: 0.015, patch: 0.12 }),
-    },
-    haze: { ...ATMOSPHERES.apartment.haze, amplitude: 0.14 },
+    // The Apartment's floor and unused walls are held near black by direction, so its crush line sits
+    // below the shared one; the grade's black lift at this room's low LUT intensity clears it.
+    darkness: { ...ATMOSPHERES.apartment.darkness, crushedBelow: 0.005 },
+    heightFog: ATMOSPHERES.apartment.heightFog.map((layer) => ({ ...layer, density: 0 })),
+    farGlow: { ...ATMOSPHERES.apartment.farGlow, strength: 0 },
+    cones: { specs: [], maxVisible: 0 },
+    haze: { ...ATMOSPHERES.apartment.haze, amplitude: 0 },
+    dust: { ...ATMOSPHERES.apartment.dust, count: 0 },
+    budget: { drawCalls: 0, triangles: 0 },
   },
 };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isChamberOpenInBuild, preloadChamber, VISIBLE_CHAMBERS } from './registry.ts';
+import { CHAMBER_MODULES, isChamberOpenInBuild, preloadChamber, VISIBLE_CHAMBERS } from './registry.ts';
 
 describe('chamber release flags', () => {
   it('opens the Outline Room in development and production', async () => {
@@ -22,17 +22,11 @@ describe('chamber release flags', () => {
     await expect(room).resolves.toHaveProperty('default');
   });
 
-  it('keeps the Apartment sealed in production and refuses to load its code', () => {
-    expect(isChamberOpenInBuild('apartment', false)).toBe(false);
-    expect(preloadChamber('apartment', false)).toBeNull();
-  });
-
-  it('opens and loads the Apartment in development while its release flag is off', async () => {
+  it('opens the Apartment in development and production with a lazy room loader', () => {
     expect(isChamberOpenInBuild('apartment', true)).toBe(true);
-    const room = preloadChamber('apartment', true);
-    expect(room).not.toBeNull();
-    if (!room) throw new Error('The Apartment must load in development');
-    await expect(room).resolves.toHaveProperty('default');
+    expect(isChamberOpenInBuild('apartment', false)).toBe(true);
+    expect(VISIBLE_CHAMBERS.find((room) => room.id === 'apartment')?.status).toBe('open');
+    expect(CHAMBER_MODULES.apartment.load).toBeTypeOf('function');
   });
 
   it('opens the Tomorrow Engine in production and development', async () => {

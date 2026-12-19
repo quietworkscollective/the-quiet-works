@@ -29,6 +29,8 @@ export type PartKind =
   | 'closure-padlock'
   | 'closure-seal'
   | 'closure-bolt'
+  | 'latch-tongue'
+  | 'latch-keeper'
   | 'fitting-number-4'
   | 'fitting-doormat'
   | 'fitting-letterbox'
@@ -45,6 +47,8 @@ export interface PlanPart {
   leaf?: number;
   /** Glass treatment, for glass parts. */
   glazing?: Glazing;
+  /** Travel in metres for a retracting latch tongue. */
+  travel?: number;
 }
 
 export interface LeafPlan {
@@ -148,7 +152,12 @@ export function planDoor(spec: DoorSpec): DoorPlan {
     parts.push({ kind: 'glass', centre: [0, H * 0.72, zFace], size: [W * 0.7, H * 0.4], glazing: spec.material.glazing, leaf: 0 });
   }
   if (tH > 0) {
-    parts.push({ kind: 'transom', centre: [0, H + lining / 2 + tH / 2, zFace], size: [W, tH], glazing: spec.material.glazing === 'none' ? 'clear' : spec.material.glazing });
+    parts.push({
+      kind: 'transom',
+      centre: [0, H + lining / 2 + tH / 2, zFace],
+      size: [W, tH],
+      glazing: spec.transomGlazing ?? (spec.material.glazing === 'none' ? 'clear' : spec.material.glazing),
+    });
   }
   if (spec.topper === 'lamp') parts.push({ kind: 'lamp', centre: [0, hole.height + FRAME.architrave + 0.22, 0.12], size: [0.2, 0.2] });
 
@@ -161,6 +170,24 @@ export function planDoor(spec: DoorSpec): DoorPlan {
   } else {
     const x = (nth(leaves, 0).hinge === 'left' ? 1 : -1) * (W / 2 - 0.1);
     parts.push({ kind: 'handle', centre: [x, DOOR_GRAMMAR.handleCentreY, zFace], size: [0.12, 0.12], leaf: 0 });
+  }
+
+  if (spec.latch) {
+    const leaf = nth(leaves, 0);
+    const direction = leaf.x1 > leaf.x0 ? 1 : -1;
+    const edge = leaf.x1;
+    parts.push({
+      kind: 'latch-tongue',
+      centre: [edge - direction * 0.01, DOOR_GRAMMAR.handleCentreY, zFace],
+      size: [0.04, 0.014],
+      leaf: 0,
+      travel: spec.latch.tongueTravel,
+    });
+    parts.push({
+      kind: 'latch-keeper',
+      centre: [edge + direction * 0.012, DOOR_GRAMMAR.handleCentreY, zFace],
+      size: [0.046, 0.086],
+    });
   }
 
   if (spec.plaque) {

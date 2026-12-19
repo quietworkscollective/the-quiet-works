@@ -3,6 +3,7 @@ import { ATMOSPHERES, CONE_TRIANGLES, darknessShares, displayLuma, hasLayeredDar
 import { hexToSrgb } from '../colour.ts';
 
 const spaces = Object.keys(ATMOSPHERES) as SpaceId[];
+const atmosphericSpaces = spaces.filter((space) => space !== 'apartment');
 
 /** Standing eye height in both the corridor and the Office, in metres. */
 const EYE_HEIGHT = 1.62;
@@ -152,7 +153,7 @@ describe('measuring a frame for layered darkness', () => {
 });
 
 describe('a little bit of smoke', () => {
-  for (const space of spaces) {
+  for (const space of atmosphericSpaces) {
     const atmosphere = ATMOSPHERES[space];
 
     it(`${space}: veils a 10 m view at eye height by a noticeable but small amount`, () => {
@@ -167,7 +168,7 @@ describe('a little bit of smoke', () => {
         const [r, g, b] = hexToSrgb(layer.colour);
         expect(r, layer.id).toBeGreaterThanOrEqual(g);
         expect(g, `${layer.id} is not green`).toBeGreaterThanOrEqual(b);
-        if (space === 'exchange' || space === 'apartment') expect((r - b) / r, `${layer.id} stays pale white-grey`).toBeLessThanOrEqual(0.2);
+        if (space === 'exchange') expect((r - b) / r, `${layer.id} stays pale white-grey`).toBeLessThanOrEqual(0.2);
         else expect((r - b) / r, `${layer.id} is warm enough to read as gold`).toBeGreaterThan(0.2);
         expect(displayLuma(layer.colour), `${layer.id} adds light`).toBeGreaterThan(0.3);
       }
@@ -209,6 +210,16 @@ describe('a little bit of smoke', () => {
     expect(atmosphere.cones.specs.find(spec => spec.lamp === 'window')?.opacity).toBeLessThanOrEqual(0.05);
   });
 
+  it('keeps Apartment air empty so the practical lights preserve the black floor', () => {
+    const apartment = ATMOSPHERES.apartment;
+    expect(apartment.heightFog.every((layer) => layer.density === 0)).toBe(true);
+    expect(apartment.farGlow.strength).toBe(0);
+    expect(apartment.cones).toEqual({ specs: [], maxVisible: 0 });
+    expect(apartment.haze.amplitude).toBe(0);
+    expect(apartment.dust.count).toBe(0);
+    expect(apartment.budget).toEqual({ drawCalls: 0, triangles: 0 });
+  });
+
   it('is thicker near the floor than at the eye, and thicker near the ceiling than at the eye', () => {
     const layers = ATMOSPHERES.corridor.heightFog;
     const low = opticalDepth(layers, 0.2, 10);
@@ -234,7 +245,7 @@ describe('lamp cones and dust', () => {
     for (const cone of ATMOSPHERES.corridor.cones.specs) expect(cone.patch).toBe(0);
   });
 
-  for (const space of spaces) {
+  for (const space of atmosphericSpaces) {
     const { cones, dust, haze, budget } = ATMOSPHERES[space];
 
     it(`${space}: keeps each cone a veil, not a wall, warm, and a window neutral-to-warm`, () => {
@@ -292,4 +303,15 @@ describe('lamp cones and dust', () => {
       expect(budget.triangles).toBeLessThanOrEqual(1000);
     });
   }
+
+  it('keeps Apartment free of visible cones, haze and dust', () => {
+    const apartment = ATMOSPHERES.apartment;
+    expect(apartment.cones).toEqual({ specs: [], maxVisible: 0 });
+    expect(apartment.haze.amplitude).toBe(0);
+    expect(apartment.haze.drift).toBe(0);
+    expect(apartment.dust.count).toBe(0);
+    expect(apartment.dust.drift).toBe(0);
+    expect(apartment.dust.rise).toBe(0);
+    expect(apartment.budget).toEqual({ drawCalls: 0, triangles: 0 });
+  });
 });

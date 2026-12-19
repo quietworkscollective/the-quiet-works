@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chambersForBuild, REPO_ROOT } from './chamber-release.mjs';
 
-test('the Great Atrium and Outline Room are part of the public release route set', () => {
+test('the Apartment, Great Atrium and Outline Room are part of the public release route set', () => {
   const rooms = chambersForBuild(REPO_ROOT, false);
+  assert.equal(rooms.find((room) => room.id === 'apartment')?.status, 'open');
   assert.equal(rooms.find((room) => room.id === 'outline-room')?.status, 'open');
   assert.equal(rooms.find((room) => room.id === 'great-atrium')?.status, 'open');
-  assert.equal(rooms.find((room) => room.id === 'apartment')?.status, 'sealed');
+  const open = rooms.filter((room) => room.status === 'open');
+  const sealed = rooms.filter((room) => room.status === 'sealed');
+  assert.equal(open.length + sealed.length, rooms.length);
+  assert.deepEqual(new Set([...open, ...sealed]), new Set(rooms));
 });
 
 test('development opens rooms whose release flag is off', () => {

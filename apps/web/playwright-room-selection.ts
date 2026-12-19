@@ -10,6 +10,10 @@ const { module: registry } = await runnerImport<{
 const rooms = [
   ['exchange', '**/exchange.spec.ts'],
   ['apartment', '**/apartment.spec.ts'],
+  ['apartment', '**/apartment-access.spec.ts'],
+  ['apartment', '**/apartment-archive.spec.ts'],
+  ['apartment', '**/apartment-frames.spec.ts'],
+  ['apartment', '**/apartment-release.spec.ts'],
   ['outline-room', '**/outline-room.spec.ts'],
   ['great-atrium', '**/great-atrium.spec.ts'],
   ['great-atrium', '**/great-atrium-access.spec.ts'],
