@@ -142,10 +142,10 @@ export function measureAssetBudgets(distDir) {
 
   const apartmentDocument = 'apartment/index.html';
   const apartmentEntry = 'src/chambers/apartment/index.ts';
-  const apartmentRuntime = 'src/chambers/apartment/assets/apartment-runtime.glb.gz?url&inline';
-  const apartmentRig = 'src/chambers/apartment/rig.json';
   const apartmentBake = 'src/baked/assets/apartment.ts';
-  const apartmentBakeManifest = 'src/baked/assets/apartment.manifest.json';
+  // Vite inlines the runtime model (?url&inline), the rig JSON and the baked geometry slices into the
+  // room and bake scripts, so they are verified by content rather than as separate manifest entries.
+  const inlineGzip = 'data:application/gzip;base64,';
   const apartmentColdVisit = { files: new Set(), gzipBytes: 0 };
   if (statFile(path.join(distDir, apartmentDocument))) {
     const directApartment = collectDocumentGraph(distDir, allFiles, apartmentDocument, false);
@@ -155,25 +155,24 @@ export function measureAssetBudgets(distDir) {
     missing.add(`Apartment cold route document is missing: ${apartmentDocument}`);
   }
   const apartmentEntryFiles = new Set();
-  const apartmentRuntimeFiles = new Set();
-  const apartmentRigFiles = new Set();
   const apartmentBakeFiles = new Set();
-  const apartmentGeometryKeys = Object.keys(buildManifest).filter(key => /^src\/baked\/assets\/apartment-geometry-\d+\.json$/.test(key));
   addManifestGraph(buildManifest, apartmentEntry, allFiles, apartmentEntryFiles, missing, new Set(), 'apartment');
-  addManifestGraph(buildManifest, apartmentRuntime, allFiles, apartmentRuntimeFiles, missing, new Set(), 'apartment');
-  addManifestGraph(buildManifest, apartmentRig, allFiles, apartmentRigFiles, missing, new Set(), 'apartment');
   addManifestGraph(buildManifest, apartmentBake, allFiles, apartmentBakeFiles, missing, new Set(), 'apartment');
-  addManifestGraph(buildManifest, apartmentBakeManifest, allFiles, apartmentBakeFiles, missing, new Set(), 'apartment');
-  for (const key of apartmentGeometryKeys) addManifestGraph(buildManifest, key, allFiles, apartmentBakeFiles, missing, new Set(), 'apartment');
-  for (const file of [...apartmentEntryFiles, ...apartmentRuntimeFiles, ...apartmentRigFiles, ...apartmentBakeFiles]) {
-    apartmentColdVisit.files.add(file);
-  }
-  if (apartmentRuntimeFiles.size === 0) missing.add('Apartment cold route is missing its inline runtime model dependency');
-  if (apartmentRigFiles.size === 0) missing.add('Apartment cold route is missing its rig dependency');
-  if (apartmentBakeFiles.size === 0) missing.add('Apartment cold route is missing baked geometry');
-  if (apartmentGeometryKeys.length === 0) missing.add('Apartment cold route is missing its required geometry slices');
+  for (const file of [...apartmentEntryFiles, ...apartmentBakeFiles]) apartmentColdVisit.files.add(file);
+  const readScript = file => (/\.js$/i.test(file) && statFile(path.join(distDir, file)) ? readFileSync(path.join(distDir, file), 'utf8') : '');
+  const apartmentRoomScript = buildManifest[apartmentEntry]?.file;
+  const roomSource = apartmentRoomScript && apartmentEntryFiles.has(apartmentRoomScript) ? readScript(apartmentRoomScript) : '';
+  const apartmentBakeScript = buildManifest[apartmentBake]?.file;
+  const bakeSource = apartmentBakeScript && apartmentBakeFiles.has(apartmentBakeScript) ? readScript(apartmentBakeScript) : '';
+  if (!roomSource.includes(inlineGzip)) missing.add('Apartment cold route is missing its inline runtime model dependency');
+  if (!(roomSource.includes('modelNodes') && roomSource.includes('runtimeLights'))) missing.add('Apartment cold route is missing its rig dependency');
+  if (!bakeSource) missing.add('Apartment cold route is missing baked geometry');
+  if (!bakeSource.includes(inlineGzip)) missing.add('Apartment cold route is missing its required geometry slices');
   if (![...apartmentBakeFiles].some(file => /\.webp$/i.test(file))) {
     missing.add('Apartment cold route is missing its required baked atlas or lightmap');
+  }
+  if (![...apartmentEntryFiles].some(file => /^assets\/atlas-apartment-[\w-]+\.webp$/i.test(file))) {
+    missing.add('Apartment cold route is missing its material atlases');
   }
   apartmentColdVisit.gzipBytes = [...apartmentColdVisit.files].reduce((sum, file) => sum + gzipSync(readFileSync(path.join(distDir, file))).byteLength, 0);
 
