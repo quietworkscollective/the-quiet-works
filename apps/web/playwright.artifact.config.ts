@@ -11,7 +11,7 @@ if (!process.argv.includes('--list') && !existsSync(new URL('./dist-authored/ind
 
 export default defineConfig({ ...production, projects: (production.projects ?? []).filter(project => project.name === 'desktop' || project.name === 'mobile'), webServer: [] }, {
   testIgnore: [],
-  testMatch: ['**/full-tier.spec.ts', '**/office-budget.spec.ts', '**/apartment-frames-authored.spec.ts', '**/apartment-budget-authored.spec.ts'],
+  testMatch: ['**/full-tier.spec.ts', '**/office-budget.spec.ts'],
   use: { baseURL },
   webServer: {
     command: `pnpm exec vite preview --outDir dist-authored --port ${port} --strictPort`,

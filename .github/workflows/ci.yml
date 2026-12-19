@@ -35,6 +35,8 @@ jobs:
           python-version: '3.13'
       - run: python -m pip install --disable-pip-version-check --requirement scripts/commons/requirements.txt
       - run: pnpm install --frozen-lockfile
+      # Ubuntu 24.04 restricts unprivileged user namespaces; Chromium's sandbox needs them.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm --filter @tqw/web exec playwright install --with-deps chromium webkit
       - name: Source gates, build, asset audit, crawlers and render-independent browsers
         run: pnpm ci:fast

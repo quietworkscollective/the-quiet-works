@@ -14,6 +14,8 @@ const rooms = [
   ['apartment', '**/apartment-archive.spec.ts'],
   ['apartment', '**/apartment-frames.spec.ts'],
   ['apartment', '**/apartment-release.spec.ts'],
+  ['apartment', '**/apartment-frames-authored.spec.ts'],
+  ['apartment', '**/apartment-budget-authored.spec.ts'],
   ['outline-room', '**/outline-room.spec.ts'],
   ['great-atrium', '**/great-atrium.spec.ts'],
   ['great-atrium', '**/great-atrium-access.spec.ts'],
