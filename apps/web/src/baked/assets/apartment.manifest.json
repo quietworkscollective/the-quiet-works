@@ -1,9 +1,9 @@
 {
   "version": 1,
   "space": "apartment",
-  "hash": "d36dfc1f088872ef116192751d0d790ee48b4cb1920e74744c5ccd64c60744ef",
-  "materialHash": "5d6433c057a6f9375490ce131c377cf7d28d3d3fa05de4a8acb514984534f703",
-  "baselineHash": "600aef6595206caea3ddd7ac5a7f1e2689768e78983575d414663d5dbb1da28b",
+  "hash": "cbe49492a911ce7c408bf0adae11a4a6ea2c26c4c10494b1e242280d3cdf3e4b",
+  "materialHash": "d2cd8fcea3e277d9722494b597be8127fd69fd974cfe592a5a47b1a2e64cda06",
+  "baselineHash": "ad379edc2d0763b45dc2ba7560f955a10daf938d794bf78ad2c0809b7e64618a",
   "meshes": [
     "042d95ce4a70467d071b7feeff7bbb1e8c2d97075c75fe37bdb938ab43fa04bf",
     "0707114e2d3d2ced6ef8125d47e9343d27a875c5e5a8c816b060436abfac4e44",
@@ -53,10 +53,10 @@
         0.83,
         0.64
       ],
-      "intensity": 13.36901521971921,
+      "intensity": 2.673803043943842,
       "distance": 1.4,
       "decay": 2,
-      "power": 42,
+      "power": 8.4,
       "direction": [
         0.0331859828383055,
         -0.9988980834329952,
@@ -77,10 +77,10 @@
         0.87,
         0.72
       ],
-      "intensity": 0.5729577951308232,
+      "intensity": 0.11459155902616466,
       "distance": 0.9,
       "decay": 2,
-      "power": 1.8,
+      "power": 0.36000000000000004,
       "direction": [
         -0.23617323135431453,
         -0.43101614722162523,
@@ -95,9 +95,9 @@
       "file": "apartment-0.webp",
       "width": 2048,
       "height": 2048,
-      "scale": 0.004272403195500374,
+      "scale": 0.003075383370742202,
       "encoding": "srgb-scale",
-      "bytes": 52828,
+      "bytes": 57688,
       "density": {
         "foreground": {
           "min": 31.961920246060124,
@@ -108,6 +108,6 @@
       }
     }
   ],
-  "sourceHash": "d7153c39cabc0e7ec015089f06a9efb12b14f4aef8f9e7513754d51f278551f9",
+  "sourceHash": "d43798e11e452a4161c20f767b48d52d80107377416734506743a86b37c1f5bb",
   "runtimeModelHash": "8d86d4a71c9a2c5a825304932013883ee65e9e1d5af36834bf205422fc12915b"
 }
