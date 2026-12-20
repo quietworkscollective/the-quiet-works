@@ -3,20 +3,11 @@ import { openMenu } from './helpers.ts';
 
 // Text mode exercises the app's DOM contracts without coupling them to a rendering backend.
 test.describe('deterministic app navigation', { tag: '@fast' }, () => {
-  test('sealed direct URLs keep their production not-found contract', async ({ page }) => {
-    for (const slug of ['apartment']) {
-      const scripts: string[] = [];
-      const record = (request: import('@playwright/test').Request) => {
-        if (request.resourceType() === 'script') scripts.push(new URL(request.url()).pathname);
-      };
-      page.on('request', record);
-      await page.goto(`/${slug}?mode=text`);
-      await expect(page.getByRole('dialog', { name: "This address isn't in the directory" })).toBeVisible();
-      await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', '');
-      await expect(page.locator('.tqw-chamber-host')).toHaveCount(0);
-      expect(scripts.some(path => /(?:exchange|annex-codex|apartment)-[\w-]+\.js$/.test(path))).toBe(false);
-      page.off('request', record);
-    }
+  test('the Apartment direct text route is in the production directory', async ({ page }) => {
+    await page.goto('/apartment?mode=text');
+    await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'chamber');
+    await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'apartment');
+    await expect(page.getByRole('heading', { name: 'The apartment', level: 1, exact: true })).toBeVisible();
   });
 
   test('the Outline Room direct URL selects its public text chamber', async ({ page }) => {

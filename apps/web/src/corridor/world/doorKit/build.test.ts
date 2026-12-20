@@ -5,6 +5,7 @@ import type { DoorSpec } from '../../doorKit.ts';
 import { BLANK_DOORS } from '../../layout.ts';
 import { PlaqueLayout } from '../artLayout.ts';
 import { BUCKET_KEYS, type Buckets } from '../buckets.ts';
+import { linear } from '../colour.ts';
 import { buildDoor } from './build.ts';
 import { LEAF_GAP, planDoor } from './plan.ts';
 
@@ -90,6 +91,23 @@ describe('door geometry', () => {
     const without = build(noHatch, true).leaves[0]!.body;
     expect(total(withHatch)).toBeGreaterThan(total(without));
     expect(office.hatch).toMatchObject({ width: 0.28, height: 0.16 });
+  });
+
+  it('builds the Apartment transom as an opaque secondary-colour pane with no leaf glazing', () => {
+    const apartment = specs.find((s) => s.id === 'apartment')!.spec;
+    const built = build(apartment, true);
+    expect(apartment.material.glazing).toBe('none');
+    expect(built.flat.glass.triangleCount).toBe(0);
+    expect(built.flat.wired.triangleCount + built.flat.frosted.triangleCount + built.flat.reeded.triangleCount).toBe(0);
+
+    const secondary = linear(apartment.material.secondary!);
+    const paint = built.flat.paint;
+    const hasOpaqueTransomVertex = paint.pos.some((_, index) => {
+      if (index % 3 !== 1 || (paint.pos[index] ?? 0) <= apartment.height + 0.05) return false;
+      const vertex = Math.floor(index / 3) * 3;
+      return secondary.every((channel, offset) => Math.abs((paint.col[vertex + offset] ?? 0) - channel) < 1e-6);
+    });
+    expect(hasOpaqueTransomVertex).toBe(true);
   });
 
   it('animated doors split into a leaf per hinge, each with its own handle pivot at 1.0 m', () => {

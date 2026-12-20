@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isChamberRouteAvailableInBuild, parseRoute } from './routes.ts';
+import { hrefFor, isChamberRouteAvailableInBuild, parseRoute } from './routes.ts';
 
 describe('public chamber routes', () => {
   it('exposes the Outline Room direct route in development and production', () => {
@@ -14,7 +14,14 @@ describe('public chamber routes', () => {
     expect(parseRoute('/great-atrium', (id) => isChamberRouteAvailableInBuild(id, false))).toEqual({ kind: 'chamber', id: 'great-atrium' });
   });
 
-  it.each(['/the-exchange', '/outline-room', '/great-atrium'])('%s opens in development', (path) => {
+  it('exposes the Apartment direct route and text query in development and production', () => {
+    expect(isChamberRouteAvailableInBuild('apartment', true)).toBe(true);
+    expect(isChamberRouteAvailableInBuild('apartment', false)).toBe(true);
+    expect(parseRoute('/apartment', (id) => isChamberRouteAvailableInBuild(id, false))).toEqual({ kind: 'chamber', id: 'apartment' });
+    expect(hrefFor({ kind: 'chamber', id: 'apartment' }, { pathname: '/apartment', search: '?mode=text' })).toBe('/apartment?mode=text');
+  });
+
+  it.each(['/the-exchange', '/outline-room', '/great-atrium', '/apartment'])('%s opens in development', (path) => {
     expect(parseRoute(path, () => true)).toMatchObject({ kind: 'chamber' });
   });
 
@@ -23,9 +30,9 @@ describe('public chamber routes', () => {
   });
 });
 
-// Authored fixtures retain known sealed routes so the spine can present their corridor doors.
-describe('authored sealed chamber routes', () => {
-  it.each(['/apartment'])('%s reaches the authored spine route', path => {
+// Explicitly closed fixtures retain known paths so the spine can present their corridor doors.
+describe('explicitly closed chamber routes', () => {
+  it.each(['/apartment'])('%s is parsed when its authored spine route is available', path => {
     expect(parseRoute(path)).toMatchObject({ kind: 'chamber' });
   });
 

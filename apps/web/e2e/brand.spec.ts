@@ -114,7 +114,7 @@ test.describe('door plaque', () => {
   });
 
   test('then shows that door as a plaque near the foot of the screen: title and status', async ({ page }) => {
-    await door(page, 'The Apartment', 'sealed').focus();
+    await door(page, 'The Apartment', 'open').focus();
     const plaque = page.locator('.tqw-door:focus');
     const box = await plaque.boundingBox();
     const viewport = page.viewportSize()!;
@@ -122,7 +122,7 @@ test.describe('door plaque', () => {
     expect(box!.y + box!.height).toBeGreaterThan(viewport.height - 160);
     expect(box!.y).toBeGreaterThan(viewport.height * 0.6);
     await expect(plaque.locator('.tqw-door__title')).toHaveText('The Apartment');
-    await expect(plaque.locator('.tqw-door__status')).toHaveText('not yet open');
+    await expect(plaque.locator('.tqw-door__status')).toHaveText('open the door');
     await expect(plaque.locator('.tqw-door__title')).toBeVisible();
     await expect(plaque.locator('.tqw-door__status')).toBeVisible();
     // Only that one: the rest are still hidden.
@@ -353,7 +353,7 @@ test.describe('text mode', () => {
     await expect(list.locator('.tqw-door__description')).toHaveCount(6);
     await expect(list.locator('[data-status="open"] .tqw-door__status')).toHaveText(Array(productionOpenRoomCount).fill('open the door'));
     expect((await styleOf(page, '[data-status="open"] .tqw-door__status', ['color']))['color']).toBe('rgb(213, 155, 74)');
-    await expect(list.locator('[data-status="sealed"] .tqw-door__status').first()).toHaveText('not yet open');
+    await expect(list.locator('[data-status="sealed"] .tqw-door__status')).toHaveText(Array(productionSealedRoomCount).fill('not yet open'));
   });
 
   test('a visitor without WebGL meets the brand and can still go in', async ({ page }) => {

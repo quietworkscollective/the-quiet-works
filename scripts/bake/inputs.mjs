@@ -51,7 +51,7 @@ const roomInputs = {
   apartment: [
     'apps/web/src/chambers/apartment',
     'scripts/blender/rooms/apartment',
-    'apps/web/src/chambers/apartment/assets/apartment.glb',
+    'scripts/blender/props',
     'apps/web/src/chambers/apartment/assets/apartment.glb.gz',
   ],
   'tomorrow-engine': [
@@ -100,10 +100,12 @@ export async function sourceInputs(root, space) {
   for (const directory of sharedDirectories) files.push(...await collect(root, directory, excludedSharedAssets));
   for (const input of roomInputs[space]) {
     if ((space === 'annex-codex' && input === 'apps/web/src/chambers/annex-codex')
-      || (space === 'great-atrium' && input === 'apps/web/src/chambers/great-atrium')) {
+      || (space === 'great-atrium' && input === 'apps/web/src/chambers/great-atrium')
+      || (space === 'apartment' && input === 'apps/web/src/chambers/apartment')) {
       const excludedRoomOutputs = new Set([
         'apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz',
         'apps/web/src/chambers/great-atrium/assets/great-atrium-runtime.glb.gz',
+        'apps/web/src/chambers/apartment/assets/apartment-runtime.glb.gz',
         'apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt',
       ]);
       files.push(...await collect(root, input, excludedRoomOutputs));

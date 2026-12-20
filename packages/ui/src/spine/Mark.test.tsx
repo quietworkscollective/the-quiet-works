@@ -105,7 +105,7 @@ describe('the brand files\' licence is a decision, not a proposal', () => {
   // not the project's work, so they are never counted as in-repo.
   const thirdParty = manifest.entries.filter((entry) => entry.source.startsWith('third-party:'));
 
-  it('lists the favicon, the touch icon, the app icon, the hero posters, the share card, the baked light and the Great Atrium material atlases as the in-repo CC BY files, and nothing else', () => {
+  it('lists the favicon, the touch icon, the app icon, the hero posters, the share card, the baked light, the Great Atrium material atlases and the Apartment material atlases and lettering as the in-repo CC BY files, and nothing else', () => {
     expect(brand.map((entry) => entry.pattern)).toEqual([
       '^favicon\\.svg$',
       '^apple-touch-icon\\.png$',
@@ -114,6 +114,7 @@ describe('the brand files\' licence is a decision, not a proposal', () => {
       '^share-unheld-1200x630\\.jpg$',
       '^(?:corridor|office|annex-codex|great-atrium|exchange|apartment)-[0-9]+-[\\w-]+\\.webp$',
       '^atlas-(?:fittings-base|fittings-orm|hall-base)-[\\w-]+\\.webp$',
+      '^(?:atlas-apartment-(?:fittings|room)-(?:base|orm)|apartment-lettering)-[\\w-]+\\.(?:webp|png)$',
     ]);
   });
 

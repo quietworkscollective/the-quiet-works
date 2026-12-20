@@ -14,7 +14,7 @@ import { productionOpenRoomIds } from '../playwright-room-selection.ts';
 test.describe('the full rendering tier', () => {
   test.setTimeout(120_000);
 
-  for (const path of ['/certification-office', '/', '/the-exchange', '/outline-room', '/great-atrium']) {
+  for (const path of ['/certification-office', '/', '/the-exchange', '/outline-room', '/great-atrium', '/apartment']) {
     test(`opens ${path} with the finishing stack mounted`, async ({ page }) => {
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
@@ -27,11 +27,16 @@ test.describe('the full rendering tier', () => {
         await expect(stage).toHaveAttribute('data-frame-ready', 'true', { timeout: 60_000 });
         await expect(page.locator('.tqw-exchange-canvas canvas')).toHaveAttribute('data-baked', 'exchange', { timeout: 60_000 });
       }
+      if (path === '/apartment') {
+        await expect(page.locator('.tqw-apartment')).toHaveAttribute('data-room-ready', 'true', { timeout: 60_000 });
+        await expect(page.locator('.tqw-apartment-canvas')).toHaveAttribute('data-frame-ready', 'true', { timeout: 60_000 });
+      }
       expect(errors).toEqual([]);
     });
   }
 
   for (const room of [
+    { title: 'The Apartment', path: '/apartment', ready: '.tqw-apartment-canvas' },
     { title: 'The Exchange', path: '/the-exchange', ready: '.tqw-exchange-canvas' },
   ]) {
     test(`opens ${room.title} through its corridor door`, { tag: '@extended' }, async ({ page }) => {
@@ -51,57 +56,11 @@ test.describe('the full rendering tier', () => {
     });
   }
 
-  // Unreleased rooms (sealed in production until the founder approves them) run as visible
-  // extended diagnostics, so they never block shipping; they return to core on approval.
-  test('holds the Apartment threshold until its baked scene reports ready', { tag: '@extended' }, async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('/?quality=high');
-    await expectSpine(page, 'entrance');
-    await page.evaluate(() => window.scrollTo(0, window.innerHeight * 2.6));
-    await expectSpine(page, 'corridor');
-    await page.getByRole('link', { name: 'Enter The Quiet Works' }).click();
-    await expect(site(page)).toHaveAttribute('data-engaged', 'true');
-
-    let atlasRequested = false;
-    let releaseAtlas: (() => void) | undefined;
-    const held = new Promise<void>((resolve) => { releaseAtlas = resolve; });
-    await page.route('**/apartment-0*.webp', async (route) => {
-      atlasRequested = true;
-      await held;
-      await route.continue();
-    });
-    try {
-      await door(page, 'The Apartment', 'open').focus();
-      await page.keyboard.press('Enter');
-      // On the Pixel 7 profile, allow the high-tier model to finish parsing before the held atlas request.
-      await expect.poll(() => atlasRequested, { timeout: 30_000 }).toBe(true);
-      await expect(site(page)).toHaveAttribute('data-spine', 'threshold');
-      await expect(site(page)).toHaveAttribute('data-chamber', 'apartment');
-      await expect(page.locator('.tqw-apartment')).toHaveAttribute('data-room-ready', 'false');
-      const staging = page.locator('.tqw-chamber-preload');
-      await expect(staging).toHaveAttribute('data-seam', 'false');
-      await expect(staging).toHaveAttribute('data-ready', 'false');
-      await expect(staging).toHaveAttribute('aria-hidden', 'true');
-      await expect(staging).toHaveAttribute('inert');
-      await expect(page.locator('.tqw-chamber-host')).toHaveCount(0);
-      await expect(page.locator('.tqw-seam-veil')).toHaveCount(0);
-      await page.waitForTimeout(500);
-      await expect(site(page)).toHaveAttribute('data-spine', 'threshold');
-      releaseAtlas?.();
-      await expectSpine(page, 'chamber');
-      await expect(page.locator('.tqw-chamber-host')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
-      expect(errors).toEqual([]);
-    } finally {
-      releaseAtlas?.();
-      await page.unroute('**/apartment-0*.webp');
-    }
-  });
 });
 
 /**
- * A visitor tells open rooms from sealed ones by light (ADR 0001), so only a released room may show
- * any: every sealed door once carried the same seam light as an open one, and nothing told them apart.
+ * A visitor reads the corridor lamps as an access cue (ADR 0001). The production registry now opens
+ * every room; the authored fixture still checks that only its released set receives those lights.
  */
 test('lights the lamp and the seam on released rooms only', async ({ page }) => {
   test.setTimeout(120_000);

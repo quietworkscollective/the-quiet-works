@@ -13,8 +13,9 @@ meet the cold-route budget without depending on a previously loaded corridor.
 
 - Publish `/great-atrium` as a normal lazy-loaded chamber. The engine status is open, and the web
   registry uses a literal loader with `releaseOpen: true`.
-- Generate public routes, sitemap and language-model pages from the same release set. Keep the
-  Apartment sealed as the production sealed-door case.
+- Generate public routes, sitemap and language-model pages from the same release set. ADR 0019
+  supersedes the Apartment-specific sealed-door status here; the Great Atrium release decision is
+  otherwise unchanged.
 - Keep archive records sealed under ADR 0002 and require the cold direct route to stay below
   3,000,000 gzip bytes.
 - Retain the bronze double door, ring pulls, chain, lamp and foliage. Park the slack chain on one

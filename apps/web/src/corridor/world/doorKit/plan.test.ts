@@ -4,6 +4,8 @@ import { CHAMBER_MODULES } from '../../../chambers/registry.ts';
 import { DOOR_GRAMMAR, type DoorSpec } from '../../doorKit.ts';
 import { BLANK_DOORS, blankDoorAt } from '../../layout.ts';
 import { LEAF_GAP, partsOf, planDoor, transomHeight } from './plan.ts';
+import { DOOR as APARTMENT_DOOR } from '../../../chambers/apartment/door.ts';
+import { lookOf } from './look.ts';
 
 const chamberDoors = CHAMBERS.map((c) => ({ id: c.id, status: c.status, spec: CHAMBER_MODULES[c.id].door }));
 const blankSpecs: DoorSpec[] = [...BLANK_DOORS.map((d) => d.spec), ...[6, 7, 8, 9, 10, 11].flatMap((bay) => (['left', 'right'] as const).flatMap((side) => blankDoorAt(bay, side) ?? []))];
@@ -105,6 +107,18 @@ describe('door plan: the shared grammar', () => {
 });
 
 describe('door plan: states', () => {
+  it('gives the Apartment an opaque transom independent of its unglazed leaf and an 8 mm latch', () => {
+    const plan = planDoor(APARTMENT_DOOR);
+    expect(APARTMENT_DOOR.material.glazing).toBe('none');
+    expect(partsOf(plan, 'glass')).toHaveLength(0);
+    expect(partsOf(plan, 'transom')).toHaveLength(1);
+    expect(partsOf(plan, 'transom')[0]?.glazing).toBe('opaque');
+    expect(partsOf(plan, 'latch-tongue')).toMatchObject([{ leaf: 0, travel: 0.008 }]);
+    expect(partsOf(plan, 'latch-keeper')).toHaveLength(1);
+    expect(plan.leaves[0]?.hinge).toBe('left');
+    expect(lookOf(APARTMENT_DOOR).pot).toBeUndefined();
+  });
+
   it('released chambers have a seam of light; the Atrium keeps slack chain hardware on one leaf', () => {
     for (const { id, status, spec } of chamberDoors) {
       const plan = planDoor(spec);

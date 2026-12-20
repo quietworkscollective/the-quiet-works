@@ -125,7 +125,8 @@ export async function closeMenu(page: Page): Promise<void> {
 
 /** Direct Office routes rest at the window until the visitor presses its explicit Enter control. */
 export async function engageGameWindow(page: Page): Promise<void> {
-  if (await app(page).getAttribute('data-mode') === 'text') return;
+  const roomApp = app(page);
+  if ((await roomApp.count()) > 0 && (await roomApp.getAttribute('data-mode')) === 'text') return;
   const site = page.locator('.tqw-site');
   if (await site.getAttribute('data-engaged') !== 'true') {
     await page.getByRole('button', { name: 'Enter The Quiet Works' }).click();

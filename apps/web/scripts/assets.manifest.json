@@ -212,6 +212,14 @@
       "attribution": "UNHELD baked material atlases (procedural propkit materials baked in Blender), (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
     },
     {
+      "name": "Apartment material atlases and fabricated lettering",
+      "pattern": "^(?:atlas-apartment-(?:fittings|room)-(?:base|orm)|apartment-lettering)-[\\w-]+\\.(?:webp|png)$",
+      "source": "in-repo",
+      "licence": "CC-BY-4.0",
+      "licenceFile": "../../LICENSES/CC-BY-4.0.txt",
+      "attribution": "UNHELD Apartment material atlases and printed lettering (procedural materials and type baked in Blender by scripts/blender/rooms/apartment/build.py), (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
+    },
+    {
       "name": "Record: satie-gymnopedie-1",
       "pattern": "^satie-gymnopedie-1-[\\w-]+\\.(?:webm|m4a)$",
       "source": "third-party:Musopen",

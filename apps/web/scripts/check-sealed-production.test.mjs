@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import test from 'node:test';
-import { chambersForBuild, REPO_ROOT } from './chamber-release.mjs';
+import { chambersForBuild } from './chamber-release.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const copyFiles = [
@@ -18,18 +18,30 @@ const copyFiles = [
   'scripts/sealed-line-hashes.mjs',
 ];
 
-function artifactFixture(root, emittedText = 'const publicCopy = "UNHELD";') {
+function artifactFixture(root, emittedText = 'const publicCopy = "UNHELD";', releaseOverrides = {}) {
   for (const file of copyFiles) {
     const target = path.join(root, file);
     mkdirSync(path.dirname(target), { recursive: true });
     cpSync(path.join(repo, file), target);
+  }
+  if (Object.keys(releaseOverrides).length > 0) {
+    const registryPath = path.join(root, 'apps/web/src/chambers/registry.ts');
+    let registry = readFileSync(registryPath, 'utf8');
+    for (const [id, open] of Object.entries(releaseOverrides)) {
+      const line = registry.split(/\r?\n/).find((entry) => entry.trimStart().startsWith(`${id}:`));
+      assert.ok(line, `the release fixture must contain a release entry for ${id}`);
+      assert.match(line, /releaseOpen: (?:true|false)/, `the release fixture must contain a release flag for ${id}`);
+      const updatedLine = line.replace(/releaseOpen: (?:true|false)/, `releaseOpen: ${open ? 'true' : 'false'}`);
+      registry = registry.replace(line, updatedLine);
+    }
+    writeFileSync(registryPath, registry);
   }
   const appNodeModules = path.join(repo, 'apps', 'web', 'node_modules');
   symlinkSync(appNodeModules, path.join(root, 'apps/web/node_modules'), 'dir');
 
   const dist = path.join(root, 'dist');
   mkdirSync(dist, { recursive: true });
-  const rooms = chambersForBuild(REPO_ROOT, false);
+  const rooms = chambersForBuild(root, false);
   const listing = rooms.map((room) => room.status === 'open'
     ? `${room.title}, open the door: /${room.slug}.md`
     : `${room.title}: Not yet open.`).join('\n');
@@ -59,6 +71,37 @@ function artifactFixture(root, emittedText = 'const publicCopy = "UNHELD";') {
   writeFileSync(path.join(dist, 'assets', 'playable-room.js'), emittedText);
   return { dist, rooms };
 }
+
+test('publication check accepts a production release with every room open', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-all-open-release-'));
+  try {
+    const fixture = artifactFixture(root, undefined, { apartment: true });
+    assert.ok(fixture.rooms.length > 0);
+    assert.ok(fixture.rooms.every((room) => room.status === 'open'));
+    const result = runArtifactCheck(root, fixture);
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('publication check retains sealed surface checks with an explicit closed-room fixture', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-explicit-sealed-release-'));
+  try {
+    const fixture = artifactFixture(root, undefined, { apartment: false });
+    const apartment = fixture.rooms.find((room) => room.id === 'apartment');
+    assert.equal(apartment?.status, 'sealed');
+    const result = runArtifactCheck(root, fixture);
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+
+    writeFileSync(path.join(fixture.dist, apartment.slug, 'index.html'), `<h1>${apartment.title}</h1><p>${apartment.title}, open the door</p>`);
+    const openLeak = runArtifactCheck(root, fixture);
+    assert.notEqual(openLeak.status, 0, 'a sealed fixture accepted a public route inviting visitors inside');
+    assert.match(`${openLeak.stdout}${openLeak.stderr}`, /must state that The Apartment is not yet open/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 function runArtifactCheck(root, fixture, extraHash) {
   return spawnSync(process.execPath, ['apps/web/scripts/check-sealed-production.mjs'], {

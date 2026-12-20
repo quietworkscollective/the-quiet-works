@@ -1,5 +1,6 @@
 import type { ChamberId, Cue, SpineCue } from '@tqw/engine';
 import type { GreatAtriumCue } from './greatAtrium.ts';
+import type { ApartmentFeedback } from '../chambers/apartment/model.ts';
 
 /** Where the visitor is, for room tone: the corridor (and lobby) or inside a chamber. */
 export type SoundRoom = 'corridor' | ChamberId;
@@ -17,6 +18,8 @@ export interface SoundDesk {
   play(cue: Cue): void;
   /** Atrium furniture cues use its local contact vocabulary and the shared procedural voices. */
   playAtrium?(cue: GreatAtriumCue): void;
+  /** Apartment cues are supplied by the reducer's immutable action feedback descriptor. */
+  playApartment?(feedback: ApartmentFeedback): void;
   /** Spine sounds: a door opening or rattling, the board, a door closing behind the visitor. */
   playSpine(cue: SpineCue): void;
   /** Footsteps follow walking speed in metres per second; 0 stops them. No-op before unlock. */

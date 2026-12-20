@@ -25,11 +25,13 @@ import { TIMING } from '../timing.ts';
 import { RECORDS } from './music/catalogue.ts';
 import { gramophone } from './music/index.ts';
 import { MusicSound } from './music/musicSound.ts';
+import { APARTMENT_SOUND_CUES, apartmentCueOffsets } from './apartment.ts';
 import { createNoiseBuffers, createPrng, type NoiseBuffers } from './noise.ts';
 import { AIR } from './spineDoors.ts';
 import { crossfade, ROOM_FADE_S, SpineSound } from './spineSound.ts';
 import { soundKindsForAtriumCue, type GreatAtriumCue } from './greatAtrium.ts';
 import type { SoundDesk, SoundRoom } from './types.ts';
+import type { ApartmentFeedback } from '../chambers/apartment/model.ts';
 import * as voices from './voices.ts';
 
 /**
@@ -61,9 +63,9 @@ const STILLNESS_GLASS_DELAY_S = 0.45;
 const STILLNESS_MEMO_DELAY_S = 0.9;
 
 /** Open rooms have their own bed; sealed rooms continue to use the corridor. */
-type ToneRoom = 'corridor' | 'certification-office' | 'exchange' | 'outline-room' | 'tomorrow-engine' | 'great-atrium';
+type ToneRoom = 'corridor' | 'certification-office' | 'exchange' | 'outline-room' | 'tomorrow-engine' | 'great-atrium' | 'apartment';
 const toneRoom = (room: SoundRoom): ToneRoom =>
-  room === 'certification-office' || room === 'exchange' || room === 'outline-room' || room === 'tomorrow-engine' || room === 'great-atrium' ? room : 'corridor';
+  room === 'certification-office' || room === 'exchange' || room === 'outline-room' || room === 'tomorrow-engine' || room === 'great-atrium' || room === 'apartment' ? room : 'corridor';
 
 const seconds = (ms: number): number => ms / 1000;
 
@@ -89,6 +91,12 @@ interface Epoch {
   retired: boolean;
 }
 
+interface ApartmentCueRun {
+  readonly gate: GainNode;
+  live: number;
+  cancelled: boolean;
+}
+
 type BusName = 'interaction' | 'music';
 
 class Engine {
@@ -105,11 +113,13 @@ class Engine {
   private readonly outlineGate: GainNode;
   private readonly tomorrowGate: GainNode;
   private readonly atriumGate: GainNode;
+  private readonly apartmentGate: GainNode;
   private ambience: voices.Ambience | null = null;
   private exchangeAmbience: voices.Ambience | null = null;
   private outlineAir: voices.QuietAir | null = null;
   private tomorrowAir: voices.QuietAir | null = null;
   private atriumAir: voices.QuietAir | null = null;
+  private apartmentAir: voices.QuietAir | null = null;
   private ambienceLevel = 1;
   private room: ToneRoom;
   /** The corridor: built the first time it is needed, so an Office-only session never pays for it. */
@@ -120,6 +130,7 @@ class Engine {
 
   private epoch: Epoch;
   private envs: Record<BusName, voices.VoiceEnv>;
+  private readonly apartmentCueRuns = new Set<ApartmentCueRun>();
 
   private strikes = 0;
   private contactAt: number | null = null;
@@ -175,6 +186,9 @@ class Engine {
     this.atriumGate = ctx.createGain();
     this.atriumGate.gain.value = this.room === 'great-atrium' ? 1 : 0;
     this.atriumGate.connect(this.ambienceFade);
+    this.apartmentGate = ctx.createGain();
+    this.apartmentGate.gain.value = this.room === 'apartment' ? 1 : 0;
+    this.apartmentGate.connect(this.ambienceFade);
     if (this.room === 'certification-office') {
       this.ambience = voices.startAmbience(ctx, this.noise, this.officeGate, now);
     } else if (this.room === 'exchange') {
@@ -185,6 +199,8 @@ class Engine {
       this.tomorrowAir = voices.startQuietAir(ctx, this.noise, this.tomorrowGate, now, AIR['tomorrow-engine']);
     } else if (this.room === 'great-atrium') {
       this.atriumAir = voices.startQuietAir(ctx, this.noise, this.atriumGate, now, AIR['great-atrium']);
+    } else if (this.room === 'apartment') {
+      this.apartmentAir = voices.startQuietAir(ctx, this.noise, this.apartmentGate, now, AIR.apartment);
     } else {
       this.spine = this.createSpine(true, AMBIENCE_FADE_IN_S);
     }
@@ -220,6 +236,9 @@ class Engine {
   }
 
   dispose(): void {
+    this.cancelApartmentFeedback();
+    for (const run of this.apartmentCueRuns) run.gate.disconnect();
+    this.apartmentCueRuns.clear();
     this.music?.dispose();
     this.spine?.dispose();
     for (const source of this.ambience?.sources ?? []) {
@@ -238,17 +257,22 @@ class Engine {
     for (const source of this.atriumAir?.sources ?? []) {
       try { source.stop(); } catch { /* Not started, or already stopped. */ }
     }
+    for (const source of this.apartmentAir?.sources ?? []) {
+      try { source.stop(); } catch { /* Not started, or already stopped. */ }
+    }
     const nodes: AudioNode[] = [
       ...(this.ambience?.nodes ?? []),
       ...(this.exchangeAmbience?.nodes ?? []),
       ...(this.outlineAir?.nodes ?? []),
       ...(this.tomorrowAir?.nodes ?? []),
       ...(this.atriumAir?.nodes ?? []),
+      ...(this.apartmentAir?.nodes ?? []),
       this.officeGate,
       this.exchangeGate,
       this.outlineGate,
       this.tomorrowGate,
       this.atriumGate,
+      this.apartmentGate,
       this.ambienceFade,
       this.epoch.interaction,
       this.epoch.music,
@@ -278,6 +302,7 @@ class Engine {
     this.music?.setCorridor(next === 'corridor');
     const room = toneRoom(next);
     if (room === this.room) return;
+    if (this.room === 'apartment') this.cancelApartmentFeedback();
     this.room = room;
     const now = this.ctx.currentTime;
     const inOffice = room === 'certification-office';
@@ -285,16 +310,19 @@ class Engine {
     const inOutline = room === 'outline-room';
     const inTomorrow = room === 'tomorrow-engine';
     const inAtrium = room === 'great-atrium';
+    const inApartment = room === 'apartment';
     if (inOffice) this.ambience ??= voices.startAmbience(this.ctx, this.noise, this.officeGate, now);
     if (inExchange) this.exchangeAmbience ??= voices.startExchangeAmbience(this.ctx, this.noise, this.exchangeGate, now);
     if (inOutline) this.outlineAir ??= voices.startQuietAir(this.ctx, this.noise, this.outlineGate, now, AIR['outline-room']);
     if (inTomorrow) this.tomorrowAir ??= voices.startQuietAir(this.ctx, this.noise, this.tomorrowGate, now, AIR['tomorrow-engine']);
     if (inAtrium) this.atriumAir ??= voices.startQuietAir(this.ctx, this.noise, this.atriumGate, now, AIR['great-atrium']);
+    if (inApartment) this.apartmentAir ??= voices.startQuietAir(this.ctx, this.noise, this.apartmentGate, now, AIR.apartment);
     crossfade(this.officeGate.gain, inOffice ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.exchangeGate.gain, inExchange ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.outlineGate.gain, inOutline ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.tomorrowGate.gain, inTomorrow ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.atriumGate.gain, inAtrium ? 1 : 0, now, ROOM_FADE_S);
+    crossfade(this.apartmentGate.gain, inApartment ? 1 : 0, now, ROOM_FADE_S);
     if (room === 'corridor') (this.spine ?? this.createSpine(true, ROOM_FADE_S))?.setCorridor(true);
     else this.spine?.setCorridor(false);
   }
@@ -421,9 +449,60 @@ class Engine {
   }
 
   playAtrium(cue: GreatAtriumCue): void {
-    const now = this.ctx.currentTime;
+    this.playAtriumAt(cue, this.ctx.currentTime);
+  }
+
+  private playAtriumAt(cue: GreatAtriumCue, at: number, env: voices.VoiceEnv = this.envs.interaction): void {
     for (const sound of soundKindsForAtriumCue(cue)) {
-      voices.objectSound(this.envs.interaction, now + sound.delay, sound.kind);
+      voices.objectSound(env, at + sound.delay, sound.kind);
+    }
+  }
+
+  playApartment(feedback: ApartmentFeedback): void {
+    if (this.room !== 'apartment' || feedback.audioCueIds.length === 0) return;
+    const at = this.ctx.currentTime;
+    const offsets = apartmentCueOffsets(feedback);
+    const parent = this.envs.interaction;
+    const gate = this.ctx.createGain();
+    gate.gain.value = 1;
+    gate.connect(parent.out);
+    const run: ApartmentCueRun = { gate, live: 0, cancelled: false };
+    this.apartmentCueRuns.add(run);
+    const env: voices.VoiceEnv = {
+      ...parent,
+      out: gate,
+      begin: () => {
+        const finishParent = parent.begin();
+        run.live += 1;
+        let finished = false;
+        return () => {
+          if (finished) return;
+          finished = true;
+          finishParent();
+          run.live -= 1;
+          if (run.live === 0) {
+            run.gate.disconnect();
+            this.apartmentCueRuns.delete(run);
+          }
+        };
+      },
+    };
+    for (const [index, cue] of feedback.audioCueIds.entries()) {
+      this.playAtriumAt(APARTMENT_SOUND_CUES[cue], at + (offsets[index] ?? 0) / 1000, env);
+    }
+  }
+
+  cancelApartmentFeedback(): void {
+    const now = this.ctx.currentTime;
+    for (const run of this.apartmentCueRuns) {
+      if (run.cancelled) continue;
+      run.cancelled = true;
+      settle(run.gate.gain, now);
+      run.gate.gain.linearRampToValueAtTime(0, now + EPOCH_FADE_S);
+      if (run.live === 0) {
+        run.gate.disconnect();
+        this.apartmentCueRuns.delete(run);
+      }
     }
   }
 
@@ -601,6 +680,13 @@ export function createSoundDesk(): SoundDesk {
         engine?.playAtrium(cue);
       });
     },
+    playApartment(feedback) {
+      desk.unlock();
+      safely(() => {
+        if (disposed || muted) return;
+        engine?.playApartment(feedback);
+      });
+    },
     playSpine(cue) {
       safely(() => {
         if (disposed || muted) return;
@@ -615,9 +701,14 @@ export function createSoundDesk(): SoundDesk {
       });
     },
     setRoom(next) {
+      const previous = room;
       room = next;
       safely(() => {
-        if (disposed || muted) return;
+        if (disposed) return;
+        if (muted) {
+          if (previous === 'apartment' && next !== 'apartment') engine?.cancelApartmentFeedback();
+          return;
+        }
         engine?.setRoom(room);
       });
     },

@@ -7,9 +7,10 @@ import {
   type StorageLike,
 } from './discoveries.ts';
 import type { GreatAtriumRecordId } from './greatAtriumProgress.ts';
+import { APARTMENT_RECORDS, initialApartmentSnapshot } from './apartmentProgress.ts';
 
 const OFFICE: ChamberId = 'certification-office';
-const SEALED: ChamberId = 'apartment';
+const OTHER: ChamberId = 'tomorrow-engine';
 const OFFICE_TOTALS = CHAMBERS.find((c) => c.id === OFFICE)!.findings;
 
 const memo = (n: number): Finding => ({ id: `memo-${String(n).padStart(3, '0')}`, kind: 'memo' });
@@ -67,7 +68,7 @@ describe('a fresh store', () => {
   it('starts empty, with a count for every open chamber and none for sealed ones', () => {
     const store = createDiscoveryStore(memoryStorage());
     expect(store.getState()).toEqual({ version: 1, found: {}, recognitions: [] });
-    expect(store.counts()).toEqual(CHAMBERS.filter((chamber) => chamber.status === 'open' && chamber.id !== 'exchange' && chamber.id !== 'outline-room').map((chamber) => ({
+    expect(store.counts()).toEqual(CHAMBERS.filter((chamber) => chamber.status === 'open' && chamber.id !== 'exchange' && chamber.id !== 'outline-room' && chamber.id !== 'apartment').map((chamber) => ({
       chamber: chamber.id,
       papers: { found: 0, total: chamber.findings.papers },
       secrets: { found: 0, total: chamber.findings.secrets },
@@ -114,7 +115,7 @@ describe('recording findings', () => {
     store.record(OFFICE, memo(1));
     expect(storage.writes.map((w) => w.key)).toEqual([DISCOVERY_STORAGE_KEY]);
     store.record(OFFICE, secret(1));
-    store.record(SEALED, memo(2));
+    store.record(OTHER, memo(2));
     expect(storage.writes.every((w) => w.key === DISCOVERY_STORAGE_KEY)).toBe(true);
     expect([...storage.data.keys()]).toEqual([DISCOVERY_STORAGE_KEY]);
   });
@@ -185,9 +186,9 @@ describe('recording findings', () => {
   it('writes chambers in corridor order, whichever one was found in first', () => {
     const storage = memoryStorage();
     const store = createDiscoveryStore(storage);
-    store.record(SEALED, memo(1));
+    store.record(OTHER, memo(1));
     store.record(OFFICE, memo(1));
-    const order = CHAMBERS.map((c) => c.id).filter((id) => id === OFFICE || id === SEALED);
+    const order = CHAMBERS.map((c) => c.id).filter((id) => id === OFFICE || id === OTHER);
     expect(Object.keys(JSON.parse(storage.data.get(DISCOVERY_STORAGE_KEY)!).found)).toEqual(order);
   });
 
@@ -207,10 +208,10 @@ describe('recording findings', () => {
   it('keeps one id found in two chambers as two findings', () => {
     const store = createDiscoveryStore(null);
     store.record(OFFICE, memo(1));
-    store.record(SEALED, memo(1));
+    store.record(OTHER, memo(1));
     expect(store.has(OFFICE, 'memo-001')).toBe(true);
-    expect(store.has(SEALED, 'memo-001')).toBe(true);
-    expect(store.has('tomorrow-engine', 'memo-001')).toBe(false);
+    expect(store.has(OTHER, 'memo-001')).toBe(true);
+    expect(store.has('great-atrium', 'memo-001')).toBe(false);
   });
 
   it('ignores a finding it cannot store: unknown chamber, bad id, bad kind', () => {
@@ -282,7 +283,7 @@ describe('counts', () => {
     store.record(OFFICE, secret(1));
     store.record(OFFICE, { id: 'the-fifth', kind: 'payoff' });
     store.record(OFFICE, { id: 'a-line', kind: 'line' });
-    expect(store.counts()).toEqual(CHAMBERS.filter((chamber) => chamber.status === 'open' && chamber.id !== 'exchange' && chamber.id !== 'outline-room').map((chamber) => ({
+    expect(store.counts()).toEqual(CHAMBERS.filter((chamber) => chamber.status === 'open' && chamber.id !== 'exchange' && chamber.id !== 'outline-room' && chamber.id !== 'apartment').map((chamber) => ({
       chamber: chamber.id,
       papers: { found: chamber.id === OFFICE ? 3 : 0, total: chamber.findings.papers },
       secrets: { found: chamber.id === OFFICE ? 1 : 0, total: chamber.findings.secrets },
@@ -300,13 +301,13 @@ describe('counts', () => {
     expect(store.getState().found[OFFICE]).toHaveLength(extra + OFFICE_TOTALS.secrets + 1);
   });
 
-  it('lists only open chambers, and leaves a sealed chamber out even if it holds findings', () => {
+  it('excludes Apartment from count projections while retaining ordinary room findings', () => {
     const store = createDiscoveryStore(null);
-    store.record(SEALED, memo(1));
+    store.record(OTHER, memo(1));
     expect(store.counts().map((c) => c.chamber)).toEqual(
-      CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange' && c.id !== 'outline-room').map((c) => c.id),
+      CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange' && c.id !== 'outline-room' && c.id !== 'apartment').map((c) => c.id),
     );
-    expect(store.getState().found[SEALED]).toEqual([memo(1)]);
+    expect(store.getState().found[OTHER]).toEqual([memo(1)]);
   });
 
   it('returns the same array until something changes, for useSyncExternalStore', () => {
@@ -317,6 +318,111 @@ describe('counts', () => {
     const after = store.counts();
     expect(after).not.toBe(before);
     expect(store.counts()).toBe(after);
+  });
+});
+
+describe('Apartment atomic progress', () => {
+  it('isolates malformed Apartment findings on load and preserves other rooms on the next write', () => {
+    const storage = memoryStorage({
+      [DISCOVERY_STORAGE_KEY]: JSON.stringify({
+        version: 1,
+        found: {
+          [OFFICE]: [{ id: 'memo-001', kind: 'memo', title: 'Office note' }],
+          apartment: [{ id: 'unpaid-bill', kind: 'unknown' }],
+        },
+        recognitions: [],
+        roomState: {
+          'tomorrow-engine': { scriptVersion: 6, phase: 'braked', station: 'winding-control', sleeveOpen: true, stopTabOpen: false, completed: false },
+        },
+      }),
+    });
+    const store = createDiscoveryStore(storage);
+    expect(store.getState().found[OFFICE]).toEqual([{ id: 'memo-001', kind: 'memo', title: 'Office note' }]);
+    expect(store.getState().found.apartment).toBeUndefined();
+    expect(store.getRoomState('tomorrow-engine')).toEqual({ scriptVersion: 6, phase: 'braked', station: 'winding-control', sleeveOpen: true, stopTabOpen: false, completed: false });
+
+    expect(store.commitApartment({ ...initialApartmentSnapshot(), phoneUp: true }, store.getArchiveEpoch())).toBe('device');
+    const written = JSON.parse(storage.data.get(DISCOVERY_STORAGE_KEY)!);
+    expect(written.found[OFFICE]).toEqual([{ id: 'memo-001', kind: 'memo', title: 'Office note' }]);
+    expect(written.roomState['tomorrow-engine']).toEqual({ scriptVersion: 6, phase: 'braked', station: 'winding-control', sleeveOpen: true, stopTabOpen: false, completed: false });
+  });
+
+  it('commits hardware and canonical findings together and blocks generic write paths', () => {
+    const store = createDiscoveryStore(null);
+    const listeners = vi.fn();
+    store.subscribe(listeners);
+    const snapshot = { ...initialApartmentSnapshot(), flapOpen: true, tested: true, wheelAngle: 15, found: ['a-transmission-recorded'] as const };
+    expect(store.commitApartment(snapshot, 0)).toBe('visit');
+    expect(store.getRoomState('apartment')).toMatchObject({ flapOpen: true, tested: true, wheelAngle: 15 });
+    expect(store.getState().found.apartment).toEqual([{
+      id: 'a-transmission-recorded', kind: 'payoff', title: 'Message passage recorded; content not recorded',
+    }]);
+    expect(listeners).toHaveBeenCalledTimes(1);
+    store.record('apartment', { id: 'unpaid-bill', kind: 'memo', title: 'Changed title' });
+    store.setRoomState('apartment' as never, { tested: false } as never);
+    expect(store.getState().found.apartment?.[0]?.title).toBe('Message passage recorded; content not recorded');
+    expect(store.getRoomState('apartment')?.tested).toBe(true);
+    expect(listeners).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns stale after Forget or import and preserves other rooms on a normal write', () => {
+    const store = createDiscoveryStore(null);
+    store.record(OFFICE, memo(1));
+    expect(store.commitApartment({ ...initialApartmentSnapshot(), flapOpen: true }, 0)).toBe('visit');
+    expect(store.getState().found[OFFICE]).toEqual([memo(1)]);
+    store.forget();
+    expect(store.commitApartment({ ...initialApartmentSnapshot(), phoneUp: true }, 0)).toBe('stale-epoch');
+    expect(store.getRoomState('apartment')).toBeNull();
+    expect(store.importText(JSON.stringify({ version: 1, found: {}, recognitions: [] }))).toBe(true);
+    expect(store.commitApartment({ ...initialApartmentSnapshot(), phoneUp: true }, 1)).toBe('stale-epoch');
+  });
+
+  it('imports global-only Apartment findings with manifest kinds and titles, in manifest order', () => {
+    const store = createDiscoveryStore(null);
+    const text = JSON.stringify({
+      version: 1,
+      found: { apartment: [
+        { id: 'repair-patch', kind: 'memo', title: 'visitor title' },
+        { id: 'unpaid-bill', kind: 'secret', title: 'visitor title' },
+        { id: 'legacy-' + 'unlisted-id', kind: 'line' },
+      ] },
+      recognitions: [],
+    });
+    expect(store.importText(text)).toBe(true);
+    expect(store.getState().found.apartment).toEqual([
+      { id: 'unpaid-bill', kind: 'memo', title: 'Unpaid bill' },
+      { id: 'repair-patch', kind: 'specimen', title: 'Repair patch' },
+    ]);
+    expect(store.getRoomState('apartment')?.found).toEqual(['unpaid-bill', 'repair-patch']);
+    expect(store.getRoomState('apartment')?.tested).toBe(false);
+    expect(APARTMENT_RECORDS).toHaveLength(12);
+  });
+
+  it('normalizes both save representations and retries a refused full write on the next change', () => {
+    const storage = memoryStorage();
+    storage.failWrites = true;
+    const store = createDiscoveryStore(storage);
+    const initial = { ...initialApartmentSnapshot(), phoneUp: true, found: ['missed-call'] as const };
+    expect(store.commitApartment(initial, 0)).toBe('visit');
+    expect(store.has('apartment', 'missed-call')).toBe(true);
+    expect(store.getRoomState('apartment')?.phoneUp).toBe(true);
+    storage.failWrites = false;
+    expect(store.commitApartment({ ...initial, phoneUp: false }, 0)).toBe('device');
+    expect(JSON.parse(storage.data.get(DISCOVERY_STORAGE_KEY) ?? '{}').found.apartment).toEqual([
+      { id: 'missed-call', kind: 'memo', title: 'Missed call' },
+    ]);
+  });
+
+  it('recognizes silent refusal from readback without losing visit state', () => {
+    const data = new Map<string, string>();
+    const storage: StorageLike = {
+      getItem: (key) => data.get(key) ?? null,
+      setItem: () => {},
+      removeItem: (key) => { data.delete(key); },
+    };
+    const store = createDiscoveryStore(storage);
+    expect(store.commitApartment({ ...initialApartmentSnapshot(), listOpen: true }, 0)).toBe('visit');
+    expect(store.getRoomState('apartment')?.listOpen).toBe(true);
   });
 });
 
@@ -376,7 +482,7 @@ describe('export and import', () => {
     store.record(OFFICE, secret(2));
     store.record(OFFICE, memo(1));
     store.record(OFFICE, { id: 'the-fifth', kind: 'payoff' });
-    store.record(SEALED, { id: 'a-line', kind: 'line' });
+    store.record(OTHER, { id: 'a-line', kind: 'line' });
     return store;
   }
 

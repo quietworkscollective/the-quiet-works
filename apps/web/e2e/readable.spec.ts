@@ -49,7 +49,7 @@ for (const [route, heading] of routes) {
     expect.soft(reading).toContain(`<h1>${heading}</h1>`);
     for (const copy of [introduction, 'A space for everything we carry.', privacy, ...rooms]) expect.soft(reading).toContain(copy);
     for (const href of links) expect.soft(reading).toContain(`href="${href}"`);
-    expect.soft(reading.match(/not yet open/g)).toHaveLength(productionSealedRoomCount);
+    expect.soft(reading.match(/not yet open/g) ?? []).toHaveLength(productionSealedRoomCount);
     const canonical = `https://unheld.space${route}`;
     expect.soft(html).toContain(`href="${canonical}"`);
     for (const tag of ['title', 'description', 'url', 'type', 'site_name', 'image']) expect.soft(html).toContain(`property="og:${tag}"`);

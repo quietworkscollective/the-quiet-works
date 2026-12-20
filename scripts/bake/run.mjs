@@ -30,6 +30,38 @@ const annexRuntimeModelPath = path.join(annexAssetDir, 'outline-room-runtime.glb
 const greatAtriumAssetDir = path.join(root, 'apps/web/src/chambers/great-atrium/assets');
 const greatAtriumSourceModelPath = path.join(greatAtriumAssetDir, 'great-atrium.glb.gz');
 const greatAtriumRuntimeModelPath = path.join(greatAtriumAssetDir, 'great-atrium-runtime.glb.gz');
+const apartmentAssetDir = path.join(root, 'apps/web/src/chambers/apartment/assets');
+const apartmentSourceModelPath = path.join(apartmentAssetDir, 'apartment.glb.gz');
+const apartmentRuntimeModelPath = path.join(apartmentAssetDir, 'apartment-runtime.glb.gz');
+const apartmentMemwatch = process.env.APARTMENT_MEMWATCH_SCRIPT;
+const apartmentMemwatchLog = process.env.APARTMENT_MEMWATCH_LOG;
+
+async function runApartmentBlender(args, output, label) {
+  if (!apartmentMemwatch || !apartmentMemwatchLog) {
+    throw new Error(`${label}: set APARTMENT_MEMWATCH_SCRIPT and APARTMENT_MEMWATCH_LOG for the machine watchdog`);
+  }
+  const previous = await stat(output).catch(() => null);
+  const executable = process.env.BLENDER ?? '/opt/homebrew/bin/blender';
+  const child = spawn(executable, args, { cwd: root, stdio: 'inherit' });
+  if (!child.pid) throw new Error(`${label}: Blender did not start`);
+  const watchdog = spawn('bash', [apartmentMemwatch, String(child.pid), apartmentMemwatchLog, '20', '5'], {
+    cwd: root, stdio: 'inherit',
+  });
+  const status = await new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', (code, signal) => resolve(code ?? (signal ? 128 : 1)));
+  });
+  const watchStatus = await new Promise((resolve, reject) => {
+    watchdog.once('error', reject);
+    watchdog.once('exit', code => resolve(code ?? 1));
+  });
+  if (status !== 0) throw new Error(`${label}: Blender exited with ${status}`);
+  if (watchStatus !== 0) throw new Error(`${label}: memory watchdog exited with ${watchStatus}`);
+  const next = await stat(output).catch(() => null);
+  if (!next || next.size === 0 || (previous && next.size === previous.size && next.mtimeMs === previous.mtimeMs)) {
+    throw new Error(`${label}: output mtime and size did not change: ${output}`);
+  }
+}
 
 function documentFromGlb(bytes, label) {
   if (bytes.byteLength < 28 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.byteLength) {
@@ -47,6 +79,11 @@ async function assertAnnexRuntimeModelFresh(manifest) {
 async function assertGreatAtriumRuntimeModelFresh(manifest) {
   const actual = createHash('sha256').update(await readFile(greatAtriumRuntimeModelPath)).digest('hex');
   assertRuntimeModelFresh('great-atrium', manifest, actual);
+}
+
+async function assertApartmentRuntimeModelFresh(manifest) {
+  const actual = createHash('sha256').update(await readFile(apartmentRuntimeModelPath)).digest('hex');
+  assertRuntimeModelFresh('apartment', manifest, actual);
 }
 
 async function prepareAnnexSourceModel(cacheDir) {
@@ -152,6 +189,74 @@ async function prepareGreatAtriumModels(cacheDir) {
   return createHash('sha256').update(runtimeBytesGzip).digest('hex');
 }
 
+async function prepareApartmentModels(cacheDir) {
+  await mkdir(cacheDir, { recursive: true });
+  await mkdir(apartmentAssetDir, { recursive: true });
+  const source = path.join(cacheDir, 'apartment-source.glb');
+  await runApartmentBlender([
+    '-b', '--factory-startup', '--python-exit-code', '1',
+    '--python', 'scripts/blender/rooms/apartment/build.py', '--', source,
+  ], source, 'Apartment source fabrication');
+  const sourceBytes = await readFile(source);
+  const sourceDocument = documentFromGlb(sourceBytes, 'Apartment source model');
+  if (sourceDocument.images?.length || sourceDocument.buffers?.some(buffer => buffer.uri !== undefined)) {
+    throw new Error('Apartment source model must be self-contained and texture-free');
+  }
+  const rig = JSON.parse(await readFile(path.join(root, 'apps/web/src/chambers/apartment/rig.json'), 'utf8'));
+  const requiredNodes = new Set([
+    ...rig.modelNodes.required,
+    ...rig.modelNodes.auxiliary,
+    ...Object.keys(rig.anchors),
+  ]);
+  const assertRequiredNodes = (document, label) => {
+    const names = new Set((document.nodes ?? []).map(node => node.name).filter(Boolean));
+    const missing = [...requiredNodes].filter(name => !names.has(name));
+    if (missing.length) throw new Error(`${label} lost Apartment model nodes: ${missing.join(', ')}`);
+  };
+  assertRequiredNodes(sourceDocument, 'Apartment source model');
+  const sourceGzip = gzipSync(sourceBytes, { level: 9, mtime: 0 });
+  if (sourceGzip.byteLength > rig.budgets.sourceModelBytesMax) {
+    throw new Error(`Apartment source model exceeds its gzip budget: ${sourceGzip.byteLength}`);
+  }
+  await writeFile(apartmentSourceModelPath, sourceGzip);
+
+  const pruned = path.join(cacheDir, 'apartment-pruned.glb');
+  const encoded = path.join(cacheDir, 'apartment-runtime.glb');
+  const pruning = spawnSync('pnpm', [
+    'exec', 'gltf-transform', 'prune', source, pruned, '--keep-leaves', 'true',
+  ], { cwd: root, stdio: 'inherit' });
+  if (pruning.status !== 0) throw new Error('Apartment model pruning failed');
+  const optimized = spawnSync('pnpm', [
+    'exec', 'gltf-transform', 'draco', pruned, encoded,
+    '--method', 'edgebreaker', '--encode-speed', '5', '--decode-speed', '5',
+    '--quantize-position', '14', '--quantize-normal', '10', '--quantize-texcoord', '14', '--quantize-color', '8',
+  ], { cwd: root, stdio: 'inherit' });
+  if (optimized.status !== 0) throw new Error('Apartment model Draco compression failed');
+  const runtimeBytes = await readFile(encoded);
+  const runtimeDocument = documentFromGlb(runtimeBytes, 'Apartment compressed model');
+  const allowedExtensions = new Set(['KHR_draco_mesh_compression', 'KHR_mesh_quantization']);
+  const unsupported = (runtimeDocument.extensionsRequired ?? []).filter(extension => !allowedExtensions.has(extension));
+  if (!runtimeDocument.extensionsRequired?.includes('KHR_draco_mesh_compression')
+    || runtimeDocument.buffers?.some(buffer => buffer.uri !== undefined)
+    || runtimeDocument.images?.length
+    || unsupported.length) {
+    throw new Error(`Apartment runtime model has unsupported compressed content: ${unsupported.join(', ') || 'invalid decoder extension'}`);
+  }
+  assertRequiredNodes(runtimeDocument, 'Apartment runtime model');
+  const actionTargets = document => document.nodes?.filter(node => node.extras?.actionTarget).length ?? 0;
+  if (actionTargets(sourceDocument) !== actionTargets(runtimeDocument)) {
+    throw new Error('Apartment compression changed action-target node groups');
+  }
+  const runtimeGzip = gzipSync(runtimeBytes, { level: 9, mtime: 0 });
+  if (runtimeGzip.byteLength > rig.budgets.runtimeModelBytesMax
+    || runtimeGzip.byteLength > rig.budgets.coldRouteTargetBytes) {
+    throw new Error(`Apartment runtime model exceeds budget: ${runtimeGzip.byteLength} bytes`);
+  }
+  await writeFile(apartmentRuntimeModelPath, runtimeGzip);
+  console.log(`Apartment source ${sourceGzip.byteLength} bytes gzip; runtime ${runtimeGzip.byteLength} bytes gzip; raw runtime ${runtimeBytes.byteLength} bytes`);
+  return createHash('sha256').update(runtimeGzip).digest('hex');
+}
+
 let annexRuntimeModelHash;
 if (!checking && spaces[0] === 'annex-codex') {
   const modelCache = path.join(cache, 'annex-codex-model');
@@ -163,9 +268,9 @@ if (!checking && spaces[0] === 'great-atrium') {
   const modelCache = path.join(cache, 'great-atrium-model');
   greatAtriumRuntimeModelHash = await prepareGreatAtriumModels(modelCache);
 }
+let apartmentRuntimeModelHash;
 if (!checking && spaces[0] === 'apartment') {
-  const built = spawnSync('node', ['scripts/blender/rooms/apartment/run.ts'], { cwd: root, stdio: 'inherit' });
-  if (built.status !== 0) throw new Error(`Apartment Blender source failed: ${built.status}`);
+  apartmentRuntimeModelHash = await prepareApartmentModels(path.join(cache, 'apartment-model'));
 }
 if (!checking && spaces[0] === 'tomorrow-engine') {
   const built = spawnSync('node', ['scripts/blender/rooms/tomorrow-engine/run.ts'], { cwd: root, stdio: 'inherit' });
@@ -214,6 +319,7 @@ for (const space of spaces) {
     assertSourceFresh(space, manifest, input.hash);
     if (space === 'annex-codex') await assertAnnexRuntimeModelFresh(manifest);
     if (space === 'great-atrium') await assertGreatAtriumRuntimeModelFresh(manifest);
+    if (space === 'apartment') await assertApartmentRuntimeModelFresh(manifest);
     console.log(`${space}: source fingerprint matches ${input.hash} (${input.files.length} files)`);
   }
 }
@@ -315,12 +421,20 @@ try {
     } else if (space === 'great-atrium') {
       bakeScript = 'scripts/blender/rooms/great-atrium/bake.py';
       bakeEnv = { ...process.env, TQW_BAKE_HELPERS_DIR: path.join(root, 'scripts/bake') };
+    } else if (space === 'apartment') {
+      bakeScript = 'scripts/blender/rooms/apartment/bake.py';
     }
-    const bake = spawnSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', bakeScript, '--', dir], { cwd: root, env: bakeEnv, stdio: 'inherit' });
-    if (bake.status !== 0) throw new Error(`Blender failed: ${bake.status}`);
+    if (space === 'apartment') {
+      await runApartmentBlender(['-b', '--factory-startup', '--python-exit-code', '1', '--python', bakeScript, '--', dir],
+        path.join(dir, 'baked.glb'), 'Apartment static lighting bake');
+    } else {
+      const bake = spawnSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '--python', bakeScript, '--', dir], { cwd: root, env: bakeEnv, stdio: 'inherit' });
+      if (bake.status !== 0) throw new Error(`Blender failed: ${bake.status}`);
+    }
     const manifest = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8'));
     if (space === 'annex-codex') manifest.runtimeModelHash = annexRuntimeModelHash;
     if (space === 'great-atrium') manifest.runtimeModelHash = greatAtriumRuntimeModelHash;
+    if (space === 'apartment') manifest.runtimeModelHash = apartmentRuntimeModelHash;
     let bytes = 0;
     const codec = [];
     for (const atlas of manifest.atlases) {

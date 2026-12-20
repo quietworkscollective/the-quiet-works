@@ -1,4 +1,4 @@
-import { CHAMBERS } from '@tqw/engine';
+import { CHAMBERS, createDiscoveryStore } from '@tqw/engine';
 import { describe, expect, it } from 'vitest';
 import { publicChambers } from '../../../../packages/ui/src/spine/chamberCopy.ts';
 import { isChamberOpenInBuild, VISIBLE_CHAMBERS } from './registry.ts';
@@ -28,6 +28,27 @@ describe('public chamber copy', () => {
       expect(sitemapForChambers(rooms)).toContain('/great-atrium');
     }
     expect(VISIBLE_CHAMBERS.find((room) => room.id === 'great-atrium')?.status).toBe('open');
+  });
+
+  it('publishes Notice 000 and the Apartment route with neutral found-only archive metadata', () => {
+    const rooms = chambersForBuild(REPO_ROOT, false);
+    const apartment = rooms.find((room) => room.id === 'apartment');
+    expect(apartment?.status).toBe('open');
+    expect(apartment?.plaque).toBe('FLAT 4');
+    expect(apartment?.clipping).toEqual({
+      headline: 'RESIDENTIAL ROOM NOW OPEN',
+      dek: 'A furnished apartment is available to inspect; the corridor remains a corridor.',
+      dateline: 'Notice No. 000 · Residential Wing',
+    });
+    expect(apartment?.findings).toEqual({ papers: 0, secrets: 0 });
+
+    const route = publicRoutesFor(rooms, true).find((entry) => entry.path === '/apartment');
+    expect(route?.noindex).toBeUndefined();
+    expect(sitemapForChambers(rooms)).toContain('/apartment');
+
+    const store = createDiscoveryStore(null);
+    store.record('apartment', { id: 'missed-call', kind: 'memo', title: 'Missed call' });
+    expect(store.counts().some((count) => count.chamber === 'apartment')).toBe(false);
   });
 
   it.each([false, true])('matches the runtime registry and authored numeric totals (development=%s)', development => {

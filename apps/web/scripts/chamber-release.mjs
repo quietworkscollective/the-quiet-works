@@ -71,7 +71,15 @@ function readReleaseFlags(root) {
 /** The static room set follows the same status and release flags as the client registry. */
 export function chambersForBuild(root = REPO_ROOT, development = false) {
   const flags = readReleaseFlags(root);
-  return readRooms(root).map((room) => {
+  const rooms = readRooms(root);
+  assert.ok(rooms.length > 0, 'The chamber registry must not be empty');
+  const ids = rooms.map((room) => room?.id);
+  assert.ok(ids.every((id) => typeof id === 'string' && id.length > 0), 'Every chamber entry must have an id');
+  assert.equal(new Set(ids).size, ids.length, 'Every chamber entry must have a unique id');
+  assert.equal(flags.size, ids.length, 'The web release registry must cover every engine chamber exactly once');
+  for (const id of flags.keys()) assert.ok(ids.includes(id), `Web release registry has no engine chamber entry for ${id}`);
+  return rooms.map((room) => {
+    assert.ok(room.status === 'open' || room.status === 'sealed', `Unrecognized engine status for ${room.id}`);
     const releaseOpen = flags.get(room.id);
     assert.equal(typeof releaseOpen, 'boolean', `Missing releaseOpen flag for ${room.id}`);
     return {

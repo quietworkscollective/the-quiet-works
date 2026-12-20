@@ -89,9 +89,23 @@ test('room source lists exclude generated files and detect added modules', async
     'apps/web/src/chambers/exchange/assets/exchange.glb.gz',
     'apps/web/src/chambers/apartment/scene/ApartmentScene.tsx',
     'apps/web/src/chambers/apartment/door.ts',
+    'apps/web/src/chambers/apartment/rig.json',
+    'apps/web/src/chambers/apartment/scene/rig-types.ts',
     'scripts/blender/rooms/apartment/build.py',
-    'apps/web/src/chambers/apartment/assets/apartment.glb',
+    'scripts/blender/props/propkit/__init__.py',
+    'scripts/blender/props/propkit/bake.py',
+    'scripts/blender/props/propkit/mats.py',
+    'scripts/blender/rooms/apartment/bake.py',
+    'scripts/blender/rooms/apartment/lettering.py',
+    'scripts/blender/rooms/apartment/IBMPlexSans.ttf',
+    'scripts/blender/rooms/apartment/OFL.txt',
     'apps/web/src/chambers/apartment/assets/apartment.glb.gz',
+    'apps/web/src/chambers/apartment/assets/apartment-runtime.glb.gz',
+    'apps/web/src/chambers/apartment/assets/apartment-lettering.png',
+    'apps/web/src/chambers/apartment/assets/atlas-apartment-room-base.webp',
+    'apps/web/src/chambers/apartment/assets/atlas-apartment-room-orm.webp',
+    'apps/web/src/chambers/apartment/assets/atlas-apartment-fittings-base.webp',
+    'apps/web/src/chambers/apartment/assets/atlas-apartment-fittings-orm.webp',
     'apps/web/src/chambers/tomorrow-engine/scene/TomorrowScene.tsx',
     'apps/web/src/chambers/tomorrow-engine/door.ts',
     'apps/web/src/chambers/tomorrow-engine/assets/tomorrow-engine.glb',
@@ -157,6 +171,8 @@ test('room source lists exclude generated files and detect added modules', async
     assert.equal((await sourceInputs(root, 'annex-codex')).hash, annexCodex.hash, 'generated bake outputs do not make the bake stale');
     await put('apps/web/src/chambers/great-atrium/assets/great-atrium-runtime.glb.gz', 'changed generated runtime model');
     assert.equal((await sourceInputs(root, 'great-atrium')).hash, greatAtrium.hash, 'the runtime model hash is verified separately');
+    await put('apps/web/src/chambers/apartment/assets/apartment-runtime.glb.gz', 'changed generated runtime model');
+    assert.equal((await sourceInputs(root, 'apartment')).hash, apartment.hash, 'the runtime model hash is verified separately');
     assert.ok(before.files.includes('scripts/blender/doors/outline-room/build.py'));
     assert.ok(before.files.includes('apps/web/src/assets/outline-door.glb.gz'));
     for (const [space, input] of [['corridor', before], ['office', office], ['exchange', exchange]]) {
@@ -204,10 +220,19 @@ test('room source lists exclude generated files and detect added modules', async
     ]) assert.ok(exchange.files.includes(file), file);
     for (const file of [
       'apps/web/src/chambers/apartment/scene/ApartmentScene.tsx',
+      'apps/web/src/chambers/apartment/rig.json',
+      'apps/web/src/chambers/apartment/scene/rig-types.ts',
       'scripts/blender/rooms/apartment/build.py',
-      'apps/web/src/chambers/apartment/assets/apartment.glb',
+      'scripts/blender/props/propkit/__init__.py',
+      'scripts/blender/props/propkit/bake.py',
+      'scripts/blender/props/propkit/mats.py',
+      'scripts/blender/rooms/apartment/bake.py',
+      'scripts/blender/rooms/apartment/lettering.py',
       'apps/web/src/chambers/apartment/assets/apartment.glb.gz',
+      'apps/web/src/chambers/apartment/assets/apartment-lettering.png',
     ]) assert.ok(apartment.files.includes(file), file);
+    assert.ok(!apartment.files.includes('apps/web/src/chambers/apartment/assets/apartment-runtime.glb.gz'));
+    assert.ok(!apartment.files.includes('apps/web/src/chambers/apartment/assets/apartment.glb'));
     for (const file of [
       'apps/web/src/chambers/tomorrow-engine/scene/TomorrowScene.tsx',
       'scripts/blender/rooms/tomorrow-engine/build.py',

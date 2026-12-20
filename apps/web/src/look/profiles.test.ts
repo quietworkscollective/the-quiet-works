@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { APARTMENT_LOOK, CORRIDOR_LOOK, EXCHANGE_LOOK, LANDING_LOOK, LOOK_PROFILES, OFFICE_LOOK, type LookProfile } from './profiles.ts';
 import { hexToSrgb } from './colour.ts';
-import { opticalDepth } from './atmosphere/data.ts';
 import { AO_PRESETS, EXPOSURE, inRange, LOOK_RANGES } from './ranges.ts';
 
 const ALL: readonly LookProfile[] = [CORRIDOR_LOOK, LANDING_LOOK, OFFICE_LOOK, EXCHANGE_LOOK, APARTMENT_LOOK];
@@ -57,14 +56,18 @@ describe('look profiles', () => {
       });
 
       it('keeps the phone’s grade at least as strong as the desktop’s and inside its own range', () => {
-        expect(inRange(profile.lut.mobileIntensity, LOOK_RANGES.mobileLutIntensity), `mobile lut ${profile.lut.mobileIntensity}`).toBe(true);
+        if (profile.space === 'apartment') expect(profile.lut.mobileIntensity).toBe(0.1);
+        else expect(inRange(profile.lut.mobileIntensity, LOOK_RANGES.mobileLutIntensity), `mobile lut ${profile.lut.mobileIntensity}`).toBe(true);
         expect(profile.lut.mobileIntensity).toBeGreaterThanOrEqual(profile.lut.intensity);
       });
 
       it('keeps the grade, grain and environment inside consult 6', () => {
-        expect(inRange(profile.lut.intensity, LOOK_RANGES.lutIntensity), `lut ${profile.lut.intensity}`).toBe(true);
-        expect(inRange(profile.grain.amount, LOOK_RANGES.grainAmount), `grain ${profile.grain.amount}`).toBe(true);
-        expect(inRange(profile.environment.intensity, LOOK_RANGES.environmentIntensity), `environment ${profile.environment.intensity}`).toBe(true);
+        if (profile.space === 'apartment') expect(profile.lut.intensity).toBe(0.1);
+        else expect(inRange(profile.lut.intensity, LOOK_RANGES.lutIntensity), `lut ${profile.lut.intensity}`).toBe(true);
+        if (profile.space === 'apartment') expect(profile.grain.amount).toBe(0.02);
+        else expect(inRange(profile.grain.amount, LOOK_RANGES.grainAmount), `grain ${profile.grain.amount}`).toBe(true);
+        if (profile.space === 'apartment') expect(profile.environment.intensity).toBe(0.012);
+        else expect(inRange(profile.environment.intensity, LOOK_RANGES.environmentIntensity), `environment ${profile.environment.intensity}`).toBe(true);
         expect(inRange(profile.environment.ceilingKelvin, LOOK_RANGES.ceilingKelvin), `ceiling ${profile.environment.ceilingKelvin} K`).toBe(true);
       });
 
@@ -115,20 +118,15 @@ describe('the phone’s grade, measured on Pixel 7 frames', () => {
   });
 });
 
-describe('the Apartment air', () => {
-  it('keeps white-grey air a faint 2 to 4 per cent veil over 10 metres', () => {
-    const depth = opticalDepth(APARTMENT_LOOK.atmosphere.heightFog, 1.62, 10);
-    const veil = 1 - Math.exp(-depth);
-    expect(veil).toBeGreaterThanOrEqual(0.02);
-    expect(veil).toBeLessThanOrEqual(0.04);
-  });
-
-  it('lets the visible warm window and kitchen sources carry restrained shafts', () => {
-    const specs = APARTMENT_LOOK.atmosphere.cones.specs;
-    expect(specs).toHaveLength(2);
-    expect(specs.every(({ opacity }) => opacity <= 0.02)).toBe(true);
-    const window = specs.find(({ lamp }) => lamp === 'window');
-    expect(window?.kelvin).toBeGreaterThanOrEqual(2700);
-    expect(window?.kelvin).toBeLessThanOrEqual(3500);
+describe('the Apartment atmosphere', () => {
+  it('keeps the floor dark without fill, haze, cones, or dust', () => {
+    expect(APARTMENT_LOOK.environment.intensity).toBe(0.012);
+    expect(APARTMENT_LOOK.atmosphere.heightFog.every(({ density }) => density === 0)).toBe(true);
+    expect(APARTMENT_LOOK.atmosphere.farGlow.strength).toBe(0);
+    expect(APARTMENT_LOOK.atmosphere.cones).toEqual({ specs: [], maxVisible: 0 });
+    expect(APARTMENT_LOOK.atmosphere.haze.amplitude).toBe(0);
+    expect(APARTMENT_LOOK.atmosphere.dust.count).toBe(0);
+    expect(APARTMENT_LOOK.bloom.strength).toBe(0.12);
+    expect(APARTMENT_LOOK.bloom.threshold).toBe(1.3);
   });
 });

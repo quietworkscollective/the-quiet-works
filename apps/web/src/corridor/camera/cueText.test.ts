@@ -47,6 +47,5 @@ describe('the label on a door cue', () => {
       expect(cueText({ kind: 'door', id: chamber.id }), chamber.id)
         .toBe(released ? doorLabel(chamber.title, 'open') : CORRIDOR_PROPS.sealedDoor);
     }
-    expect(CHAMBERS.some((chamber) => chamber.status === 'open' && !isChamberOpenInBuild(chamber.id, false))).toBe(true);
   });
 });

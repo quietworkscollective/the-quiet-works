@@ -64,9 +64,13 @@ export async function bindBake(
     const lazy = new Set(assets.manifest.lazyMeshes ?? []);
     if ([...lazy].some((id) => !expected.has(id))) throw new Error('Bake manifest names an unknown lazy mesh');
     const actualIds = [...identified.keys()].sort();
-    const unexpected = actualIds.some((id) => !expected.has(id));
-    const missingRequired = expectedIds.some((id) => !identified.has(id) && !(allowLazyMissing && lazy.has(id)));
-    if (unexpected || missingRequired) throw new Error('Stale bake: runtime static geometry or lighting changed; run pnpm bake');
+    const unexpectedIds = actualIds.filter((id) => !expected.has(id));
+    const missingIds = expectedIds.filter((id) => !identified.has(id) && !(allowLazyMissing && lazy.has(id)));
+    if (unexpectedIds.length || missingIds.length) {
+      const names = new Map([...identified].map(([id, mesh]) => [id, mesh.name || '(unnamed mesh)']));
+      const actual = unexpectedIds.map((id) => `${names.get(id)}=${id}`);
+      throw new Error(`Stale bake: runtime static geometry or lighting changed; run pnpm bake (missing runtime ids: ${missingIds.join(', ') || 'none'}; unexpected runtime ids: ${actual.join(', ') || 'none'})`);
+    }
     assertFresh(assets.manifest.hash, await digest(JSON.stringify({ meshes: expectedIds, lights: sceneLights(scene, assets.manifest.space) })));
     const geometryFiles = typeof assets.geometry === 'string' ? [assets.geometry] : [...assets.geometry];
     if (!allowLazyMissing && lazy.size > 0) {

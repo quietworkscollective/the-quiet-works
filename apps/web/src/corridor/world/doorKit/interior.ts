@@ -24,6 +24,11 @@ const OUTLINE_WOOD: Rgb = [0.028, 0.022, 0.018];
 const OUTLINE_BRASS: Rgb = [0.26, 0.18, 0.08];
 const OUTLINE_JOINT: Rgb = [0.025, 0.025, 0.023];
 const OUTLINE_GLASS: Rgb = [0.055, 0.09, 0.095];
+const APARTMENT_FLOOR: Rgb = [0, 0, 0];
+const APARTMENT_WALL: Rgb = [0.004, 0.004, 0.004];
+const APARTMENT_CEILING: Rgb = [0.006, 0.005, 0.004];
+const APARTMENT_WOOD: Rgb = [0.016, 0.013, 0.01];
+const APARTMENT_METAL: Rgb = [0.025, 0.022, 0.018];
 const UV: readonly [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
 /** A soft elliptical pool on the floor, of the given colour, centred at (x, z) with half-sizes (rx, rz). */
@@ -58,11 +63,11 @@ function stroke(b: Buckets, start: readonly [number, number], end: readonly [num
   );
 }
 
-export function buildInterior(spec: DoorSpec, style: 'default' | 'outline-room' = 'default'): Buckets {
+export function buildInterior(spec: DoorSpec, style: 'default' | 'outline-room' | 'apartment' = 'default'): Buckets {
   const b = createBuckets();
-  const floor = style === 'outline-room' ? OUTLINE_FLOOR : FLOOR;
-  const wall = style === 'outline-room' ? OUTLINE_WALL : WALL;
-  const ceiling = style === 'outline-room' ? OUTLINE_CEILING : CEILING;
+  const floor = style === 'outline-room' ? OUTLINE_FLOOR : style === 'apartment' ? APARTMENT_FLOOR : FLOOR;
+  const wall = style === 'outline-room' ? OUTLINE_WALL : style === 'apartment' ? APARTMENT_WALL : WALL;
+  const ceiling = style === 'outline-room' ? OUTLINE_CEILING : style === 'apartment' ? APARTMENT_CEILING : CEILING;
   const kelvin = spec.spill?.kelvin ?? 2900;
   const warm = kelvinToLinear(kelvin);
   const teal: Rgb = [0.08, 0.34, 0.32];
@@ -79,6 +84,22 @@ export function buildInterior(spec: DoorSpec, style: 'default' | 'outline-room' 
   quad(b.lamp, [x0, 0, zBack], [x0, 0, zFront], [x0, h, zFront], [x0, h, zBack], { colour: wall }, [1, 0, 0]);
   quad(b.lamp, [x1, 0, zFront], [x1, 0, zBack], [x1, h, zBack], [x1, h, zFront], { colour: wall }, [-1, 0, 0]);
   quad(b.lamp, [x0, 0, zBack], [x1, 0, zBack], [x1, h, zBack], [x0, h, zBack], { colour: wall }, [0, 0, 1]);
+
+  if (style === 'apartment') {
+    // A dark threshold proxy keeps the room's floor black while preserving only its table edge
+    // and the small pendant as recognizable silhouettes during the handoff.
+    quad(b.lamp, [-1.18, 0.86, -3.2], [1.18, 0.86, -3.2], [1.18, 0.86, -4.15], [-1.18, 0.86, -4.15], { colour: APARTMENT_WOOD }, [0, 1, 0]);
+    stroke(b, [-1.18, 0.88], [1.18, 0.88], 0.022, -3.18, APARTMENT_METAL);
+    stroke(b, [-0.94, 0.84], [-0.94, 0.34], 0.022, -3.42, APARTMENT_WOOD);
+    stroke(b, [0.94, 0.84], [0.94, 0.34], 0.022, -3.42, APARTMENT_WOOD);
+
+    stroke(b, [0.28, 3.0], [0.28, 2.67], 0.012, -4.05, APARTMENT_METAL);
+    stroke(b, [0.05, 2.67], [0.51, 2.67], 0.018, -4.05, APARTMENT_WOOD);
+    stroke(b, [0.08, 2.65], [0.18, 2.48], 0.014, -4.05, APARTMENT_WOOD);
+    stroke(b, [0.48, 2.65], [0.38, 2.48], 0.014, -4.05, APARTMENT_WOOD);
+    stroke(b, [0.18, 2.48], [0.38, 2.48], 0.014, -4.05, APARTMENT_WOOD);
+    return b;
+  }
 
   if (style === 'outline-room') {
     // The open aperture shows a dim, warm workshop silhouette while the live room loads: bench,

@@ -4,14 +4,15 @@ import { Color, type BufferGeometry, type Group, type Material, type MeshBasicMa
 import type { ChamberId } from '@tqw/engine';
 import type { CorridorAnimation } from '../animation.ts';
 import { SPINE_TIMING } from '../../timing.ts';
-import { Bucket, quad } from './builder.ts';
+import { Bucket, box, quad } from './builder.ts';
 import { bucketGeometries, createBuckets, type BucketKey, type Buckets } from './buckets.ts';
 import type { ChamberDoorBuild } from './build.ts';
-import { kelvinToLinear } from './colour.ts';
+import { kelvinToLinear, linear } from './colour.ts';
 import { holeOf } from './openings.ts';
 import { buildInterior } from './doorKit/interior.ts';
 import { LEAF_THICKNESS } from './doorKit/plan.ts';
 import { FRAME } from './doorKit/frame.ts';
+import { stud } from './shapes.ts';
 import { CORRIDOR } from '../layout.ts';
 import { nth, noise1, smoothstep } from './math.ts';
 import type { LitMaterial, WorldMaterials } from './materials.ts';
@@ -86,7 +87,46 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
   const leafB = useBucketGeometries(leafGeometries[1] ?? EMPTY);
   const handleA = useBucketGeometries(handleGeometries[0] ?? EMPTY);
   const handleB = useBucketGeometries(handleGeometries[1] ?? EMPTY);
-  const interiorBuckets = useMemo(() => (spec.spill ? buildInterior(spec, customOutlineDoor ? 'outline-room' : 'default') : EMPTY), [spec, customOutlineDoor]);
+  const latchBuckets = useMemo(() => {
+    const tonguePart = build.plan.parts.find((part) => part.kind === 'latch-tongue');
+    const keeperPart = build.plan.parts.find((part) => part.kind === 'latch-keeper');
+    if (id !== 'apartment' || !tonguePart || !keeperPart || tonguePart.travel === undefined) return null;
+    const leafIndex = tonguePart.leaf ?? 0;
+    const planLeaf = build.plan.leaves[leafIndex];
+    const builtLeaf = build.leaves[leafIndex];
+    if (!planLeaf || !builtLeaf) return null;
+
+    const tongue = createBuckets();
+    const keeper = createBuckets();
+    const direction = planLeaf.x1 > planLeaf.x0 ? 1 : -1;
+    const [tx, ty, tz] = tonguePart.centre;
+    const [kx, ky, kz] = keeperPart.centre;
+    const leafOrigin = builtLeaf.pivot;
+    const inLeaf = (x: number, y: number, z: number): [number, number, number] => [
+      x - leafOrigin[0], y - leafOrigin[1], z - leafOrigin[2],
+    ];
+    const brass = { colour: linear(spec.material.metal) };
+    const iron = { colour: linear('#34312B') };
+    const slot = { colour: linear('#171614') };
+    const leafFace = -FRAME.leafSetback;
+
+    box(tongue.brass, inLeaf(tx - direction * 0.026, ty, leafFace + 0.006), [0.07, 0.092, 0.005], 0.0015, brass);
+    box(tongue.iron, inLeaf(tx, ty, tz + 0.012), [tonguePart.size[0], 0.014, 0.009], 0.001, { colour: linear('#897044') });
+    for (const sx of [-1, 1] as const) for (const sy of [-1, 1] as const) {
+      stud(tongue.brass, inLeaf(tx - direction * 0.026 + sx * 0.026, ty + sy * 0.033, leafFace + 0.009), 0.0032, 0.0032, 0.002, 8, brass);
+    }
+
+    box(keeper.iron, [kx, ky, kz + 0.006], [keeperPart.size[0], keeperPart.size[1], 0.005], 0.001, iron);
+    box(keeper.iron, [kx, ky, kz + 0.009], [0.026, 0.012, 0.001], 0, slot);
+    for (const sy of [-1, 1] as const) {
+      stud(keeper.brass, [kx, ky + sy * 0.03, kz + 0.01], 0.0035, 0.0035, 0.002, 8, brass);
+    }
+    return { tongue, keeper, direction, travel: tonguePart.travel };
+  }, [id, build, spec]);
+  const latchTongue = useBucketGeometries(latchBuckets?.tongue ?? EMPTY);
+  const latchKeeper = useBucketGeometries(latchBuckets?.keeper ?? EMPTY);
+  const interiorStyle = id === 'apartment' ? 'apartment' : customOutlineDoor ? 'outline-room' : 'default';
+  const interiorBuckets = useMemo(() => (spec.spill ? buildInterior(spec, interiorStyle) : EMPTY), [spec, interiorStyle]);
   const interior = useBucketGeometries(interiorBuckets);
   const interiorRef = useRef<Group>(null);
   const leafSets = [leafA, leafB];
@@ -106,6 +146,7 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
 
   const leafRefs = useRef<(Object3D | null)[]>([]);
   const handleRefs = useRef<(Group | null)[]>([]);
+  const latchRef = useRef<Group | null>(null);
   const setOutlineLeaf = useCallback((side: 'left' | 'right', node: Object3D | null) => {
     leafRefs.current[side === 'left' ? 0 : 1] = node;
   }, []);
@@ -121,30 +162,37 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
     const z = -FRAME.leafSetback - LEAF_THICKNESS[spec.family] - 0.025;
     const sheet = new Bucket();
     quad(sheet, [-w / 2, 0, z], [w / 2, 0, z], [w / 2, h, z], [-w / 2, h, z], undefined, [0, 0, 1]);
-    // The strip of light on the floor in front of a shut door, and the wedge it becomes.
-    const strip = new Bucket();
+    // The strip of light on the floor in front of a shut door, and the wedge it becomes. The
+    // Apartment keeps its corridor floor black through the opening handoff.
     const y = 0.003;
-    quad(strip, [-w / 2 - 0.02, y, 0.01], [w / 2 + 0.02, y, 0.01], [w / 2 + 0.02, y, 0.2], [-w / 2 - 0.02, y, 0.2], undefined, [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]);
-    const wedge = new Bucket();
-    const depth = 2.7;
-    const spread = hole.width + 1.2;
-    quad(wedge, [-spread / 2, y, 0.01], [spread / 2, y, 0.01], [spread / 2, y, depth], [-spread / 2, y, depth], undefined, [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+    let strip: BufferGeometry | null = null;
+    let wedge: BufferGeometry | null = null;
+    if (id !== 'apartment') {
+      const stripBucket = new Bucket();
+      quad(stripBucket, [-w / 2 - 0.02, y, 0.01], [w / 2 + 0.02, y, 0.01], [w / 2 + 0.02, y, 0.2], [-w / 2 - 0.02, y, 0.2], undefined, [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+      const wedgeBucket = new Bucket();
+      const depth = 2.7;
+      const spread = hole.width + 1.2;
+      quad(wedgeBucket, [-spread / 2, y, 0.01], [spread / 2, y, 0.01], [spread / 2, y, depth], [-spread / 2, y, depth], undefined, [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+      strip = stripBucket.toGeometry();
+      wedge = wedgeBucket.toGeometry();
+    }
     const colour = new Color(r, g, b);
     return {
       sheet: sheet.toGeometry(),
-      strip: strip.toGeometry(),
-      wedge: wedge.toGeometry(),
+      strip,
+      wedge,
       sheetMat: materials.basicMaterial(colour.clone().multiplyScalar(1.7), { opacity: customOutlineDoor ? 0.12 : 1 }),
       stripMat: materials.glowMaterial(materials.textures.wedge, colour.clone().multiplyScalar(0.8), 0.5),
       wedgeMat: materials.glowMaterial(materials.textures.wedge, colour.clone().multiplyScalar(0.55), 0),
     };
-  }, [spec, materials, customOutlineDoor, released]);
+  }, [id, spec, materials, customOutlineDoor, released]);
   useEffect(
     () => () => {
       if (!light) return;
       light.sheet.dispose();
-      light.strip.dispose();
-      light.wedge.dispose();
+      light.strip?.dispose();
+      light.wedge?.dispose();
     },
     [light],
   );
@@ -184,6 +232,10 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
           if (m.rattle > 0 && !reducedMotion) turn += Math.sin(m.rattle * Math.PI * 2 * 9) * (1 - m.rattle) * 0.11;
           handle.rotation.set(0, 0, turn);
           if (leaf.handle.kind === 'push-plate') handle.position.z = leaf.handle.offset[2] - 0.004 * m.handle;
+        }
+        if (i === 0 && latchRef.current && latchBuckets) {
+          const turn = Math.min(1, Math.max(0, m.handle));
+          latchRef.current.position.x = -latchBuckets.direction * latchBuckets.travel * turn;
         }
       });
     }
@@ -236,6 +288,11 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
           position={leaf.pivot}
         >
           <Meshes geometries={nth(leafSets, i)} materials={materials} override={{ plaque: own.plaque }} />
+          {i === 0 && latchBuckets && (
+            <group ref={latchRef}>
+              <Meshes geometries={latchTongue} materials={materials} />
+            </group>
+          )}
           {leaf.handle && (
             <group
               ref={(g) => {
@@ -248,14 +305,15 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
           )}
         </group>
       ))}
+      {latchBuckets && <Meshes geometries={latchKeeper} materials={materials} />}
       <group ref={interiorRef}>
         <Meshes geometries={interior} materials={materials} />
       </group>
       {light && (
         <>
           <mesh name={`door-seam:${id}`} geometry={light.sheet} material={light.sheetMat} renderOrder={1} />
-          <mesh geometry={light.strip} material={light.stripMat} renderOrder={3} />
-          <mesh geometry={light.wedge} material={light.wedgeMat} renderOrder={3} />
+          {light.strip && <mesh geometry={light.strip} material={light.stripMat} renderOrder={3} />}
+          {light.wedge && <mesh geometry={light.wedge} material={light.wedgeMat} renderOrder={3} />}
         </>
       )}
       {released && <OpenDoorLamp id={id} spec={spec} materials={materials} />}

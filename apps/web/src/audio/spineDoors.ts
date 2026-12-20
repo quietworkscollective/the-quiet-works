@@ -48,7 +48,7 @@ const FAMILY: Record<DoorFamily, FamilyFeel> = {
   'ceremonial-double': { metal: 0.5, bodyHz: 135, bodyDecay: 0.35, latchHz: 1500, latchWeight: 1.1, creak: 0.35, groan: 0.7, airWeight: 1.5 },
 };
 
-const GLASS: Record<Glazing, number> = { none: 0, wired: 0.5, frosted: 0.4, reeded: 0.4, clear: 0.7, porthole: 0.3 };
+const GLASS: Record<Glazing, number> = { none: 0, opaque: 0, wired: 0.5, frosted: 0.4, reeded: 0.4, clear: 0.7, porthole: 0.3 };
 
 /** A 2.2 m² leaf is the reference size; the Office door is 2.4 m². */
 const REFERENCE_AREA = 2.2;

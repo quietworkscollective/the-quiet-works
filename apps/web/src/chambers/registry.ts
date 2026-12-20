@@ -10,7 +10,7 @@ import type { ChamberComponent, ChamberModule } from './types.ts';
 /** Chamber code and doors, keyed by registry id. */
 export const CHAMBER_MODULES: Record<ChamberId, ChamberModule> = {
   'certification-office': { door: OFFICE_DOOR, releaseOpen: true, load: () => import('./certification-office/index.ts') },
-  apartment: { door: APARTMENT_DOOR, releaseOpen: false, load: () => import('./apartment/index.ts') },
+  apartment: { door: APARTMENT_DOOR, releaseOpen: true, load: () => import('./apartment/index.ts') },
   'tomorrow-engine': { door: TOMORROW_DOOR, releaseOpen: true, load: () => import('./tomorrow-engine/index.ts') },
   'great-atrium': { door: ATRIUM_DOOR, releaseOpen: true, load: () => import('./great-atrium/index.ts') },
   exchange: { door: EXCHANGE_DOOR, releaseOpen: true, load: () => import('./exchange/index.ts') },

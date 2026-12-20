@@ -145,6 +145,8 @@ export function body(c: Ctx, lb: Buckets, grainAlong: boolean): Member {
 /** The bucket and flat style for a glazing treatment. */
 export function glassBucket(lb: Buckets, glazing: Glazing): Bucket {
   switch (glazing) {
+    case 'opaque':
+      return lb.paint;
     case 'wired':
       return lb.wired;
     case 'frosted':

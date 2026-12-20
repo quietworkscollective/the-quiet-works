@@ -2,8 +2,8 @@
   "version": 1,
   "space": "annex-codex",
   "hash": "c4d8f46778f5d20f82c69bc465fae8e3eacb3b78f4384076a7ac865854aa89b8",
-  "materialHash": "9d518fc1e899ab67b0848927d9b4b5d6e6d382005339282c54acaff929cceb38",
-  "baselineHash": "5f5bb5524421281a29325fdfb37d8f8f701d481881c8b1ddd5f329163c916dba",
+  "materialHash": "b7d6214375ddc9309c80bbf7e91c81bffb1cf7bf7aa769e4d19c51af12480b9b",
+  "baselineHash": "a6f0fbce7b42bab743e23c74f4e75f7d3966b644581d1dc05f3ecb6cbe30fcb5",
   "meshes": [
     "045e20a34005d8c9341f74355a10a984886a740349820ca5482bf91a68d638ab",
     "287dc3aaf89b08db610c120b887d2285402445df52c752782caf133906f06a9b",
@@ -186,6 +186,6 @@
       }
     }
   ],
-  "sourceHash": "9ac0677d39829521b1f270e6ba30b9b2245309f31b377317c10441d8d6a5d517",
+  "sourceHash": "5d083fb20080bb037bb9cf376ee58b7b1659a9aec36d0e5c82936b4d29b042ac",
   "runtimeModelHash": "a8c765f1c62687c1a1feff4f107d54801f8489a55fe71a7e89ad6e18cd25960b"
 }

@@ -9,4 +9,5 @@ export * from './siteCopy.ts';
 export * from './sealed/index.ts';
 export * from './discoveries.ts';
 export * from './greatAtriumProgress.ts';
+export * from './apartmentProgress.ts';
 export * from './office/play.ts';

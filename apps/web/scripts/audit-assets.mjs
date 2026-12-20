@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import {
   ANNEX_CODEX_COLD_TARGET_BYTES,
+  APARTMENT_COLD_TARGET_BYTES,
   GREAT_ATRIUM_COLD_TARGET_BYTES,
   INITIAL_DOWNLOAD_BUDGET_BYTES,
   ROOM_ROUTE_BUDGET_BYTES,
@@ -547,6 +548,9 @@ function report({ entries, mediaRows, allowedSeen, mapUrls, mapFileCount, totalB
     }
     if (budgets.greatAtriumColdVisit) {
       console.log(`  Great Atrium cold route: ${budgets.greatAtriumColdVisit.gzipBytes} gzip across ${budgets.greatAtriumColdVisit.files.size} files; target ${formatBytes(GREAT_ATRIUM_COLD_TARGET_BYTES)}; must be below ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);
+    }
+    if (budgets.apartmentColdVisit) {
+      console.log(`  Apartment cold route: ${budgets.apartmentColdVisit.gzipBytes} gzip across ${budgets.apartmentColdVisit.files.size} files; target ${formatBytes(APARTMENT_COLD_TARGET_BYTES)}; limit ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);
     }
     for (const route of budgets.roomRoutes) {
       console.log(`  ${route.label} expanded lazy route: ${formatBytes(route.gzipBytes)} gzip across ${route.files.size} new files; target ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);

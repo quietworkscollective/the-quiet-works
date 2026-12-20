@@ -48,7 +48,7 @@ const L = (look: Look): Look => look;
 /** Keyed by door key: the open chambers, then the authored blank doors. */
 export const LOOKS: Readonly<Record<string, Look>> = {
   'certification-office': L({ roles: { frame: 'secondary', panel: 'primary', bar: 'secondary' }, signature: 'old-plaque-ghost' }),
-  apartment: L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', kick: 'secondary' }, signature: 'butterfly-keys', pot: 'fern' }),
+  apartment: L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', kick: 'secondary' }, signature: 'butterfly-keys' }),
   'tomorrow-engine': L({ roles: { frame: 'secondary', panel: 'primary', bar: 'secondary' }, signature: 'leather-grip' }),
   'great-atrium': L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', bar: 'secondary', kick: 'faded' }, signature: 'brass-kick-plates' }),
   'outline-room': L({ roles: { frame: 'secondary', panel: 'primary', bar: 'secondary' }, signature: 'enamel-repair-tab' }),

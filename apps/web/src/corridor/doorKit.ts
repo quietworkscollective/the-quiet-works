@@ -11,7 +11,7 @@
 /** The four silhouette families. Each chamber picks one. */
 export type DoorFamily = 'panelled-timber' | 'glazed-office' | 'steel-insertion' | 'ceremonial-double';
 
-export type Glazing = 'none' | 'wired' | 'frosted' | 'reeded' | 'clear' | 'porthole';
+export type Glazing = 'none' | 'wired' | 'frosted' | 'reeded' | 'clear' | 'porthole' | 'opaque';
 export type Handle = 'lever' | 'knob' | 'wheel' | 'ring-pull' | 'push-plate';
 
 export interface DoorSpec {
@@ -26,6 +26,10 @@ export interface DoorSpec {
   surround?: { width: number; height: number };
   /** One dominant material, one metal, one glazing treatment. */
   material: { primary: string; secondary?: string; metal: string; glazing: Glazing };
+  /** An independent fixed-light surface above the leaf. */
+  transomGlazing?: Glazing;
+  /** A retracting latch tongue, withdrawn during the handle turn before the leaf swings. */
+  latch?: { tongueTravel: number };
   handle: Handle;
   topper: 'transom' | 'lamp';
   /** Plaque text comes from the chamber registry; `code` is a small Mono department code. */
@@ -65,6 +69,8 @@ export interface DoorCharacter {
   /** Zero to three "tattoos", under 8% coverage together; no invented personal testimony. */
   marks: readonly { kind: 'stencil' | 'decal-residue' | 'carving' | 'stripe' | 'notice'; text?: string }[];
   motif: 'vertical-ribs' | 'round-aperture' | 'gridded-glazing' | 'inset-panels' | 'diagonal-bracing' | 'curved-joinery' | 'oval-panels';
+  /** Curved timber edge easing in metres for principal members and raised beads. */
+  joineryEasing?: { member: number; bead: number };
 }
 
 export const DOOR_GRAMMAR = {

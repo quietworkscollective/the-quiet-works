@@ -117,11 +117,14 @@ test.describe('corridor doors', () => {
     await expect.poll(() => officeDoor.evaluate((element) => element === document.activeElement)).toBe(true);
   });
 
-  test('the sealed Apartment door stays shut and the visitor stays in the corridor', async ({ page }) => {
-    await activateDoor(page, 'The Apartment', 'sealed');
+  test('the public Apartment door enters and its Leave control restores focus to the door', async ({ page }) => {
+    const apartmentDoor = door(page, 'The Apartment', 'open');
+    await activateDoor(page, 'The Apartment', 'open');
+    await expectSpine(page, 'chamber');
+    await expect(page).toHaveURL(/\/apartment$/);
+    await page.getByTestId('ap-room-control-leave').click();
     await expectSpine(page, 'corridor');
-    await expect(site(page)).toHaveAttribute('data-focus', 'apartment');
-    await expect(page).toHaveURL(/\/$/);
+    await expect(apartmentDoor).toBeFocused();
   });
 
   test('back from the Office returns to the corridor, facing its door', async ({ page }) => {
@@ -145,7 +148,7 @@ test.describe('corridor doors', () => {
   });
 
   test('context loss in the corridor falls back to the text corridor in the same place', async ({ page }) => {
-    await door(page, 'The Apartment', 'sealed').focus();
+    await door(page, 'The Apartment', 'open').focus();
     // Wait for a completed native frame; a valid view can have no door centre on screen.
     await expect(page.locator('.tqw-corridor-canvas canvas')).toHaveAttribute('data-world', 'ready', { timeout: sceneTimeout(30_000) });
     await page.evaluate(() => {

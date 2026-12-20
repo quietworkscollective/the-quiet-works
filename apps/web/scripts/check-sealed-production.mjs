@@ -30,6 +30,23 @@ function assertOpenStatus(text, room, surface) {
   assert.match(text, openDoor, `${surface} must invite visitors into ${room.title}`);
 }
 
+function partitionReleasedRooms(rooms) {
+  assert.ok(Array.isArray(rooms) && rooms.length > 0, 'Expected a non-empty production room registry');
+  const ids = new Set();
+  const sealedRooms = [];
+  const openRooms = [];
+  for (const room of rooms) {
+    assert.ok(room && typeof room.id === 'string', 'Every registry room must have an id');
+    assert.ok(!ids.has(room.id), `Duplicate room in production registry: ${room.id}`);
+    ids.add(room.id);
+    assert.ok(room.status === 'open' || room.status === 'sealed', `Unrecognized production status for ${room.id}`);
+    (room.status === 'open' ? openRooms : sealedRooms).push(room);
+  }
+  assert.equal(openRooms.length + sealedRooms.length, rooms.length, 'The open and sealed partitions must cover every registry room');
+  assert.equal(new Set([...openRooms, ...sealedRooms]).size, rooms.length, 'Every registry room must occur in exactly one release partition');
+  return { sealedRooms, openRooms };
+}
+
 function outputFiles(directory, relative = '') {
   const result = [];
   for (const entry of readdirSync(path.join(directory, relative), { withFileTypes: true })) {
@@ -79,9 +96,7 @@ function checkArtifactFiles(files) {
 
 function checkPublicationSurfaces() {
   const rooms = chambersForBuild(REPO_ROOT, DEVELOPMENT_BUILD);
-  const sealedRooms = rooms.filter((room) => room.status === 'sealed');
-  const openRooms = rooms.filter((room) => room.status === 'open');
-  assert.ok(sealedRooms.length > 0, 'Expected at least one room sealed by production release flags');
+  const { sealedRooms, openRooms } = partitionReleasedRooms(rooms);
 
   const llms = readOutput('llms.txt');
   const llmsFull = readOutput('llms-full.txt');

@@ -115,7 +115,7 @@ describe('public route discoverability', () => {
     expect(markdownForPath('/')).toContain(HERO_COPY.newRooms);
     const llms = readFileSync(new URL('../public/llms.txt', import.meta.url), 'utf8');
     const notice = llms.split('\n').find((line) => line.startsWith('New rooms available')) ?? '';
-    expect(notice).toBe('New rooms available: The Great Atrium, The Tomorrow Engine and The Exchange.');
+    expect(notice).toBe('New rooms available: The Apartment, The Great Atrium, The Tomorrow Engine and The Exchange.');
   });
 
   it('keeps agent-facing copy passive and limits its links to UNHELD and public GitHub', () => {
@@ -162,6 +162,20 @@ describe('route-specific discoverability (issue #22)', () => {
     expect(jsonLdForPath('/great-atrium')['@graph']).toEqual(expect.arrayContaining([
       expect.objectContaining({ '@type': 'CreativeWork', name: atrium.title, url: 'https://unheld.space/great-atrium' }),
       expect.objectContaining({ '@type': 'WebPage', url: 'https://unheld.space/great-atrium' }),
+    ]));
+  });
+
+  it('publishes the Apartment as an indexed route and includes its publication date', () => {
+    const apartment = CHAMBERS.find((room) => room.id === 'apartment')!;
+    expect(apartment.status).toBe('open');
+    expect(metadataForPath('/apartment').robots).toBe('index, follow');
+    expect(staticHtmlForPath('/apartment')).toContain(apartment.doorDescription);
+    expect(markdownForPath('/apartment')).toContain(apartment.doorDescription);
+    expect(sitemapForChambers(CHAMBERS)).toContain('https://unheld.space/apartment');
+    expect(sitemapForChambers(CHAMBERS)).toContain('<lastmod>2026-12-19</lastmod>');
+    expect(jsonLdForPath('/apartment')['@graph']).toEqual(expect.arrayContaining([
+      expect.objectContaining({ '@type': 'CreativeWork', name: apartment.title, url: 'https://unheld.space/apartment' }),
+      expect.objectContaining({ '@type': 'WebPage', url: 'https://unheld.space/apartment' }),
     ]));
   });
 

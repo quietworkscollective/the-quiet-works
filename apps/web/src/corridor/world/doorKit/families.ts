@@ -31,7 +31,8 @@ function frameOf(c: Ctx, leaf: number, family: keyof typeof LEAF_THICKNESS): Fra
 /** A pane of glass with a bead (a slim frame) around it, in the plane just inside the frame face. */
 function pane(c: Ctx, lb: Buckets, glazing: Glazing, x: readonly [number, number], y: readonly [number, number], z: number, bead: Bucket, beadStyle: Style, beadW = 0.016): void {
   const b = glassBucket(lb, glazing);
-  quad(b, [x[0], y[0], z], [x[1], y[0], z], [x[1], y[1], z], [x[0], y[1], z], undefined, [0, 0, 1]);
+  const paneStyle = glazing === 'opaque' ? { colour: c.tints.secondary } : undefined;
+  quad(b, [x[0], y[0], z], [x[1], y[0], z], [x[1], y[1], z], [x[0], y[1], z], paneStyle, [0, 0, 1]);
   if (c.lod !== 'near') return;
   const zr: readonly [number, number] = [z - 0.002, z + 0.011];
   span(bead, [x[0], x[1]], [y[0], y[0] + beadW], zr, 0.002, beadStyle);
@@ -56,7 +57,8 @@ export function buildPanelled(c: Ctx): void {
   const f = frameOf(c, 0, 'panelled-timber');
   const motif = c.spec.character?.motif;
   // Curved joinery is rounded all over: the members' edges are eased, not mitred.
-  const bv = bevelOf(c, motif === 'curved-joinery' ? 0.007 : 0.003);
+  const memberBevel = motif === 'curved-joinery' ? c.spec.character?.joineryEasing?.member ?? 0.007 : 0.003;
+  const bv = bevelOf(c, memberBevel);
   const stile = member(c, lb, 'stile', false);
   const rail = member(c, lb, 'rail', true);
   const kick = member(c, lb, 'kick', true);
