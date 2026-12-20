@@ -274,13 +274,15 @@ function fitDesktopTransmitterReveal(root: Object3D, rig: ApartmentRig, pose: Ap
 }
 
 function RigLights({ rig, tableBounceActive, transmitterRevealActive, compactViewport }: { readonly rig: ApartmentRig; readonly tableBounceActive: boolean; readonly transmitterRevealActive: boolean; readonly compactViewport: boolean }) {
-  const lightsRef = useRef<{ readonly rig: ApartmentRig; readonly compactViewport: boolean; readonly lights: ReturnType<typeof createApartmentRuntimeLights> } | null>(null);
-  let mounted = lightsRef.current;
-  if (!mounted || mounted.rig !== rig || mounted.compactViewport !== compactViewport) {
-    mounted = { rig, compactViewport, lights: createApartmentRuntimeLights(rig, tableBounceActive, transmitterRevealActive, compactViewport) };
-    lightsRef.current = mounted;
+  // Lights are rebuilt only for a new rig or viewport class, and start in the current frame's state.
+  const create = () => ({ rig, compactViewport, lights: createApartmentRuntimeLights(rig, tableBounceActive, transmitterRevealActive, compactViewport) });
+  const [mounted, setMounted] = useState(create);
+  let current = mounted;
+  if (mounted.rig !== rig || mounted.compactViewport !== compactViewport) {
+    current = create();
+    setMounted(current);
   }
-  const lights = mounted.lights;
+  const lights = current.lights;
   useLayoutEffect(() => {
     setApartmentTableBounceActive(lights, tableBounceActive);
     setApartmentTransmitterRevealActive(lights, transmitterRevealActive);

@@ -1,4 +1,4 @@
-import { Color, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PointLight, SpotLight, type Light } from 'three';
+import { Color, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PointLight, SpotLight, type Light, type Material } from 'three';
 import { APARTMENT_LOOK } from '../../../look/profiles.ts';
 import type { ApartmentLight, ApartmentRig } from './rig-types.ts';
 
@@ -18,20 +18,17 @@ export const APARTMENT_AMBIENCE: readonly [] = [];
 export function applyApartmentFloorLook(root: Object3D): void {
   root.getObjectByName('AP_Floor')?.traverse((node) => {
     if (!(node instanceof Mesh)) return;
-    const sourceMaterials = Array.isArray(node.material) ? node.material : [node.material];
-    const floorMaterials = sourceMaterials.map((sourceMaterial) => {
-      return new MeshBasicMaterial({
-        color: 0x000000,
-        side: sourceMaterial.side,
-        transparent: sourceMaterial.transparent,
-        opacity: sourceMaterial.opacity,
-        alphaTest: sourceMaterial.alphaTest,
-        depthTest: sourceMaterial.depthTest,
-        depthWrite: sourceMaterial.depthWrite,
-        toneMapped: false,
-      });
+    const floorMaterial = (sourceMaterial: Material) => new MeshBasicMaterial({
+      color: 0x000000,
+      side: sourceMaterial.side,
+      transparent: sourceMaterial.transparent,
+      opacity: sourceMaterial.opacity,
+      alphaTest: sourceMaterial.alphaTest,
+      depthTest: sourceMaterial.depthTest,
+      depthWrite: sourceMaterial.depthWrite,
+      toneMapped: false,
     });
-    node.material = Array.isArray(node.material) ? floorMaterials : floorMaterials[0]!;
+    node.material = Array.isArray(node.material) ? node.material.map(floorMaterial) : floorMaterial(node.material);
   });
 }
 

@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -49,7 +49,7 @@ jobs:
     name: browser (software GL) full-tier ${{ matrix.project }}
     needs: build
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -91,7 +91,7 @@ jobs:
     name: browser (software GL) core ${{ matrix.shard }}
     needs: build
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Informational rendering coverage reuses the authored and production artifacts.
     timeout-minutes: 45
     strategy:
@@ -157,7 +157,7 @@ jobs:
     name: browser (software GL) extended ${{ matrix.shard }}
     needs: build
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # These diagnostics run on every PR, keep their assertions and report all failures.
     # They are visible but are deliberately outside the required checks dependency set.
     timeout-minutes: 90
