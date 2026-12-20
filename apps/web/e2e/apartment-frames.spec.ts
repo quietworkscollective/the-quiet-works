@@ -66,6 +66,7 @@ async function captureMetrics(page: Page, testInfo: TestInfo, name: string, read
     type: 'png',
     clip: { x: bounds.x, y: clipY, width: bounds.width, height: bounds.y + bounds.height - clipY },
   });
+  const clipHeight = bounds.y + bounds.height - clipY;
   const image = decodePng(screenshot);
   let focus: { x: number; y: number; width: number; height: number } | undefined;
   if (readableParts.length) {
@@ -77,7 +78,14 @@ async function captureMetrics(page: Page, testInfo: TestInfo, name: string, read
       const top = Math.max(clipY, Math.min(...targets.map((target) => target.y)) - pad);
       const right = Math.min(bounds.x + bounds.width, Math.max(...targets.map((target) => target.x + target.width)) + pad);
       const bottom = Math.min(bounds.y + bounds.height, Math.max(...targets.map((target) => target.y + target.height)) + pad);
-      focus = { x: Math.floor(left - bounds.x), y: Math.floor(top - clipY), width: Math.ceil(right - left), height: Math.ceil(bottom - top) };
+      const pixelScaleX = image.width / bounds.width;
+      const pixelScaleY = image.height / clipHeight;
+      focus = {
+        x: Math.floor((left - bounds.x) * pixelScaleX),
+        y: Math.floor((top - clipY) * pixelScaleY),
+        width: Math.ceil((right - left) * pixelScaleX),
+        height: Math.ceil((bottom - top) * pixelScaleY),
+      };
       console.log(`${name} focus crop: ${JSON.stringify({ focus, targets })}`);
     }
   }

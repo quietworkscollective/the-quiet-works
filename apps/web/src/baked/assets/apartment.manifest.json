@@ -1,9 +1,9 @@
 {
   "version": 1,
   "space": "apartment",
-  "hash": "5c459e9caf68ea47c93fed617e3a58d56fe03561fa7ed7a61314ad2545555a40",
-  "materialHash": "3d021e2114cc68bf673786f839e6839fc78c0e14f2300700fdc9d6d2f0c7073d",
-  "baselineHash": "811fdb952ebe39a95ef557aad48112453b34112b71b6c43fa500d7875c3bde55",
+  "hash": "44696ffa7ed2205ce08c61729121613f37b12aa14bb90fe24f10fe76ecb8466d",
+  "materialHash": "df3f808ef5ab0f2ee838ba1741b7fadff96053872710d31da7593c81b73f0c3f",
+  "baselineHash": "cfeb4ac7d42902df5a9ca3e07e8c211f1dd532bb6b885f1341f5eceb03d30944",
   "meshes": [
     "00b0813c7a1df7ea8c8c0e130232cf4d53443215337c9ebeed2c9d1cb9c54d30",
     "042d95ce4a70467d071b7feeff7bbb1e8c2d97075c75fe37bdb938ab43fa04bf",
@@ -21,7 +21,6 @@
     "4f203c8c0a2c1e6fa7f6f7ec4482050d0e6e69073eb6eae8d9296a581b1c67a3",
     "4fbb86c8f96898707465e35550c439037bcd94efa1fbd6811ab8f877120f6c0b",
     "52c31d402ee6135a23cc143963a21083f714205c84319c033dc8faf41c88d51c",
-    "54e2eae7314634ef11e69bf9d46394862813f30b62cd27fccbd95bb0589fb994",
     "55c4e3a98a8d978508b99bc23fd5cc296521d37340279a1f3c5bbc0b2409ef41",
     "56790ea1ac133a5b92a662f2ea71db212df5c8ce2b12c60f480947542290e4c9",
     "58d6de41921e582039778e58e084a6fc20849992dac5ba1f6c0e13fcaffb3b1a",
@@ -39,8 +38,7 @@
     "9ff54460cf6b29b50ddea1bcb370b231ff2595af921181ea32a249ec0cb09b79",
     "a4a4fda51e3d1f58e0ae87a4dad0c26d3333db6077d1720fe77950764f5a783a",
     "b305832b168e126353efa9c0f445b8d32f8370fc64cd9442705d378c78c7d872",
-    "ba9842e7944788441fc582aed0310fe1bca631099de70ff5880991b80f377278",
-    "de1df9b96c8694ab204de08f411a86f08ccac30d556fb85ee8de8b19c4b685d0"
+    "ba9842e7944788441fc582aed0310fe1bca631099de70ff5880991b80f377278"
   ],
   "lazyMeshes": [],
   "lights": [
@@ -53,13 +51,13 @@
       ],
       "colour": [
         1,
-        0.73,
-        0.52
+        0.8056,
+        0.6544000000000001
       ],
-      "intensity": 0.4138028520389279,
+      "intensity": 0.4551831372428207,
       "distance": 0.7,
       "decay": 2,
-      "power": 5.2
+      "power": 5.720000000000001
     },
     {
       "type": "SpotLight",
@@ -94,8 +92,8 @@
       ],
       "colour": [
         1,
-        0.87,
-        0.72
+        0.9064,
+        0.7984
       ],
       "intensity": 0.20371832715762608,
       "distance": 0.9,
@@ -115,19 +113,19 @@
       "file": "apartment-0.webp",
       "width": 2048,
       "height": 2048,
-      "scale": 0.3986815810203552,
+      "scale": 0.18950149416923523,
       "encoding": "srgb-scale",
-      "bytes": 33476,
+      "bytes": 37630,
       "density": {
         "foreground": {
-          "min": 31.954149492297326,
-          "max": 32.03826416684735,
-          "area": 174.7438160083842,
+          "min": 31.954110060819524,
+          "max": 32.05677520825088,
+          "area": 135.63631410197698,
           "target": 32
         }
       }
     }
   ],
-  "sourceHash": "f4b722b25c198fbb265c0359ef648c19662fa632922fb7dea0b3bec84bf4011a",
+  "sourceHash": "8be051ccd959470104ad597fdf260dbd1b8c64d7055d5e257da21b31d749edd9",
   "runtimeModelHash": "ae2feacccbe45a52ef6a4e75d01daec64e1ffc95819a0bb0e01e9e53155e8250"
 }

@@ -8,13 +8,13 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import dracoDecoderUrl from 'three/addons/libs/draco/gltf/draco_decoder.js?url&inline';
 import { bytesFromDataUrl, createGlbLoader } from '../../../assets/gltf.ts';
 import { BakedSpace } from '../../../baked/BakedSpace.tsx';
-import { LookStack } from '../../../look/index.ts';
+import { LookStack, renderWithLook } from '../../../look/index.ts';
 import { objectLabel, type ApartmentState } from '../model.ts';
 import type { HitBinding, VerbId } from '../contract.ts';
 import { COPY } from '../copy.ts';
-import { APARTMENT_LOOK } from '../../../look/profiles.ts';
-import { APARTMENT_AMBIENCE, applyApartmentBulbLook, createApartmentRuntimeLights, setApartmentTableBounceActive } from './lighting.ts';
+import { APARTMENT_AMBIENCE, APARTMENT_RENDER_LOOK, applyApartmentBulbLook, applyApartmentFloorLook, createApartmentRuntimeLights, setApartmentTableBounceActive, setApartmentTransmitterRevealActive } from './lighting.ts';
 import { APARTMENT_TEST_CAMERA_MS, cameraPoseFor, easedCameraPose, fovForProjectedBounds, type ApartmentCameraPose, type ProjectedBounds } from './stage.ts';
+import { MOBILE_SHORT_SIDE } from '../../../look/tier.ts';
 import { applyApartmentPose, adoptApartmentAtlasCharts, bindApartmentAtlas, hitBindingForIntersection, prepareApartmentModel, projectApartmentAnchor, projectApartmentAnchorBounds, releaseApartmentModel, screenForWidth, type ApartmentBindPose } from './scene-model.ts';
 import { apartmentIdleAt, createApartmentPoseDirector } from './pose.ts';
 import type { ApartmentRig } from './rig-types.ts';
@@ -35,7 +35,8 @@ export interface ApartmentSceneProps {
   onError(): void;
 }
 
-const BACKGROUND = '#050403';
+const BACKGROUND = '#000000';
+const SETTLED_RENDER_FRAME_COUNT = 3;
 const dracoDecoderSource = new TextDecoder().decode(bytesFromDataUrl(dracoDecoderUrl));
 const RECESS_ANCHORS = ['A_RecessTL', 'A_RecessTR', 'A_RecessBL', 'A_RecessBR'] as const;
 const APARTMENT_RIGS = import.meta.glob<{ default: ApartmentRig }>('../rig.json', { eager: true });
@@ -272,9 +273,18 @@ function fitDesktopTransmitterReveal(root: Object3D, rig: ApartmentRig, pose: Ap
   return { ...pose, fov: camera.fov };
 }
 
-function RigLights({ rig, tableBounceActive }: { readonly rig: ApartmentRig; readonly tableBounceActive: boolean }) {
-  const lights = useMemo(() => createApartmentRuntimeLights(rig), [rig]);
-  useLayoutEffect(() => setApartmentTableBounceActive(lights, tableBounceActive), [lights, tableBounceActive]);
+function RigLights({ rig, tableBounceActive, transmitterRevealActive, compactViewport }: { readonly rig: ApartmentRig; readonly tableBounceActive: boolean; readonly transmitterRevealActive: boolean; readonly compactViewport: boolean }) {
+  const lightsRef = useRef<{ readonly rig: ApartmentRig; readonly compactViewport: boolean; readonly lights: ReturnType<typeof createApartmentRuntimeLights> } | null>(null);
+  let mounted = lightsRef.current;
+  if (!mounted || mounted.rig !== rig || mounted.compactViewport !== compactViewport) {
+    mounted = { rig, compactViewport, lights: createApartmentRuntimeLights(rig, tableBounceActive, transmitterRevealActive, compactViewport) };
+    lightsRef.current = mounted;
+  }
+  const lights = mounted.lights;
+  useLayoutEffect(() => {
+    setApartmentTableBounceActive(lights, tableBounceActive);
+    setApartmentTransmitterRevealActive(lights, transmitterRevealActive);
+  }, [lights, tableBounceActive, transmitterRevealActive]);
   return <>{lights.map((light) => <group key={light.name}>
     <primitive object={light} />
     {light.type === 'SpotLight' ? <primitive object={(light as import('three').SpotLight).target} /> : null}
@@ -346,6 +356,7 @@ function ApartmentMotion({
   const appliedFrame = useRef<string | null>(null);
   const elapsed = useRef(0);
   const materialLevels = useRef(new Map<MeshStandardMaterial, number>());
+  const settledRenderFrames = useRef(0);
   const stageRig = rig;
 
   useEffect(() => {
@@ -354,10 +365,14 @@ function ApartmentMotion({
   }, [sceneBand]);
 
   useLayoutEffect(() => {
+    settledRenderFrames.current = 0;
+    sceneBand?.current?.setAttribute('data-motion', 'settling');
     director.update(props.state.snapshot, props.state.feedback, performance.now(), props.reducedMotion);
-  }, [director, props.reducedMotion, props.state.feedback, props.state.snapshot]);
+  }, [director, props.reducedMotion, props.state.feedback, props.state.snapshot, sceneBand]);
 
   useLayoutEffect(() => {
+    settledRenderFrames.current = 0;
+    sceneBand?.current?.setAttribute('data-motion', 'settling');
     const feedback = props.state.feedback;
     const isNewFeedback = feedback !== null && feedback.serial !== handledSerial.current;
     const screen = screenForWidth(size.width);
@@ -377,13 +392,20 @@ function ApartmentMotion({
     if (feedback) handledSerial.current = feedback.serial;
     appliedFrame.current = props.state.frame;
     invalidate();
-  }, [camera, invalidate, props.reducedMotion, props.state.feedback, props.state.frame, props.state.station, props.state.yaw, root, size.height, size.width, stageRig]);
+  }, [camera, invalidate, props.reducedMotion, props.state.feedback, props.state.frame, props.state.station, props.state.yaw, root, sceneBand, size.height, size.width, stageRig]);
 
   useFrame((_state, delta) => {
     const now = performance.now();
     const sample = director.sample(now);
     const feedback = props.state.feedback;
-    sceneBand?.current?.setAttribute('data-motion', sample.moving && feedback?.serial === sample.serial ? feedback.motionRecipeId : 'false');
+    const moving = sample.moving && feedback?.serial === sample.serial;
+    if (moving) {
+      settledRenderFrames.current = 0;
+      sceneBand?.current?.setAttribute('data-motion', feedback.motionRecipeId);
+    } else if (settledRenderFrames.current < SETTLED_RENDER_FRAME_COUNT) {
+      settledRenderFrames.current += 1;
+      sceneBand?.current?.setAttribute('data-motion', 'settling');
+    }
     applyApartmentPose(root, rig, bind, sample.values);
     if (camera instanceof PerspectiveCamera) {
       const motion = cameraMotion.current;
@@ -425,6 +447,10 @@ function ApartmentMotion({
     pulse('AP_PhonePip', idle.phonePip);
   });
 
+  useFrame(() => {
+    if (settledRenderFrames.current >= SETTLED_RENDER_FRAME_COUNT) sceneBand?.current?.setAttribute('data-motion', 'false');
+  }, 1.2);
+
   const hit = (event: ThreeEvent<PointerEvent>) => {
     const target = hitBindingForIntersection(rig, event.intersections);
     if (!target) return null;
@@ -464,6 +490,22 @@ function DevBakeHooks() {
   return null;
 }
 
+function ApartmentRenderReadiness({ onReady }: { readonly onReady: () => void }) {
+  const { camera, gl, scene } = useThree();
+  const ready = useRef(false);
+  const completedFrames = useRef(0);
+  useFrame(() => {
+    renderWithLook(gl, scene, camera);
+    if (ready.current) return;
+    completedFrames.current += 1;
+    if (completedFrames.current >= 2) {
+      ready.current = true;
+      onReady();
+    }
+  }, 1.1);
+  return null;
+}
+
 function SceneBoundary({ children, onError }: { readonly children: ReactNode; onError(): void }) {
   return <Boundary onError={onError}>{children}</Boundary>;
 }
@@ -476,10 +518,12 @@ class Boundary extends Component<{ readonly children: ReactNode; onError(): void
 }
 
 export function ApartmentScene(props: ApartmentSceneProps) {
+  const compactViewport = useMemo(() => Math.min(window.innerWidth, window.innerHeight) < MOBILE_SHORT_SIDE, []);
   const rig = props.rigSource ?? bundledRig ?? null;
   const [root, setRoot] = useState<Object3D | null>(null);
   const [bind, setBind] = useState<ApartmentBindPose | null>(null);
   const [rendererReady, setRendererReady] = useState(false);
+  const [lookReady, setLookReady] = useState(false);
   const [bakeStatus, setBakeStatus] = useState<'pending' | 'baked' | 'fallback'>('pending');
   const readyCalled = useRef(false);
   const latest = useRef(props);
@@ -490,6 +534,7 @@ export function ApartmentScene(props: ApartmentSceneProps) {
   const measurementNode = useRef<HTMLOutputElement | null>(null);
   const modelUrl = props.modelUrl ?? bundledModelUrl;
   const onSceneError = props.onError;
+  const markLookReady = useCallback(() => setLookReady(true), []);
   useLayoutEffect(() => { latest.current = props; }, [props]);
 
   useEffect(() => {
@@ -509,6 +554,7 @@ export function ApartmentScene(props: ApartmentSceneProps) {
       await Promise.all([atlasPromise, printPromise]);
       if (controller.signal.aborted) { releaseApartmentModel(gltf.scene); releaseTextures(loadedTextures); lettering?.dispose(); return; }
       applyApartmentBulbLook(gltf.scene);
+      applyApartmentFloorLook(gltf.scene);
       setRoot(gltf.scene);
     }).catch(() => { if (!controller.signal.aborted) latest.current.onError(); }).finally(() => draco.dispose());
     return () => {
@@ -521,10 +567,10 @@ export function ApartmentScene(props: ApartmentSceneProps) {
   }, [modelUrl, onSceneError, rig]);
 
   useEffect(() => {
-    if (!rendererReady || !root || !rig || bakeStatus === 'pending' || readyCalled.current) return;
+    if (!rendererReady || !root || !rig || bakeStatus === 'pending' || !lookReady || readyCalled.current) return;
     readyCalled.current = true;
     latest.current.onReady();
-  }, [bakeStatus, rendererReady, rig, root]);
+  }, [bakeStatus, lookReady, rendererReady, rig, root]);
 
   useEffect(() => () => { contextCleanup.current?.(); contextCleanup.current = null; }, []);
 
@@ -575,17 +621,18 @@ export function ApartmentScene(props: ApartmentSceneProps) {
   const selectedBinding = bindings.find((binding) => binding.object === props.state.object);
   return <SceneBoundary onError={props.onError}>
     <div className="ap-canvas tqw-apartment-canvas" data-testid="ap-canvas" data-ready={root !== null}
-      data-frame-ready={rendererReady && root !== null && bakeStatus !== 'pending' ? 'true' : 'false'} data-bake-status={bakeStatus}
+      data-frame-ready={rendererReady && root !== null && bakeStatus !== 'pending' && lookReady ? 'true' : 'false'} data-bake-status={bakeStatus}
       onPointerDownCapture={gestureStart} onPointerMoveCapture={gestureMove} onPointerUpCapture={gestureUp}
       onPointerCancelCapture={gestureCancel} onClickCapture={suppressDragClick}>
-      <Canvas aria-hidden="true" frameloop="always" shadows dpr={[1, 1.5]} camera={{ position: [0, 1.6, 1], fov: 48, near: 0.1, far: 60 }} onCreated={onCanvasCreated}>
-        <RigLights rig={rig} tableBounceActive={props.state.station === 'table' && props.state.frame === 'table'} />
+      <Canvas aria-hidden="true" frameloop="always" shadows dpr={[1, 1.5]} gl={{ alpha: false }} camera={{ position: [0, 1.6, 1], fov: 48, near: 0.1, far: 60 }} onCreated={onCanvasCreated}>
+        <RigLights rig={rig} compactViewport={compactViewport} tableBounceActive={props.state.station === 'table' && props.state.frame === 'table'} transmitterRevealActive={props.state.frame === 'transmitter-reveal'} />
         {import.meta.env.DEV ? <DevBakeHooks /> : null}
         {root && bind ? <ApartmentMotion key={root.uuid} props={props} rig={rig} root={root} bind={bind}
           {...(props.sceneBand ? { sceneBand: props.sceneBand } : {})} /> : null}
         {root ? <ApartmentHitProjection props={props} rig={rig} root={root} nodes={hotspotNodes} callout={calloutNode} /> : null}
         {root && import.meta.env.DEV ? <ApartmentRecessMeasurement rig={rig} root={root} output={measurementNode} /> : null}
-        <LookStack profile={APARTMENT_LOOK} reducedMotion={props.reducedMotion} lamps={APARTMENT_AMBIENCE} />
+        <LookStack profile={APARTMENT_RENDER_LOOK} reducedMotion={props.reducedMotion} quality="lite" lamps={APARTMENT_AMBIENCE} />
+        <ApartmentRenderReadiness onReady={markLookReady} />
         {root ? <ApartmentLighting onReady={setBakeStatus} /> : null}
       </Canvas>
       {import.meta.env.DEV ? <output ref={measurementNode} data-testid="ap-test-measurements"

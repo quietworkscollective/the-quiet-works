@@ -148,7 +148,7 @@
   height: calc(100dvh - 224px);
   min-height: 320px;
   overflow: hidden;
-  background: #050403;
+  background: #000000;
   touch-action: none;
 }
 
@@ -189,7 +189,8 @@
   height: 100%;
 }
 
-.ap-canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+/* Keeps the near-black output restrained while preserving practical levels. */
+.ap-canvas canvas { display: block; width: 100%; height: 100%; filter: contrast(1.20) brightness(0.95); touch-action: none; }
 
 .ap-hotspots { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
 .ap-hotspot,
