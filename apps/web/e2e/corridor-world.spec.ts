@@ -90,7 +90,7 @@ test.describe('corridor world', () => {
     expect(await idle(), 'draw calls while idle in the corridor').toBe(0);
   });
 
-  test('a door answers the pointer: hover shows a pointer, a click focuses it, the floor does nothing', async ({ page, isMobile }) => {
+  test('a door answers the pointer: hover shows a pointer, a first click frames it, a second opens it, the floor does nothing', async ({ page, isMobile }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Enter The Quiet Works' }).click();
     await expectSpine(page, 'corridor');
@@ -141,6 +141,13 @@ test.describe('corridor world', () => {
     await expect.poll(cursor).toBe('pointer');
     await page.mouse.click(x, y);
     await expect(site(page)).toHaveAttribute('data-focus', 'apartment');
+    await expect(site(page)).toHaveAttribute('data-spine', 'corridor');
+    await expect.poll(() => page.locator('.tqw-corridor-canvas').evaluate((el) =>
+      performance.now() - Number((el as HTMLElement).dataset['poseTime']),
+    )).toBeGreaterThan(500);
+    const framedApartment = (await doorTargets(page))['apartment'];
+    expect(framedApartment, 'the focused Apartment door stays on screen for its opening click').toBeDefined();
+    await page.mouse.click(...framedApartment!);
     await expectSpine(page, 'chamber');
     await expect(page).toHaveURL(/\/apartment$/);
   });
