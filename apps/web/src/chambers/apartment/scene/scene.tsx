@@ -15,7 +15,7 @@ import { COPY } from '../copy.ts';
 import { APARTMENT_AMBIENCE, APARTMENT_RENDER_LOOK, applyApartmentBulbLook, applyApartmentFloorLook, createApartmentRuntimeLights, setApartmentTableBounceActive, setApartmentTransmitterRevealActive } from './lighting.ts';
 import { APARTMENT_TEST_CAMERA_MS, cameraPoseFor, easedCameraPose, fovForProjectedBounds, type ApartmentCameraPose, type ProjectedBounds } from './stage.ts';
 import { MOBILE_SHORT_SIDE } from '../../../look/tier.ts';
-import { applyApartmentPose, adoptApartmentAtlasCharts, bindApartmentAtlas, hitBindingForIntersection, prepareApartmentModel, projectApartmentAnchor, projectApartmentAnchorBounds, releaseApartmentModel, screenForWidth, type ApartmentBindPose } from './scene-model.ts';
+import { applyApartmentPose, adoptApartmentAtlasCharts, bindApartmentAtlas, hitBindingForIntersection, isUnobstructedTargetSurface, prepareApartmentModel, projectApartmentAnchor, projectApartmentAnchorBounds, releaseApartmentModel, screenForWidth, type ApartmentBindPose } from './scene-model.ts';
 import { apartmentIdleAt, createApartmentPoseDirector } from './pose.ts';
 import type { ApartmentRig } from './rig-types.ts';
 
@@ -39,6 +39,7 @@ const BACKGROUND = '#000000';
 const SETTLED_RENDER_FRAME_COUNT = 3;
 const dracoDecoderSource = new TextDecoder().decode(bytesFromDataUrl(dracoDecoderUrl));
 const RECESS_ANCHORS = ['A_RecessTL', 'A_RecessTR', 'A_RecessBL', 'A_RecessBR'] as const;
+const RECESS_SAMPLE_POINTS = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]] as const;
 const APARTMENT_RIGS = import.meta.glob<{ default: ApartmentRig }>('../rig.json', { eager: true });
 const APARTMENT_MODELS = import.meta.glob<string>('../assets/apartment-runtime.glb.gz', { eager: true, query: '?url&inline', import: 'default' });
 const APARTMENT_TEXTURES = import.meta.glob<string>('../assets/atlas-apartment-*.webp', { eager: true, query: '?url', import: 'default' });
@@ -318,12 +319,15 @@ function ApartmentRecessMeasurement({ rig, root, output }: {
     const recessBack = root.getObjectByName('AP_RecessBack');
     let unobstructed = false;
     if (inViewport && recessBack instanceof Mesh && bounds) {
-      const center = new Vector2(
-        ((bounds.left + bounds.right) / 2 / size.width) * 2 - 1,
-        1 - ((bounds.top + bounds.bottom) / 2 / size.height) * 2,
-      );
-      raycaster.setFromCamera(center, camera);
-      unobstructed = raycaster.intersectObject(root, true)[0]?.object === recessBack;
+      unobstructed = RECESS_SAMPLE_POINTS.every(([xFraction, yFraction]) => {
+        const point = new Vector2(
+          ((bounds.left + bounds.width * xFraction) / size.width) * 2 - 1,
+          1 - ((bounds.top + bounds.height * yFraction) / size.height) * 2,
+        );
+        raycaster.setFromCamera(point, camera);
+        const target = raycaster.intersectObject(recessBack, false)[0];
+        return target !== undefined && isUnobstructedTargetSurface(target.distance, raycaster.intersectObject(root, true));
+      });
     }
     const drawCalls = gl.info.render.calls;
     const triangles = gl.info.render.triangles;

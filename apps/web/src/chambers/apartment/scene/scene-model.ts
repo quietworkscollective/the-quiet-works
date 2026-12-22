@@ -98,6 +98,25 @@ function isDeclaredNonOccluding(node: Object3D): boolean {
   return false;
 }
 
+function isVisibleInTree(node: Object3D): boolean {
+  let current: Object3D | null = node;
+  while (current) {
+    if (!current.visible) return false;
+    current = current.parent;
+  }
+  return true;
+}
+
+export function isUnobstructedTargetSurface(
+  targetDistance: number,
+  intersections: readonly Intersection<Object3D>[],
+  tolerance = 0.00008,
+): boolean {
+  if (!Number.isFinite(targetDistance) || targetDistance < 0 || !Number.isFinite(tolerance) || tolerance < 0) return false;
+  const firstVisible = intersections.find((hit) => isVisibleInTree(hit.object));
+  return firstVisible !== undefined && Math.abs(firstVisible.distance - targetDistance) <= tolerance;
+}
+
 export function hitBindingForIntersection(rig: ApartmentRig, intersections: readonly Intersection<Object3D>[]): { readonly object: ObjectId; readonly part: HitPart } | null {
   for (const hit of intersections) {
     if (isDeclaredNonOccluding(hit.object)) continue;

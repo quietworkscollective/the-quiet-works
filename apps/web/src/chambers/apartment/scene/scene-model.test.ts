@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { initialApartmentState } from '../model.ts';
-import { adoptApartmentAtlasCharts, applyApartmentPose, hitBindingForIntersection, hitBindingForName, pointInCameraFrame, prepareApartmentModel, projectApartmentAnchor, projectApartmentAnchorBounds, readJointValue, resolveCameraFrame, screenForWidth } from './scene-model.ts';
+import { adoptApartmentAtlasCharts, applyApartmentPose, hitBindingForIntersection, hitBindingForName, isUnobstructedTargetSurface, pointInCameraFrame, prepareApartmentModel, projectApartmentAnchor, projectApartmentAnchorBounds, readJointValue, resolveCameraFrame, screenForWidth } from './scene-model.ts';
 import { fixtureRig } from './__fixtures__/rig.ts';
 import type { ApartmentRig } from './rig-types.ts';
 import type { Intersection } from 'three';
@@ -39,6 +39,24 @@ describe('Apartment model bindings', () => {
     nonOccluding.userData['apartmentNonOccluding'] = true;
     const visibleHits = [{ object: nonOccluding }, { object: flap }] as Intersection<Object3D>[];
     expect(hitBindingForIntersection(rig, visibleHits)).toEqual({ object: 'transmitter', part: 'flap' });
+  });
+
+  it('matches the visible baked surface while ignoring hidden source meshes', () => {
+    const hiddenSource = new Mesh(new PlaneGeometry(1, 1), new MeshStandardMaterial());
+    hiddenSource.visible = false;
+    const bakedTarget = new Mesh(new PlaneGeometry(1, 1), new MeshStandardMaterial());
+    const bakedHairline = new Mesh(new PlaneGeometry(1, 1), new MeshStandardMaterial());
+    const hits = (entries: readonly { object: Object3D; distance: number }[]) => entries as Intersection<Object3D>[];
+
+    expect(isUnobstructedTargetSurface(0.79069, hits([
+      { object: hiddenSource, distance: 0.79057 },
+      { object: bakedTarget, distance: 0.79065 },
+    ]))).toBe(true);
+    expect(isUnobstructedTargetSurface(0.79069, hits([
+      { object: hiddenSource, distance: 0.79057 },
+      { object: bakedHairline, distance: 0.79057 },
+      { object: bakedTarget, distance: 0.79069 },
+    ]))).toBe(false);
   });
 
   it('applies a hinge angle and millimetre contact displacement from saved rest transforms', () => {

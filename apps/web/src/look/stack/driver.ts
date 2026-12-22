@@ -152,7 +152,7 @@ export class LookDriver {
   }
 
   /** Draw one frame. Called from the renderer's loop and nowhere else. */
-  frame(scene: Scene, camera: Camera, deltaSeconds: number): void {
+  frame(scene: Scene, camera: Camera, deltaSeconds: number, grainSeed?: number): void {
     if (this.disposed) return;
     if (this.failed) {
       this.renderer.render(scene, camera);
@@ -165,7 +165,7 @@ export class LookDriver {
     try {
       this.syncSize();
       this.follow(scene, camera);
-      this.advance(deltaSeconds);
+      this.advance(deltaSeconds, grainSeed);
       renderer.toneMapping = NoToneMapping;
       renderer.toneMappingExposure = this.profile.exposure;
       info.autoReset = false;
@@ -357,10 +357,10 @@ export class LookDriver {
     }
   }
 
-  /** Move the frozen things on by one authorised frame: the grain's seed, the haze and dust drift. */
-  private advance(deltaSeconds: number): void {
+  /** Advance air drift by this frame's delta, with an optional scene-owned grain frame. */
+  private advance(deltaSeconds: number, grainSeed?: number): void {
     const { finish, profile } = this;
-    if (finish.grain) finish.grain.seed = (this.frames + 1) % 65536;
+    if (finish.grain) finish.grain.seed = grainSeed ?? (this.frames + 1) % 65536;
     if (!this.reducedMotion) this.drift += Math.min(Math.max(deltaSeconds, 0), MAX_DRIFT_STEP);
     const haze = profile.atmosphere.haze;
     finish.fog?.setHazeOffset(haze.drift * this.drift, 0, haze.drift * 0.6 * this.drift);

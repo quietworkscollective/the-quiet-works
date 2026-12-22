@@ -200,12 +200,13 @@ interface Travel {
  * leaves it. With reduced motion the same views are shown as cuts. Every drawn frame places the
  * camera, so a drag or a held key that only asks for a frame turns the view.
  */
-function CameraRig({ rig, view, reducedMotion, host, look }: {
+function CameraRig({ rig, view, reducedMotion, host, look, motionActive }: {
   readonly rig: AtriumRig;
   readonly view: AtriumView;
   readonly reducedMotion: boolean;
   readonly host: RefObject<HTMLDivElement | null>;
   readonly look: RefObject<LookControl>;
+  readonly motionActive: { current: boolean };
 }) {
   const { camera, invalidate, size } = useThree();
   const phone = size.width <= PHONE_FRAME_MAX_WIDTH;
@@ -235,6 +236,7 @@ function CameraRig({ rig, view, reducedMotion, host, look }: {
   useFrame((_, delta) => {
     const active = move.current;
     if (active) {
+      motionActive.current = true;
       const progress = active.ms > 0 ? Math.min(1, Math.max(0, (performance.now() - active.start) / active.ms)) : 1;
       shown.current = active.at(progress);
       if (progress >= 1) move.current = null;
@@ -243,7 +245,10 @@ function CameraRig({ rig, view, reducedMotion, host, look }: {
     const control = look.current;
     const settled = move.current === null;
     control.rest(id, settled, shown.current.fov, aspect);
-    if (control.step(delta)) invalidate();
+    if (control.step(delta)) {
+      motionActive.current = true;
+      invalidate();
+    }
     placeCamera(camera, shown.current, size.width, size.height, control.gaze);
     mark(host.current, {
       view: id,
@@ -399,7 +404,7 @@ function useSupportPath(root: Object3D | null, rig: AtriumRig, view: AtriumView)
 }
 
 /** Eases the set toward the room's truth and applies the pose on every drawn frame. */
-function SetMotion({ root, rig, bindPose, view, control, reducedMotion, host, strokes, support }: {
+function SetMotion({ root, rig, bindPose, view, control, reducedMotion, host, strokes, support, motionActive }: {
   readonly root: Object3D;
   readonly rig: AtriumRig;
   readonly bindPose: RefObject<AtriumBindPose | null>;
@@ -409,6 +414,7 @@ function SetMotion({ root, rig, bindPose, view, control, reducedMotion, host, st
   readonly host: RefObject<HTMLDivElement | null>;
   readonly strokes: readonly Stroke[];
   readonly support: SupportLine | null;
+  readonly motionActive: { current: boolean };
 }) {
   const invalidate = useThree((state) => state.invalidate);
   const director = useMemo(() => createSetDirector(routeGeometry(rig)), [rig]);
@@ -433,7 +439,10 @@ function SetMotion({ root, rig, bindPose, view, control, reducedMotion, host, st
     const { pose, moving } = director.sample(performance.now());
     apply.current(pose);
     mark(host.current, { motion: String(moving) });
-    if (moving) invalidate();
+    if (moving) {
+      motionActive.current = true;
+      invalidate();
+    }
   });
   return null;
 }
@@ -661,12 +670,13 @@ function keyBelongsToFocus(target: EventTarget | null): boolean {
     && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.closest('.ga-panel, [role="dialog"]') !== null);
 }
 
-function Pointer({ scene: props, root, strokes, host, look }: {
+function Pointer({ scene: props, root, strokes, host, look, motionActive }: {
   readonly scene: GreatAtriumSceneProps;
   readonly root: Object3D | null;
   readonly strokes: readonly Stroke[];
   readonly host: RefObject<HTMLDivElement | null>;
   readonly look: RefObject<LookControl>;
+  readonly motionActive: { current: boolean };
 }) {
   const { camera, gl, invalidate } = useThree();
   const [lit, setLit] = useState<string | null>(null);
@@ -693,6 +703,7 @@ function Pointer({ scene: props, root, strokes, host, look }: {
     onHit: (binding) => latest.current.props.onHit(binding),
     onLook: (dx, dy) => {
       look.current.drag(dx, dy);
+      motionActive.current = true;
       invalidate();
     },
   }), [camera, gl, host, invalidate, look]);
@@ -797,13 +808,14 @@ function AtriumLighting({ onSettled }: { onSettled(): void }) {
 }
 
 /** The set once the model is in: its strokes and support path in the scene, its motion and its pointer. */
-function RoomSet({ scene: props, rig, root, bindPose, host, look, onLit }: {
+function RoomSet({ scene: props, rig, root, bindPose, host, look, motionActive, onLit }: {
   readonly scene: GreatAtriumSceneProps;
   readonly rig: AtriumRig;
   readonly root: Object3D;
   readonly bindPose: RefObject<AtriumBindPose | null>;
   readonly host: RefObject<HTMLDivElement | null>;
   readonly look: RefObject<LookControl>;
+  readonly motionActive: { current: boolean };
   onLit(): void;
 }) {
   const strokes = useStrokes(rig, props.view, props.activeControl);
@@ -815,8 +827,9 @@ function RoomSet({ scene: props, rig, root, bindPose, host, look, onLit }: {
     <SetMotion
       root={root} rig={rig} bindPose={bindPose} view={props.view} control={props.activeControl ?? props.lastControl}
       reducedMotion={props.reducedMotion} host={host} strokes={strokes} support={support}
+      motionActive={motionActive}
     />
-    <Pointer scene={props} root={root} strokes={strokes} host={host} look={look} />
+    <Pointer scene={props} root={root} strokes={strokes} host={host} look={look} motionActive={motionActive} />
     <AtriumLighting onSettled={onLit} />
     <DevBakeHooks />
   </>;
@@ -837,6 +850,7 @@ export function GreatAtriumScene(props: GreatAtriumSceneProps) {
   const host = useRef<HTMLDivElement>(null);
   const [control] = useState(() => new LookControl(viewIdFor(props.view)));
   const look = useRef(control);
+  const motionActive = useRef(false);
   const [rendererReady, setRendererReady] = useState(false);
   const [lit, setLit] = useState(false);
   const markLit = useCallback(() => setLit(true), []);
@@ -923,9 +937,9 @@ export function GreatAtriumScene(props: GreatAtriumSceneProps) {
         >
           {rig ? <>
             <AtriumLights rig={rig} />
-            <CameraRig rig={rig} view={props.view} reducedMotion={props.reducedMotion} host={host} look={look} />
-            {root ? <RoomSet scene={props} rig={rig} root={root} bindPose={bindPose} host={host} look={look} onLit={markLit} /> : null}
-            <LookStack profile={ATRIUM_LOOK} reducedMotion={props.reducedMotion} lamps={ATRIUM_AMBIENCE} />
+            <CameraRig rig={rig} view={props.view} reducedMotion={props.reducedMotion} host={host} look={look} motionActive={motionActive} />
+            {root ? <RoomSet scene={props} rig={rig} root={root} bindPose={bindPose} host={host} look={look} motionActive={motionActive} onLit={markLit} /> : null}
+            <LookStack profile={ATRIUM_LOOK} reducedMotion={props.reducedMotion} lamps={ATRIUM_AMBIENCE} motionActive={motionActive} />
           </> : null}
         </Canvas>
       </div>

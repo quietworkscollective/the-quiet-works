@@ -2,8 +2,8 @@
   "version": 1,
   "space": "apartment",
   "hash": "44696ffa7ed2205ce08c61729121613f37b12aa14bb90fe24f10fe76ecb8466d",
-  "materialHash": "c30c331212e53ca9216f37dfacf47693fba6777b753974f9dcf5640725916b2e",
-  "baselineHash": "be66107f6fcee6f4c5cd707f22af51d66659bb7594278062872ba50aa3b6caf9",
+  "materialHash": "61cf8f3abfbbdb41469c39db06ed6695841f845c5f7042a5468b053c129521a0",
+  "baselineHash": "bea6a2e2eafb06effe64dacd7557b245e41c94238cf1f1b17e36cf8823c41018",
   "meshes": [
     "00b0813c7a1df7ea8c8c0e130232cf4d53443215337c9ebeed2c9d1cb9c54d30",
     "042d95ce4a70467d071b7feeff7bbb1e8c2d97075c75fe37bdb938ab43fa04bf",
@@ -126,6 +126,6 @@
       }
     }
   ],
-  "sourceHash": "c0a15a46ebd3f2f624e6cd03955c3a793c9097dc872e7ba77e2ccdc9ae8b65c3",
+  "sourceHash": "11c58fcdfdf74b34245fbafe531eedd0f80927a2bdbdbcb26295d1337cc3e539",
   "runtimeModelHash": "ae2feacccbe45a52ef6a4e75d01daec64e1ffc95819a0bb0e01e9e53155e8250"
 }
