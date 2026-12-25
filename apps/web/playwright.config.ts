@@ -7,9 +7,9 @@ import { existsSync } from 'node:fs';
  * macOS to exercise the real Metal renderer for local GPU verification.
  */
 const angle = process.env.TQW_E2E_ANGLE ?? 'swiftshader';
-// The browser workflow installs Playwright's pinned Chromium. Local runs use the installed,
-// self-updating Chrome; both channels keep Chromium's sandbox enabled below.
-const chromiumChannel = process.env.CI ? undefined : 'chrome';
+// GitHub Actions installs Playwright's pinned Chromium. Local runs, including the GPU attestation
+// (which sets CI=1), use the installed, self-updating Chrome; both keep Chromium's sandbox enabled below.
+const chromiumChannel = process.env.GITHUB_ACTIONS === 'true' ? undefined : 'chrome';
 const gpuArgs = angle === 'metal'
   ? ['--use-angle=metal', '--ignore-gpu-blocklist']
   : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];

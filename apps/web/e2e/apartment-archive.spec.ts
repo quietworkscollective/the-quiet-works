@@ -36,7 +36,8 @@ test.describe('Apartment Archive', () => {
     await selectObject(page, 'phone');
     await action(page, 'lift-phone').click();
     await expect(apartment(page).getByTestId('ap-reader')).toBeVisible();
-    expect(await orderedReaderIds(page)).toEqual(['ap-reader-phone-message', 'ap-reader-missed-call']);
+    // Each record opens independently; the reader lists them in order once both have opened.
+    await expect.poll(() => orderedReaderIds(page)).toEqual(['ap-reader-phone-message', 'ap-reader-missed-call']);
     await closeSheet(page);
 
     await selectObject(page, 'bill');
@@ -47,7 +48,8 @@ test.describe('Apartment Archive', () => {
     await selectObject(page, 'service-papers');
     await action(page, 'read-service-papers').click();
     await expect(apartment(page).getByTestId('ap-reader')).toBeVisible();
-    expect(await orderedReaderIds(page)).toEqual(['ap-reader-bent-house-key-note', 'ap-reader-apartment-service-card']);
+    // Each record opens independently; the reader lists them in order once both have opened.
+    await expect.poll(() => orderedReaderIds(page)).toEqual(['ap-reader-bent-house-key-note', 'ap-reader-apartment-service-card']);
     await expect(filing(page, 'bent-house-key-note')).toHaveCount(1);
     await expect(filing(page, 'apartment-service-card')).toHaveCount(1);
     await closeSheet(page);

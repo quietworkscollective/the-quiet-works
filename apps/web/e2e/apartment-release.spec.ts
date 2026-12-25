@@ -76,7 +76,7 @@ test.describe('Apartment release', () => {
     await expectLeaveVisible(page);
   });
 
-  test('production loads the lazy Apartment graph under CSP without fetching a standalone model or exposing probes', async ({ page, baseURL }, testInfo) => {
+  test('@production loads the lazy Apartment graph under CSP without fetching a standalone model or exposing probes', async ({ page, baseURL }, testInfo) => {
     const build = await servedBuild(page);
     test.skip(!build, 'the production artifact and manifest are required for the release graph check');
     const budget = measureAssetBudgets(build!.dist);

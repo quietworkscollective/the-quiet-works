@@ -123,13 +123,13 @@ export async function closeMenu(page: Page): Promise<void> {
   await expect(menu).toBeHidden();
 }
 
-/** Direct Office routes rest at the window until the visitor presses its explicit Enter control. */
+/** Text-mode Office routes do not capture the game window; 3D routes enter through the hero link. */
 export async function engageGameWindow(page: Page): Promise<void> {
-  const roomApp = app(page);
-  if ((await roomApp.count()) > 0 && (await roomApp.getAttribute('data-mode')) === 'text') return;
   const site = page.locator('.tqw-site');
+  await expect(site).toHaveAttribute('data-text', /^(true|false)$/);
+  if ((await site.getAttribute('data-text')) === 'true') return;
   if (await site.getAttribute('data-engaged') !== 'true') {
-    await page.getByRole('button', { name: 'Enter The Quiet Works' }).click();
+    await page.getByRole('link', { name: 'Enter The Quiet Works' }).click();
     await expect(site).toHaveAttribute('data-engaged', 'true');
   }
 }
