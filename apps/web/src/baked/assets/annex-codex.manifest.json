@@ -2,8 +2,8 @@
   "version": 1,
   "space": "annex-codex",
   "hash": "c4d8f46778f5d20f82c69bc465fae8e3eacb3b78f4384076a7ac865854aa89b8",
-  "materialHash": "246e584ec59706ee94d54c2a7cb8e1d4ca12fc0cbc3922b9179c42d5eab78237",
-  "baselineHash": "157ce7900d52f69496dc6c09560d7098264d6fb36c7485051556b9db7b5ccfeb",
+  "materialHash": "32e84a80c327fcaada97cbeecdf6cc680146c31d281168c1a426465e71be2ff6",
+  "baselineHash": "bc2a8279111b8faea0680ba19c03dc738fcfab20a9d30b71484f8c7c9680d463",
   "meshes": [
     "045e20a34005d8c9341f74355a10a984886a740349820ca5482bf91a68d638ab",
     "287dc3aaf89b08db610c120b887d2285402445df52c752782caf133906f06a9b",
@@ -173,9 +173,9 @@
       "file": "annex-codex-0.webp",
       "width": 1840,
       "height": 1840,
-      "scale": 8.443757057189941,
+      "scale": 8.44414234161377,
       "encoding": "srgb-scale",
-      "bytes": 136430,
+      "bytes": 136566,
       "density": {
         "foreground": {
           "min": 31.99826796239927,
@@ -186,6 +186,6 @@
       }
     }
   ],
-  "sourceHash": "4f003535e5e5207621443af9f691439bb3ca8c0242e26eeee6d9f41a0d7f0788",
-  "runtimeModelHash": "8571ef15fa1d6bc1202b37fe586adb5bd2a4301949b08b1db423fa71b78315e6"
+  "sourceHash": "0ecb1ed2b7d2b9e17786391cefd5b8831e74b8548b5d931b6d2e4a9b4dad7f74",
+  "runtimeModelHash": "350900c5fb7fac153c56a4efd796b09556566a2479321e8ac1cad97ac3258db0"
 }

@@ -29,7 +29,7 @@ export interface LookStackProps {
   readonly device?: LookDevice;
   readonly lamps?: readonly AtmosphereLamp[];
   /** A scene-owned flag, set when this draw advances visible motion. */
-  readonly motionActive?: { current: boolean } | undefined;
+  readonly motionRef?: { current: boolean } | undefined;
 }
 
 const NO_LAMPS: readonly AtmosphereLamp[] = [];
@@ -49,14 +49,14 @@ function deviceNow(): LookDevice {
   });
 }
 
-export function LookStack({ profile, reducedMotion, quality, device, lamps = NO_LAMPS, motionActive }: LookStackProps) {
+export function LookStack({ profile, reducedMotion, quality, device, lamps = NO_LAMPS, motionRef }: LookStackProps) {
   const gl = useThree((s) => s.gl);
   const detected = useMemo(() => chooseQuality(rendererName(gl.getContext())), [gl]);
   const [detectedDevice] = useState(deviceNow);
   const tier = chooseTier(quality ?? detected, device ?? detectedDevice);
   useLookEnvironment(profile, tier !== 'lite');
   if (tier === 'lite') return null;
-  return <ActiveStack tier={tier} profile={profile} reducedMotion={reducedMotion} lamps={lamps} motionActive={motionActive} />;
+  return <ActiveStack tier={tier} profile={profile} reducedMotion={reducedMotion} lamps={lamps} motionRef={motionRef} />;
 }
 
 interface ActiveProps {
@@ -64,10 +64,10 @@ interface ActiveProps {
   readonly profile: LookProfile;
   readonly reducedMotion: boolean;
   readonly lamps: readonly AtmosphereLamp[];
-  readonly motionActive?: { current: boolean } | undefined;
+  readonly motionRef?: { current: boolean } | undefined;
 }
 
-function ActiveStack({ tier, profile, reducedMotion, lamps, motionActive }: ActiveProps) {
+function ActiveStack({ tier, profile, reducedMotion, lamps, motionRef }: ActiveProps) {
   const gl = useThree((s) => s.gl);
   const get = useThree((s) => s.get);
   const invalidate = useThree((s) => s.invalidate);
@@ -126,14 +126,14 @@ function ActiveStack({ tier, profile, reducedMotion, lamps, motionActive }: Acti
 
   useFrame((state, delta) => {
     if (!owns.current) return;
-    const moving = motionActive?.current ?? false;
-    if (motionActive) {
+    const moving = motionRef?.current ?? false;
+    if (motionRef) {
       if (moving) motionFrame.current = (motionFrame.current + 1) % 65536;
-      motionActive.current = false;
+      motionRef.current = false;
     }
     const current = driver.current;
-    const frameDelta = motionActive && !moving ? 0 : delta;
-    const grainSeed = motionActive ? motionFrame.current : undefined;
+    const frameDelta = motionRef && !moving ? 0 : delta;
+    const grainSeed = motionRef ? motionFrame.current : undefined;
     if (current) current.frame(state.scene, state.camera, frameDelta, grainSeed);
     else state.gl.render(state.scene, state.camera);
   }, ready ? 1 : 0);
