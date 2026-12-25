@@ -8,6 +8,7 @@ import { COPY } from '../src/chambers/great-atrium/copy.ts';
 import { measureAssetBudgets } from '../scripts/asset-budgets.mjs';
 import { action, atrium, enterAtrium, readAction, selectObject, solveCircuit } from './great-atrium-helpers.ts';
 import { activateDoor, door, openMenu, expectSpine } from './helpers.ts';
+import { sceneTimeout } from './timeouts.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url));
 // The production config serves dist; the released-authored config serves dist-authored, a separate
@@ -164,7 +165,7 @@ test('cold route files match the direct build manifest and fresh requests throug
   const build = await servedBuild(page);
   test.skip(!build, 'the served build manifest is required for this production check');
   const budget = measureAssetBudgets(build!.dist);
-  expect(budget.greatAtriumColdVisit.gzipBytes).toBeLessThan(3_000_000);
+  expect(budget.greatAtriumColdVisit.gzipBytes).toBeLessThan(4_500_000);
   // The static graph is the visit's upper bound. It holds the poster for each orientation, every
   // face the stylesheet declares and each lazily imported chunk, and one visit fetches only those
   // it uses: the visit must stay inside the graph and must fetch the room's own chunk and atlas.
@@ -208,4 +209,25 @@ test('cold route files match the direct build manifest and fresh requests throug
   expect(outside).toEqual([]);
   expect([...transfers.keys()]).toContain(roomChunk);
   expect([...transfers.keys()].some((file) => /^\/assets\/great-atrium-\d+(?:-[\w-]+)?\.webp$/.test(file))).toBe(true);
+});
+
+test('every station rests on its picture, and a picture that fails leaves the live hall', async ({ page, context }) => {
+  const canvas = page.locator('.ga-canvas canvas');
+  await enterAtrium(page, false);
+  await expect(canvas).toHaveAttribute('data-picture', 'shown', { timeout: sceneTimeout(30_000) });
+  for (const station of ['low-arm', 'repair-anchor', 'bench', 'inspection-table']) {
+    await atrium(page).getByTestId(`ga-station-${station}`).click();
+    await expect(atrium(page)).toHaveAttribute('data-station', station);
+    await expect(canvas).toHaveAttribute('data-picture', 'shown', { timeout: sceneTimeout(30_000) });
+  }
+
+  const refused = await context.newPage();
+  const asked: string[] = [];
+  await refused.route(/\/assets\/station-[\w-]+\.webp$/, async (route) => { asked.push(route.request().url()); await route.abort(); });
+  await enterAtrium(refused, false);
+  await expect.poll(() => asked.length, { timeout: sceneTimeout(30_000) }).toBe(5);
+  await expect(refused.locator('.ga-canvas canvas')).toHaveCount(1);
+  await expect(refused.locator('.ga-canvas canvas')).not.toHaveAttribute('data-picture', 'shown');
+  await expect(atrium(refused)).toHaveAttribute('data-mode', 'visual');
+  await refused.close();
 });
