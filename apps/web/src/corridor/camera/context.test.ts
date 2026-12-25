@@ -133,6 +133,12 @@ describe('finding something', () => {
     }
   });
 
+  it('finds the Codex door at its own target and keeps authored blanks out of interaction context', () => {
+    const codex = list.filter((candidate) => candidate.target.kind === 'door' && candidate.target.id === 'codex-room');
+    expect(codex).toHaveLength(1);
+    expect(find(doorFrame('codex-room'), list)?.target).toEqual({ kind: 'door', id: 'codex-room' });
+  });
+
   it('finds nothing walking down the middle of the corridor, looking along it', () => {
     for (let z = -2; z > -18; z -= 0.5) expect(find({ x: 0, z, yawDeg: 0, pitchDeg: 0 }, list), `z ${z}`).toBeNull();
   });

@@ -1,9 +1,9 @@
 {
   "version": 1,
   "space": "great-atrium",
-  "hash": "41fd4a87574561b46f37cb871ea74c6bfe35e1606caefd1d97b97440ef437775",
-  "materialHash": "3cffe1140b958069846cccc852a35f8d8121a41cc2cea3a8932cc41c58787c32",
-  "baselineHash": "c1f468e937a060f3d48a5013a177d5412515e6a94c13495ddc0f997b6bdd3586",
+  "hash": "056da838a9ccd9fa6511c8f74ffeffe4566f4152451d94d30659efe253dee768",
+  "materialHash": "34ebdb4ba921d8eaa436a6038df274d82650b26c4e77aca1bb2359ea3274da42",
+  "baselineHash": "b3957f697877d56387d3ad3e6a28bf3fc339fb93d25113ac8c10312f4ce5c728",
   "meshes": [
     "09b235b39d10bfc3d1aabe1ac66e67a8ca7b5aa4b64bc31ea5e45bff2859d9fb",
     "0f63dddb02c30b3a8b0ace153f56147ba49c0632ed48f2603b26f625615b4e0e",
@@ -17,11 +17,11 @@
     "4c6d3a8d4b1892fb8d3275b92c9c08bf8c18791ad280cb363296e244401a3ce3",
     "4df3294c46554305b6b066fa3166f5cd3be95f9d3756bc6277df50a2508c3241",
     "5371159a76a05cca45a35ac13d3a057572f8f983451f9bc8393c6e66911c9381",
-    "54756912b6408c1aab74cc9d63bbba02ed5e66cdedcc26e0a0dd1d4d1d011c3f",
     "5b57feda2c8b26b7027d73147bed1c000e0dd5e5a5127c57ba17e6f1eb725067",
     "622b35ed4989f045db0fc2b7828a7d46dd2b61aaf131f0aadc67b3204e54ea96",
     "6cc7b5bc8d792ffe836002a55080d4ce20c773e48a9ab83ce7ec2797a36e5d2f",
     "6e96ec1f7c556eab0e0fe2d3d37d06ee35fa577289135bf765082a649b6cd1f7",
+    "801cb257dd4ab02ebf637d065aa20ef7803e7556b4d3bd91788e14d5eb7abb77",
     "82be0cbf671ade890abf8855e81e07fbb8162da909f6ccbed9e716d9c04d2fdd",
     "927f14b9f78bed39b370f2a23712ec15a628a254a63c24215dee8cb3e410bf5a",
     "a44948445edf403307f66b212183d8f7b70c073c0f3a5038c21cf87584d02f07",
@@ -187,19 +187,19 @@
       "file": "great-atrium-0.webp",
       "width": 2048,
       "height": 2048,
-      "scale": 10.110000610351562,
+      "scale": 8.35368537902832,
       "encoding": "srgb-scale",
-      "bytes": 81436,
+      "bytes": 98110,
       "density": {
         "foreground": {
-          "min": 31.997482458087287,
-          "max": 32.00223843063743,
-          "area": 908.4609171080532,
+          "min": 31.99467872266772,
+          "max": 32.00284782494008,
+          "area": 908.4609171080602,
           "target": 32
         }
       }
     }
   ],
-  "sourceHash": "68555ae06cf2b861f91d4d6929b3ea80a6828f03ce8c72fc8bd0c727e0573938",
-  "runtimeModelHash": "3c6448ff34a5f185f6197cadcac4dae2a4c9516a501490de993452832ddecc89"
+  "sourceHash": "8e3ade8ea028754be3a97a5186f3300cc7b5adafadcfc8bef1bc12a5d56a6c66",
+  "runtimeModelHash": "5275a4de56d04e29d14cf7e96ad96b09b3d3cc2a6ce7d5e14e768f17fe24834c"
 }

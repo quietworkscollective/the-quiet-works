@@ -1,0 +1,338 @@
+.cr-room,
+.cr-room * { box-sizing: border-box; }
+
+.cr-room {
+  --cr-ink: #F1E6D3;
+  --cr-muted: #CDBDA4;
+  --cr-line: #54442F;
+  --cr-edge: #8B7453;
+  --cr-brass: #C9A35F;
+  --cr-focus: #E3C283;
+  --cr-paper: #0F0C09;
+  --cr-panel: #18120D;
+  --cr-card: #231A12;
+  --cr-card-hot: #35281A;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--cr-paper);
+  color: var(--cr-ink);
+  font: 400 16px/1.25 var(--font-ui, "IBM Plex Sans", system-ui, sans-serif);
+  pointer-events: none;
+}
+
+.cr-room :is(p, h2, h3, h4, ul) { margin: 0; }
+
+.cr-sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+
+.cr-room button,
+.cr-top-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  border: 1px solid var(--cr-edge);
+  border-radius: 2px;
+  padding: 6px 10px;
+  background: var(--cr-card);
+  color: var(--cr-ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 20px;
+  text-align: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out;
+}
+
+.cr-room button:hover,
+.cr-top-controls button:hover { background: var(--cr-card-hot); }
+.cr-room button[aria-pressed="true"],
+.cr-room button[aria-expanded="true"],
+.cr-top-controls button[aria-expanded="true"] { border-color: var(--cr-brass); box-shadow: inset 0 0 0 1px var(--cr-brass); }
+.cr-room button:active,
+.cr-top-controls button:active,
+.cr-room button[data-contact="pressed"],
+.cr-top-controls button[data-contact="pressed"] { transform: translateY(2px); }
+/* The fitting itself is the visible target: the general button card must never cover it. */
+.cr-room button.cr-hotspot,
+.cr-room button.cr-hotspot:hover { border: 0; background: transparent; box-shadow: none; }
+.cr-room button.cr-hotspot:active,
+.cr-room button.cr-hotspot[data-contact="pressed"] { transform: translate(-50%, calc(-50% + 2px)); }
+.cr-room button:focus-visible,
+.cr-top-controls button:focus-visible { outline: 2px solid var(--cr-focus); outline-offset: 2px; position: relative; z-index: 20; }
+.cr-room button:disabled,
+.cr-top-controls button:disabled { cursor: default; opacity: 0.7; }
+
+.tqw-game__window:has(.cr-room) .tqw-game__leave,
+.tqw-game__window:has(.cr-room) .tqw-game__tool--return,
+.tqw-game__window:has(.cr-room) .tqw-game__mode,
+.tqw-game__window:has(.cr-room) .tqw-game__where { display: none; }
+
+.tqw-game__window:has(.cr-room) {
+  --cr-ink: #F1E6D3;
+  --cr-muted: #CDBDA4;
+  --cr-line: #54442F;
+  --cr-edge: #8B7453;
+  --cr-brass: #C9A35F;
+  --cr-focus: #E3C283;
+  --cr-paper: #0F0C09;
+  --cr-panel: #18120D;
+  --cr-card: #231A12;
+  --cr-card-hot: #35281A;
+}
+
+.tqw-game__window:has(.cr-room) .tqw-game__strip {
+  box-sizing: border-box;
+  height: calc(56px + env(safe-area-inset-top, 0px));
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: env(safe-area-inset-top, 0px) 8px 0;
+}
+
+.tqw-game__window:has(.cr-room) .tqw-game__tools {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+.tqw-game__window:has(.cr-room) .tqw-game__tools::-webkit-scrollbar { display: none; }
+.tqw-game__window:has(.cr-room) .tqw-game__room-tools { display: contents; }
+.tqw-game__window:has(.cr-room) .cr-top-controls {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  flex: 0 0 max-content;
+  width: max-content;
+  height: 44px;
+  gap: 8px;
+  pointer-events: auto;
+}
+.tqw-game__window:has(.cr-room) .cr-utility-scroll { width: 294px; flex: 0 0 294px; }
+.tqw-game__window:has(.cr-room) .cr-top-controls button { font: 500 16px/20px var(--font-ui, "IBM Plex Sans", system-ui, sans-serif); }
+.tqw-game__window:has(.cr-room) .tqw-game__tool--icon,
+.tqw-game__window:has(.cr-room) .tqw-game__tool--fullscreen,
+.tqw-game__window:has(.cr-room) .tqw-game__tool[aria-haspopup="dialog"] { flex: none; }
+
+.cr-top-controls {
+  --cr-ink: #F1E6D3;
+  --cr-muted: #CDBDA4;
+  --cr-line: #54442F;
+  --cr-edge: #8B7453;
+  --cr-brass: #C9A35F;
+  --cr-focus: #E3C283;
+  --cr-panel: #18120D;
+  --cr-card: #231A12;
+  --cr-card-hot: #35281A;
+  position: absolute;
+  z-index: 16;
+  inset: 8px 8px auto;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  height: 44px;
+  pointer-events: none;
+}
+.cr-top-controls > button,
+.cr-utility-scroll > button { height: 44px; flex: none; pointer-events: auto; }
+.cr-top-controls .cr-leave { width: 72px; padding-inline: 5px; }
+.cr-utility-scroll {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  pointer-events: none;
+}
+.cr-utility-scroll::-webkit-scrollbar { display: none; }
+.cr-utility-scroll button { pointer-events: auto; }
+.cr-utility-scroll button:nth-child(1) { width: 92px; }
+.cr-utility-scroll button:nth-child(2) { width: 60px; }
+.cr-utility-scroll button:nth-child(3) { width: 126px; }
+
+.cr-scene-band {
+  position: absolute;
+  inset: 0 0 196px;
+  height: calc(100% - 196px);
+  min-height: 320px;
+  overflow: hidden;
+  background: #050403;
+  pointer-events: auto;
+  touch-action: none;
+}
+.cr-scene-band:focus-visible { outline: 2px solid var(--cr-focus); outline-offset: -4px; }
+.cr-canvas,
+.cr-canvas > div,
+.cr-text-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cr-canvas canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.cr-hotspots { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.cr-hotspot {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.cr-room button.cr-hotspot:focus-visible { position: absolute; outline: 2px solid var(--cr-focus); outline-offset: 2px; }
+.cr-field { position: absolute; z-index: 2; display: block; pointer-events: none; }
+
+.cr-text-scene {
+  overflow: auto;
+  padding: 64px 16px 16px;
+  background: radial-gradient(ellipse at 46% 30%, #231a12 0, #0f0c09 70%);
+}
+.cr-text-scene h2 { margin-bottom: 10px; font-size: 20px; line-height: 26px; }
+.cr-diagram-lines,
+.cr-text-fittings,
+.cr-object-list { padding: 0; list-style: none; }
+.cr-diagram-lines { display: grid; gap: 5px; margin-bottom: 14px !important; color: var(--cr-muted); }
+.cr-text-fittings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+.cr-text-fittings li { position: relative; min-width: 0; }
+.cr-text-fittings button { width: 100%; min-height: 44px; justify-content: flex-start; text-align: left; }
+.cr-text-fittings button[data-contact="released"] { border-color: var(--cr-brass); }
+.cr-retry {
+  position: absolute;
+  z-index: 8;
+  top: 64px;
+  right: 12px;
+  pointer-events: auto;
+}
+
+.cr-dock {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(480px, 580px) minmax(180px, 1fr);
+  grid-template-rows: 40px 104px;
+  align-items: center;
+  gap: 8px 16px;
+  height: 196px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--cr-line);
+  background: var(--cr-panel);
+  pointer-events: auto;
+}
+.cr-caption { grid-column: 1; grid-row: 1; min-width: 0; color: var(--cr-ink); font-size: 16px; line-height: 20px; }
+.cr-caption [data-testid="cr-receipt"] { display: inline-block; margin-left: 6px; color: var(--cr-muted); }
+.cr-tray { grid-column: 2; grid-row: 1 / span 2; display: grid; grid-template-rows: 48px 48px; gap: 8px; min-width: 0; height: 104px; }
+.cr-action-row,
+.cr-stations { display: grid; min-width: 0; gap: 8px; }
+.cr-action-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cr-action-row:has(button:only-child) { grid-template-columns: 1fr; }
+.cr-stations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cr-action-row button,
+.cr-stations button { width: 100%; min-width: 0; min-height: 44px; padding-inline: 6px; }
+.cr-stations button { padding-inline: 4px; }
+.cr-maker-mark { grid-column: 3; grid-row: 1 / span 2; justify-self: end; max-width: 260px; color: var(--cr-muted); font-size: 16px; line-height: 20px; text-align: right; }
+.cr-filing-list { position: absolute; }
+.cr-selection,
+.cr-contact,
+.cr-print-equivalents { z-index: -1; }
+
+.cr-sheet {
+  position: absolute;
+  z-index: 14;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: min(480px, calc(100% - 160px));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 1px solid var(--cr-edge);
+  padding: 0;
+  background: var(--cr-panel);
+  color: var(--cr-ink);
+  pointer-events: auto;
+}
+.cr-sheet::backdrop { background: transparent; }
+.cr-sheet-header {
+  display: flex;
+  flex: 0 0 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 1px solid var(--cr-line);
+}
+.cr-sheet-header h2 { min-width: 0; font-size: 20px; line-height: 26px; }
+.cr-sheet-header button { width: 88px; min-width: 88px; height: 44px; }
+.cr-sheet-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 16px 24px; overscroll-behavior: contain; }
+.cr-object-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px; }
+.cr-object-list button,
+.cr-archive button { width: 100%; min-height: 44px; }
+.cr-hint-copy { max-width: 62ch; font-size: 18px; line-height: 1.5; }
+.cr-archive > p { margin-bottom: 12px !important; color: var(--cr-muted); }
+.cr-archive ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.cr-archive button { justify-content: flex-start; text-align: left; }
+.cr-reader { max-width: 72ch; margin: 0 auto; }
+.cr-reader article { padding-bottom: 18px; }
+.cr-reader h3 { margin-bottom: 10px; font: 500 22px/1.25 var(--font-serif, "Newsreader", Georgia, serif); }
+.cr-reader p { margin: 0 0 12px !important; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.cr-reader .cr-fiction-label { color: var(--cr-muted); font-size: 14px; font-style: italic; }
+.cr-reader [data-testid="cr-comparison"] { margin-top: 16px; border-top: 1px solid var(--cr-line); padding-top: 12px; }
+.cr-reader h4 { margin: 0 0 8px; color: var(--cr-brass); font-size: 16px; }
+
+.tqw-game--text .tqw-chamber-host .cr-room[data-text-mode="true"] {
+  position: relative;
+  inset: auto;
+  min-height: var(--tqw-vh, 100dvh);
+  overflow: hidden;
+  background: var(--cr-paper);
+  pointer-events: auto;
+}
+.tqw-game--text .tqw-chamber-host .cr-room[data-text-mode="true"] .cr-scene-band { height: calc(100% - 244px); min-height: 320px; }
+.tqw-game--text .tqw-chamber-host .cr-room[data-text-mode="true"] .cr-dock { height: 244px; }
+.tqw-game--text .tqw-chamber-host .cr-room[data-text-mode="true"] .cr-sheet { height: min(324px, calc(100% - 120px)); }
+
+@media (max-width: 600px) {
+  .cr-scene-band { inset: 0 0 244px; height: calc(100% - 244px); min-height: 320px; }
+  .cr-dock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 40px 104px 40px;
+    gap: 8px;
+    height: 244px;
+    padding: 4px 8px 40px;
+  }
+  .cr-caption { grid-column: 1; grid-row: 1; overflow: hidden; }
+  .cr-tray { grid-column: 1; grid-row: 2; grid-template-rows: 48px 48px; gap: 8px; width: 100%; height: 104px; }
+  .cr-maker-mark { grid-column: 1; grid-row: 3; justify-self: stretch; max-width: none; overflow: hidden; font-size: 16px; line-height: 20px; text-align: left; }
+  .cr-sheet { height: 324px; max-height: calc(100% - 120px); }
+  .cr-sheet-header { flex-basis: 56px; }
+  .cr-sheet-scroll { padding-inline: 16px; }
+  .tqw-game__window:has(.cr-room) .cr-top-controls { gap: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-room button,
+  .cr-top-controls button { transition: none; }
+}

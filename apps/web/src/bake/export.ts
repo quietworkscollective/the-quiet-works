@@ -1,4 +1,4 @@
-import { Mesh, MeshLambertMaterial, MeshStandardMaterial, Scene } from 'three';
+import { Mesh, MeshLambertMaterial, MeshStandardMaterial, Scene, type Object3D } from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { digest, isStatic, materialSignature, meshId, sourceGeometry, transformGeometry, type BakeManifest, type BakeMaterial } from '../baked/contract.ts';
 import { sceneLights } from '../baked/lights.ts';
@@ -23,6 +23,13 @@ export async function exportSpace(scene: Scene, space: BakeManifest['space'], so
       if (o.visible) occluders.push(o);
     }
   });
+  // A room with moving lit meshes supplies their node poses; each moving occluder is tagged with its node.
+  const movingHook = scene.userData['bakeMovingPoses'];
+  const moving = typeof movingHook === 'function' ? (movingHook as () => Record<string, unknown>)() : undefined;
+  const movingNode = (mesh: Mesh): string | undefined => {
+    for (let node: Object3D | null = mesh; node; node = node.parent) if (moving && node.name in moving) return node.name;
+    return undefined;
+  };
   const lights = sceneLights(scene, space, true);
   const staticLights = sceneLights(scene, space);
   // Clone the complete handover synchronously: later timer changes cannot mix poses.
@@ -30,6 +37,8 @@ export async function exportSpace(scene: Scene, space: BakeManifest['space'], so
     const copy = new Mesh(sourceGeometry(mesh), (bakeMaterial(mesh) as BakeMaterial).clone());
     copy.userData['bakeRole'] = occluders.includes(mesh) ? 'occluder' : 'receiver';
     copy.userData['bakeLazy'] = meshes.includes(mesh) && hasLazyBakeAncestor(mesh);
+    const node = occluders.includes(mesh) ? movingNode(mesh) : undefined;
+    if (node) copy.userData['bakeNode'] = node;
     copy.matrix.copy(mesh.matrixWorld);
     copy.matrixWorld.copy(mesh.matrixWorld);
     copy.matrixAutoUpdate = false;
@@ -61,7 +70,7 @@ export async function exportSpace(scene: Scene, space: BakeManifest['space'], so
       copy.matrix.identity(); copy.matrixWorld.identity();
     }
     const hash = await digest(JSON.stringify({ meshes: [...ids].sort(), lights: staticLights }));
-    const manifest: BakeManifest = { version: 1, space, hash, materialHash: await digest(reflectance.sort().join('\n')), baselineHash: await digest(JSON.stringify({ occluders: baseline.sort(), lights })), meshes: ids.sort(), lazyMeshes: lazyMeshes.sort(), lights, atlases: [] };
+    const manifest: BakeManifest = { version: 1, space, hash, materialHash: await digest(reflectance.sort().join('\n')), baselineHash: await digest(JSON.stringify({ occluders: baseline.sort(), lights })), meshes: ids.sort(), lazyMeshes: lazyMeshes.sort(), lights, atlases: [], ...(moving ? { movingPoses: moving } : {}) };
     const glb = await new GLTFExporter().parseAsync(exported, { binary: true, onlyVisible: true });
     if (!(glb instanceof ArrayBuffer)) throw new Error('Expected binary glTF');
     // Small chunks avoid overflowing the call stack on the corridor's merged geometry.

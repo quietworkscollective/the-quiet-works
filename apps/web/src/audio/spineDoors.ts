@@ -48,7 +48,7 @@ const FAMILY: Record<DoorFamily, FamilyFeel> = {
   'ceremonial-double': { metal: 0.5, bodyHz: 135, bodyDecay: 0.35, latchHz: 1500, latchWeight: 1.1, creak: 0.35, groan: 0.7, airWeight: 1.5 },
 };
 
-const GLASS: Record<Glazing, number> = { none: 0, opaque: 0, wired: 0.5, frosted: 0.4, reeded: 0.4, clear: 0.7, porthole: 0.3 };
+const GLASS: Record<Glazing, number> = { none: 0, opaque: 0, wired: 0.5, frosted: 0.4, reeded: 0.4, clear: 0.7, porthole: 0.3, smoked: 0.5 };
 
 /** A 2.2 m² leaf is the reference size; the Office door is 2.4 m². */
 const REFERENCE_AREA = 2.2;
@@ -69,7 +69,9 @@ export function doorFeel(spec: DoorSpec): DoorFeel {
     groan: Math.min(1, family.groan * (area / REFERENCE_AREA) ** 0.5),
     airHz: 650 * size,
     airWeight: family.airWeight * Math.min(1.6, (area / REFERENCE_AREA) ** 0.5),
-    glass: GLASS[spec.material.glazing],
+    glass: spec.leafGlazing
+      ? GLASS[spec.leafGlazing.treatment] * (spec.leafGlazing.width * spec.leafGlazing.height) / area
+      : GLASS[spec.material.glazing],
   };
 }
 
@@ -102,6 +104,7 @@ export const AIR: Record<ChamberId, AirProfile> = {
   exchange: { lowpass: 780, level: 0.85, hum: [[60, 0.35], [120, 0.2]], wet: 0.16 },
   apartment: { lowpass: 1100, level: 0.7, hum: [], wet: 0.04 },
   'tomorrow-engine': { lowpass: 700, level: 1, hum: [], wet: 0.2 },
+  'codex-room': { lowpass: 1350, level: 0.52, hum: [], wet: 0.06 },
   'great-atrium': { lowpass: 1500, level: 0.9, hum: [], wet: 0.6 },
   'outline-room': { lowpass: 1450, level: 0.62, hum: [], wet: 0.06 },
 };

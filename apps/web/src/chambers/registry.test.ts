@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { CHAMBER_MODULES, isChamberOpenInBuild, preloadChamber, VISIBLE_CHAMBERS } from './registry.ts';
 
 describe('chamber release flags', () => {
+  it('publishes the registered Codex Room in production', () => {
+    const codex = CHAMBER_MODULES['codex-room'];
+    expect(codex).toBeDefined();
+    if (!codex) return;
+
+    expect(codex.releaseOpen).toBe(true);
+    expect(isChamberOpenInBuild('codex-room', false)).toBe(true);
+    expect(VISIBLE_CHAMBERS.find((room) => room.id === 'codex-room')?.status).toBe('open');
+    expect(codex.load).toBeTypeOf('function');
+  });
+
   it('opens the Outline Room in development and production', async () => {
     expect(isChamberOpenInBuild('outline-room', true)).toBe(true);
     expect(isChamberOpenInBuild('outline-room', false)).toBe(true);

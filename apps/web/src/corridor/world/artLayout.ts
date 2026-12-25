@@ -31,31 +31,38 @@ export function quadUvs(rect: UvRect): readonly [Vec2, Vec2, Vec2, Vec2] {
 }
 
 /** Door plaques: 280 x 90 mm, drawn at 512 x 164 px each, stacked down one narrow atlas. */
-export const PLAQUE_ATLAS = { width: 512, height: 1024, slot: { w: 512, h: 164 }, capacity: 6 } as const;
+export const PLAQUE_ATLAS = { width: 512, height: 2048, slot: { w: 512, h: 164 }, capacity: 8 } as const;
 
 export interface PlaqueSpec {
   text: string;
+  subtitle?: string | undefined;
   code?: string | undefined;
 }
+
+const plaqueKey = (spec: PlaqueSpec): string => `${spec.text}\u0000${spec.subtitle ?? ''}\u0000${spec.code ?? ''}`;
 
 export class PlaqueLayout {
   private readonly slots: PlaqueSpec[] = [];
   constructor(plaques: readonly PlaqueSpec[]) {
     for (const p of plaques) {
-      if (!this.slots.some((s) => s.text === p.text)) this.slots.push(p);
+      if (!this.slots.some((s) => plaqueKey(s) === plaqueKey(p))) this.slots.push(p);
     }
     if (this.slots.length > PLAQUE_ATLAS.capacity) throw new Error(`more than ${PLAQUE_ATLAS.capacity} distinct plaques`);
   }
   get all(): readonly PlaqueSpec[] {
     return this.slots;
   }
-  rect(text: string): Rect {
-    const i = this.slots.findIndex((s) => s.text === text);
+  rect(plaque: string | PlaqueSpec, subtitle?: string): Rect {
+    const text = typeof plaque === 'string' ? plaque : plaque.text;
+    const sub = typeof plaque === 'string' ? subtitle : plaque.subtitle;
+    const i = this.slots.findIndex((s) => typeof plaque === 'string'
+      ? s.text === text && s.subtitle === sub
+      : plaqueKey(s) === plaqueKey(plaque));
     if (i < 0) throw new Error(`unregistered plaque: ${text}`);
     return { x: 0, y: i * PLAQUE_ATLAS.slot.h, w: PLAQUE_ATLAS.slot.w, h: PLAQUE_ATLAS.slot.h };
   }
-  uv(text: string): UvRect {
-    return uvRect(this.rect(text), PLAQUE_ATLAS.width, PLAQUE_ATLAS.height);
+  uv(plaque: string | PlaqueSpec, subtitle?: string): UvRect {
+    return uvRect(this.rect(plaque, subtitle), PLAQUE_ATLAS.width, PLAQUE_ATLAS.height);
   }
 }
 

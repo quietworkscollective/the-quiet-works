@@ -54,6 +54,28 @@ test('Agents is a standalone static page with only public submission links', { t
   expect(links.every((url) => url.hostname === 'github.com' || url.hostname === 'unheld.space')).toBe(true);
 });
 
+test('the Codex Room has an indexed static page, direct address and open door listing', { tag: '@fast' }, async ({ page, request }) => {
+  const codex = CHAMBERS.find((room) => room.id === 'codex-room');
+  expect(codex?.status).toBe('open');
+  if (!codex) throw new Error('The Codex Room is missing from the public catalogue.');
+
+  const response = await request.get('/codex-room/');
+  expect(response.ok()).toBe(true);
+  const html = await response.text();
+  const canonical = 'https://unheld.space/codex-room';
+  expect(html).toContain(`<link rel="canonical" data-route-canonical href="${canonical}" />`);
+  const fallback = html.match(/<main id="static-content"[^>]*>(.*?)<\/main>/s)?.[1] ?? '';
+  const ownContent = fallback.split('<nav aria-label="Doors">')[0] ?? '';
+  expect(ownContent).toContain('<h1>The Codex Room</h1>');
+  expect(ownContent).toContain(codex.doorDescription);
+  const ownDoor = fallback.match(/<li><a href="\/codex-room"[^>]*>.*?<\/li>/s)?.[0] ?? '';
+  expect(ownDoor).toContain('The Codex Room, open the door');
+
+  await page.goto('/codex-room?mode=text');
+  await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'codex-room');
+  await expect(page.getByTestId('cr-room')).toHaveAttribute('data-mode', 'text');
+});
+
 test('robot and language-model discovery files have usable content types and links', { tag: '@fast' }, async ({ request }) => {
   const robots = await request.get('/robots.txt');
   expect(robots.headers()['content-type']).toContain('text/plain');
@@ -149,7 +171,7 @@ test('text-only chamber fallbacks describe open rooms and keep sealed rooms to t
 
   await page.goto('/outline-room?mode=text');
   await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'outline-room');
-  await expect(page.locator('.annex-codex-room')).toBeVisible();
+  await expect(page.locator('.annex-codex')).toBeVisible();
   const reading = await browser.newPage({ javaScriptEnabled: false, viewport: page.viewportSize() });
   try {
     await reading.goto(new URL('/the-exchange/', page.url()).href);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLANK_DOORS, CHAMBER_SLOTS, CORRIDOR, LOBBY } from '../../layout.ts';
+import { bayCentreZ, BLANK_DOORS, CHAMBER_SLOTS, CORRIDOR, LOBBY } from '../../layout.ts';
 import { CHAMBER_MODULES } from '../../../chambers/registry.ts';
 import { HALL_TABLE, LOBBY_WINDOW } from '../architecture/lobbyPlan.ts';
 import { RADIATOR, RADIATOR_SLOTS } from '../fixtures.ts';
@@ -44,6 +44,8 @@ describe('corridor dressing placement', () => {
       ...CHAMBER_SLOTS.map((slot) => ({ key: slot.key, side: slot.side, z: slot.z, width: slot.chamber ? CHAMBER_MODULES[slot.chamber].door.width : 1 })),
       ...BLANK_DOORS.map((door) => ({ key: door.key, side: door.side, z: door.z, width: door.spec.width })),
     ];
+    const codex = doors.find((door) => door.key === 'codex-room');
+    expect(codex).toMatchObject({ key: 'codex-room', side: 'right', z: bayCentreZ(4), width: CHAMBER_MODULES['codex-room'].door.width });
     for (const plant of DECOR_LAYOUT.plants) {
       const [x, , z] = plant.position;
       for (const door of doors) {

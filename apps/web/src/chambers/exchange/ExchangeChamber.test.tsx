@@ -461,11 +461,15 @@ describe('Bell, readers and archive', () => {
     await open();
     toDeskTop();
     press('Read the rulebook');
-    const [summary, rule13] = await Promise.all([sealedLine('rulebook'), sealedLine('rule-13')]);
+    const visibleIds = ['rulebook', 'rule-13'] as const;
+    const [summary, rule13] = await Promise.all(visibleIds.map((id) => sealedLine(id)));
+    const unopenedId = Object.keys(EXCHANGE_TOKENS).find((id) => !visibleIds.includes(id as typeof visibleIds[number]));
+    if (unopenedId === undefined) throw new Error('Expected a separate sealed record for this check.');
+    const unopenedLine = await sealedLine(unopenedId as keyof typeof EXCHANGE_TOKENS);
     await waitFor(() => { expect(reader()?.textContent).toContain(rule13); });
     expect(reader()?.textContent).toContain(summary);
     expect(reader()?.querySelectorAll('ol li').length).toBe(13);
-    expect(reader()?.textContent).not.toContain('Fictional room text');
+    expect(reader()?.textContent).not.toContain(unopenedLine);
     expect(foundIds()).toContain('rule-13');
     expect(foundIds()).not.toContain('rule-14');
     expect(ack().textContent).toBe('Found: Operator’s rulebook');

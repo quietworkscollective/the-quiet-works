@@ -31,12 +31,18 @@ test('sealed rooms appear only by name and status in doors and clippings, never 
 
 test('imported sealed discoveries stay stored but never render across reload and forgetting', async ({ page }) => {
   await page.goto('/?mode=text');
-  const found = Object.fromEntries(rooms.map(room => [room.id, [room.id === 'apartment'
-    ? { id: 'missed-call', kind: 'memo' }
-    : { id: 'publication-test-paper', kind: 'memo' }]]));
+  // These open rooms accept only records that exist. The Apartment also stores the record's title.
+  const known: Readonly<Record<string, { id: string; kind: string; title?: string }>> = {
+    apartment: { id: 'missed-call', kind: 'memo', title: 'Missed call' },
+    'codex-room': { id: 'codex-room-binding-order', kind: 'memo' },
+  };
+  const found = Object.fromEntries(rooms.map(room => {
+    const record = known[room.id] ?? { id: 'publication-test-paper', kind: 'memo' };
+    return [room.id, [{ id: record.id, kind: record.kind }]];
+  }));
   const expectedFound = {
     ...found,
-    apartment: [{ id: 'missed-call', kind: 'memo', title: 'Missed call' }],
+    ...Object.fromEntries(Object.entries(known).map(([id, record]) => [id, [record]])),
   };
   const storedFindings = () => page.evaluate(() => {
     const stored = localStorage.getItem('unheld.v1');

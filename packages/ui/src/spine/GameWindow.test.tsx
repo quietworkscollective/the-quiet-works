@@ -203,6 +203,34 @@ describe('GameWindow: focus follows the state', () => {
     expect(document.activeElement).toBe(outside);
     outside.remove();
   });
+
+  it('does not steal restored corridor-door focus when engagement ends', () => {
+    const { view, props } = setup({ engaged: true, children: <button data-testid="corridor-door">Corridor door</button> });
+    const door = screen.getByTestId('corridor-door');
+    door.focus();
+    view.rerender(<GameWindow {...props} engaged={false} />);
+    expect(document.activeElement).toBe(door);
+  });
+
+  it('restores focus to the selected corridor door after a threshold exit', () => {
+    const props: Omit<GameWindowProps, 'children'> = {
+      progress: fakeProgress(1), engaged: true, location: 'The Quiet Works · Codex Room',
+      onEnter: vi.fn(), onLeave: vi.fn(), onOpenMenu: vi.fn(),
+    };
+    const children = (phase: 'threshold' | 'corridor') => <>
+      <div className="tqw-corridor-canvas" data-phase={phase} />
+      <nav className="tqw-doors"><button type="button" data-door="codex-room" aria-current="true">Codex Room</button></nav>
+    </>;
+    const tree = (phase: 'threshold' | 'corridor') => <div data-spine={phase}>
+      <GameWindow {...props} children={children(phase)} />
+    </div>;
+    const view = render(tree('threshold'));
+    const door = screen.getByRole('button', { name: 'Codex Room' });
+
+    view.rerender(tree('corridor'));
+
+    expect(document.activeElement).toBe(door);
+  });
 });
 
 describe('GameWindow: tools', () => {

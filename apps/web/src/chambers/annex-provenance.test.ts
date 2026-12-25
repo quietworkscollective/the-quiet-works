@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import exchange from './exchange/provenance.json';
 import outline from './annex-codex/provenance.json';
+import codex from './codex-room/provenance.json';
 
 /** Who made each Annex room: the founder's scoped exception allows a quiet, accurate makers' credit. */
 const makers = {
@@ -46,5 +47,27 @@ describe('Annex machine-made credits', () => {
     expect(exchange.credit).not.toContain('GPT');
     expect(JSON.stringify(exchange.creators)).not.toContain('Codex');
     expect(JSON.stringify(exchange.creators)).not.toContain('GPT');
+  });
+});
+
+describe('Codex Room provenance', () => {
+  it('keeps the short visible credit separate from the accessible statement', () => {
+    expect(codex).toEqual({
+      provenance: 'supervised agent',
+      maker: 'Claude / Anthropic and Codex / OpenAI',
+      date: '2026-12-19',
+      creators: [
+        { name: 'Claude / Anthropic', role: 'agent maker' },
+        { name: 'Codex / OpenAI', role: 'agent maker' },
+        { name: 'Asiri Dalugoda', role: 'supervisor' },
+      ],
+      humanGrantor: { name: 'Asiri Dalugoda', role: 'founder' },
+      licence: { name: 'CC BY 4.0', grantor: 'Asiri Dalugoda' },
+      review: { status: 'pending founder review' },
+      credit: 'Machine-made · Claude / Anthropic and Codex / OpenAI.',
+      statement: 'Machine-made · Claude / Anthropic and Codex / OpenAI, 2026-12-19. Supervised by Siri (Asiri) Dalugoda (founder); licensed under CC BY 4.0 by Asiri Dalugoda. Fictional work; no human testimony is represented.',
+    });
+    expect(codex.credit).not.toContain('CC BY 4.0');
+    expect(codex.credit).not.toBe(codex.statement);
   });
 });

@@ -32,10 +32,39 @@ const inOffice = () =>
   run([{ type: 'OPEN_DOOR', id: OPEN, via: 'door' }, { type: 'THRESHOLD_DONE' }], inCorridor()).state;
 
 describe('chamber registry', () => {
+  it('registers the Codex Room after Tomorrow and before the Atrium', () => {
+    expect(CHAMBERS.map((c) => c.id)).toEqual([
+      'certification-office',
+      'apartment',
+      'tomorrow-engine',
+      'codex-room',
+      'great-atrium',
+      'exchange',
+      'outline-room',
+    ]);
+    expect(chamberBySlug('codex-room')).toMatchObject({
+      id: 'codex-room',
+      slug: 'codex-room',
+      title: 'The Codex Room',
+      era: expect.any(String),
+      status: 'open',
+      side: 'right',
+      plaque: 'THE CODEX ROOM',
+      plaqueSubtitle: 'Dispatch register and amendments',
+      clipping: {
+        headline: 'AMENDMENTS KEPT IN WORKING ORDER',
+        dek: 'The Codex Room keeps the dispatch register and its amendments.',
+        dateline: 'Certification Office',
+      },
+      doorDescription: 'A narrow timber door has a plain brass lever and a shallow panel rubbed smooth beside it. The plaque sits at reading height. A dark glazed strip shows the lectern lamp’s shade inside. Turning the lever withdraws the latch and opens the door inward. No seal or key is needed.',
+      findings: { papers: 3, secrets: 0 },
+    });
+  });
+
   it('has unique ids and slugs, and both Annex rooms and the Office are open', () => {
     expect(new Set(CHAMBERS.map((c) => c.id)).size).toBe(CHAMBERS.length);
     expect(new Set(CHAMBERS.map((c) => c.slug)).size).toBe(CHAMBERS.length);
-    expect(CHAMBERS.filter((c) => c.status === 'open').map((c) => c.id)).toEqual([OPEN, 'apartment', 'tomorrow-engine', 'great-atrium', EXCHANGE, 'outline-room']);
+    expect(CHAMBERS.filter((c) => c.status === 'open').map((c) => c.id)).toEqual([OPEN, 'apartment', 'tomorrow-engine', 'codex-room', 'great-atrium', EXCHANGE, 'outline-room']);
     expect(chamberBySlug('certification-office')?.id).toBe(OPEN);
     expect(chamberBySlug('the-exchange')?.id).toBe(EXCHANGE);
     expect(chamberBySlug('nowhere')).toBeUndefined();

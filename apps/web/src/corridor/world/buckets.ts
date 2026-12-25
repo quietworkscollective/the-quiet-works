@@ -19,6 +19,7 @@ export type BucketKey =
   | 'wired'
   | 'frosted'
   | 'reeded'
+  | 'smoked'
   | 'rubber'
   | 'plaque'
   | 'numeral'
@@ -45,6 +46,7 @@ export const BUCKET_KEYS: readonly BucketKey[] = [
   'wired',
   'frosted',
   'reeded',
+  'smoked',
   'rubber',
   'plaque',
   'numeral',
@@ -60,7 +62,7 @@ export const BUCKET_KEYS: readonly BucketKey[] = [
 ];
 
 /** Buckets drawn with blending: their triangle order is not touched. */
-const BLENDED: ReadonlySet<BucketKey> = new Set<BucketKey>(['pane', 'glow', 'decal', 'wired', 'marks']);
+const BLENDED: ReadonlySet<BucketKey> = new Set<BucketKey>(['pane', 'glow', 'decal', 'wired', 'smoked', 'marks']);
 
 export type Buckets = Record<BucketKey, Bucket>;
 

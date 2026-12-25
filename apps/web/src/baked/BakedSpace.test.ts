@@ -100,3 +100,20 @@ it('loads Great Atrium bake assets through the chamber loader', async () => {
   expect(state.bind).toHaveBeenCalledWith(state.root.scene, assets, expect.any(Function), { allowLazyMissing: false });
   if (typeof cleanup === 'function') cleanup();
 });
+
+it('reports Codex Room bake failure without publishing an unlit ready state', async () => {
+  vi.stubGlobal('window', { location: { search: '' } });
+  vi.stubGlobal('location', { search: '' });
+  const error = new Error('synthetic missing Codex bake');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const loadAssets = vi.fn().mockRejectedValue(error);
+  const ready = vi.fn();
+  const failure = vi.fn();
+  BakedSpace({ space: 'codex-room', loadAssets, onReady: ready, onFailure: failure });
+  const cleanup = state.effect?.();
+  await vi.waitFor(() => expect(failure).toHaveBeenCalledWith(error));
+  expect(ready).not.toHaveBeenCalled();
+  expect(state.bind).not.toHaveBeenCalled();
+  if (typeof cleanup === 'function') cleanup();
+  log.mockRestore();
+});

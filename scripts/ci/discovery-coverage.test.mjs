@@ -22,8 +22,8 @@ test('required fast coverage selects readable pages, crawler checks and the no-J
     assert.ok(cases.some(entry => entry.project === project && entry.title === 'seven crawler user agents receive reading content and previews'));
   }
   const reading = cases.filter(entry => entry.project === 'reading-no-js' && entry.title.startsWith('without JavaScript:'));
-  assert.equal(reading.length, 12, 'all twelve public routes must run without JavaScript in required coverage');
-  assert.equal(cases.filter(entry => entry.project === 'desktop' && entry.title.startsWith('crawler HTML:')).length, 12, 'every built route needs its HTTP guard');
+  assert.equal(reading.length, 13, 'all thirteen public routes must run without JavaScript in required coverage');
+  assert.equal(cases.filter(entry => entry.project === 'desktop' && entry.title.startsWith('crawler HTML:')).length, 13, 'every built route needs its HTTP guard');
   const software = JSON.parse(execFileSync('pnpm', ['--filter', '@tqw/web', 'exec', 'playwright', 'test', '--grep-invert', '@extended', '--list', '--reporter=json'], {
     encoding: 'utf8', env: { ...process.env, TQW_E2E_ARTIFACT: '0' }, maxBuffer: 4_000_000,
   }));

@@ -48,6 +48,8 @@ describe('what a door sounds like', () => {
     expect(doorFeel(door('apartment')).glass).toBe(0);
     expect(doorFeel(door('certification-office')).glass).toBeGreaterThan(0); // wired
     expect(doorFeel(door('great-atrium')).glass).toBeGreaterThan(doorFeel(door('certification-office')).glass); // clear
+    const codex = door('codex-room');
+    expect(doorFeel(codex).glass).toBeCloseTo(0.5 * (0.09 * 0.43) / (codex.width * codex.height), 9);
   });
 
   it('reads the closure of a sealed door, and treats an unsaid closure as a bolt', () => {
@@ -72,7 +74,11 @@ describe('the air that comes through an open door', () => {
 
   it('carries the Office duct resonance at D2 and A2 and nobody else a hum', () => {
     expect(AIR['certification-office'].hum.map(([hz]) => hz)).toEqual([73.42, 110]);
-    for (const id of ['apartment', 'tomorrow-engine', 'great-atrium'] as const) expect(AIR[id].hum, id).toEqual([]);
+    for (const id of ['apartment', 'tomorrow-engine', 'codex-room', 'great-atrium'] as const) expect(AIR[id].hum, id).toEqual([]);
+  });
+
+  it('gives Codex quiet air without a mechanical resonance', () => {
+    expect(AIR['codex-room']).toEqual({ lowpass: 1350, level: 0.52, hum: [], wet: 0.06 });
   });
 
   it('keeps the Office air dry and the Atrium air large', () => {

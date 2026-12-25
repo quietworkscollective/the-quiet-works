@@ -34,7 +34,8 @@ export type SignatureId =
   | 'biscuit-tin'
   | 'fleurons'
   | 'finger-plate'
-  | 'enamel-repair-tab';
+  | 'enamel-repair-tab'
+  | 'rubbed-panel';
 
 export interface Look {
   roles: Partial<Record<Role, Hue>>;
@@ -50,6 +51,7 @@ export const LOOKS: Readonly<Record<string, Look>> = {
   'certification-office': L({ roles: { frame: 'secondary', panel: 'primary', bar: 'secondary' }, signature: 'old-plaque-ghost' }),
   apartment: L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', kick: 'secondary' }, signature: 'butterfly-keys' }),
   'tomorrow-engine': L({ roles: { frame: 'secondary', panel: 'primary', bar: 'secondary' }, signature: 'leather-grip' }),
+  'codex-room': L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', kick: 'primary' }, signature: 'rubbed-panel' }),
   'great-atrium': L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', bar: 'secondary', kick: 'faded' }, signature: 'brass-kick-plates' }),
   'outline-room': L({ roles: { frame: 'secondary', panel: 'primary', bar: 'secondary' }, signature: 'enamel-repair-tab' }),
   'blank-0L': L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', kick: 'fresh' }, signature: 'ghost-number' }),
@@ -57,7 +59,6 @@ export const LOOKS: Readonly<Record<string, Look>> = {
   'blank-1L': L({ roles: { frame: 'secondary', panel: 'primary', bar: 'secondary' }, signature: 'patch-plate' }),
   'blank-2R': L({ roles: { stile: 'secondary', rail: 'secondary', panel: 'primary', bead: 'primary', kick: 'secondary' }, signature: 'filled-outlines' }),
   'blank-3R': L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', kick: 'secondary' }, signature: 'fanlight' }),
-  'blank-4R': L({ roles: { frame: 'secondary', panel: 'primary', bar: 'secondary' }, signature: 'stout-pull' }),
   'blank-5L': L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bead: 'secondary', kick: 'faded' }, signature: 'biscuit-tin' }),
   'blank-7L': L({ roles: { stile: 'primary', rail: 'primary', panel: 'secondary', bead: 'primary', kick: 'primary' }, signature: 'fleurons' }),
   'blank-7R': L({ roles: { stile: 'primary', rail: 'primary', panel: 'primary', bar: 'secondary', bead: 'secondary' }, signature: 'finger-plate' }),
@@ -75,7 +76,7 @@ function specKeys(): Map<DoorSpec, string> {
   return map;
 }
 
-/** The authored key of a door spec, if it is one of the thirteen. */
+/** The authored key of a door spec, if it has a placed chamber or blank-door slot. */
 export function keyOfSpec(spec: DoorSpec): string | null {
   return specKeys().get(spec) ?? null;
 }

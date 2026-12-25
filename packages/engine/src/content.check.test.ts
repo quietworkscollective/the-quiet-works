@@ -9,7 +9,9 @@
  * prohibited mechanics). The numeric limits are the reviewed ones below; changing one is
  * an editorial decision, not a test fix.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { CODEX_ROOM_PRINT_SHA256, CODEX_ROOM_RECORD_SHA256 } from '../../../scripts/sealed-line-hashes.mjs';
 import type { SealedItem } from './sealed/types.ts';
 import { describe, expect, it } from 'vitest';
 import memoDialogSource from '../../ui/src/MemoDialog.tsx?raw';
@@ -150,6 +152,54 @@ function sealedItems(): readonly SealedItem[] {
 }
 
 const SEALED_ITEMS = sealedItems();
+
+const CODEX_ROOM_RECORD_IDS = [
+  'codex-room-accumulated-amendments',
+  'codex-room-binding-order',
+  'codex-room-corrected-duplicate',
+  'codex-room-duplicate-text',
+  'codex-room-index',
+  'codex-room-leaf-1972',
+  'codex-room-leaf-1974',
+  'codex-room-leaf-1976',
+  'codex-room-repaired-binding',
+] as const;
+const CODEX_ROOM_PRINT_KEYS = [
+  'duplicate', 'guardNote', 'indexBoard', 'insideCoverSchedule', 'leaf1', 'leaf2', 'leaf3', 'registerCover',
+] as const;
+
+function sealedTextHash(value: string): string {
+  const normalized = value.normalize('NFC').replace(/\s+/gu, ' ').trim().toLowerCase();
+  return createHash('sha256').update(normalized, 'utf8').digest('hex');
+}
+
+describe('Codex Room sealed-content hash contract', () => {
+  it('covers all nine bodies and the eight physical print projections without plaintext', () => {
+    expect(Object.keys(CODEX_ROOM_RECORD_SHA256).sort()).toEqual([...CODEX_ROOM_RECORD_IDS].sort());
+    expect(Object.keys(CODEX_ROOM_PRINT_SHA256).sort()).toEqual([...CODEX_ROOM_PRINT_KEYS].sort());
+    for (const record of Object.values(CODEX_ROOM_RECORD_SHA256)) {
+      for (const hash of [record.title, record.label, ...(record.from ? [record.from] : []), ...record.body, ...Object.values(record.fields)]) {
+        expect(hash).toMatch(/^[\da-f]{64}$/);
+      }
+    }
+    for (const hash of Object.values(CODEX_ROOM_PRINT_SHA256)) expect(hash).toMatch(/^[\da-f]{64}$/);
+  });
+
+  it('matches any Codex Room records supplied by the private sealing check', () => {
+    const records = SEALED_ITEMS.filter((item) => item.id.startsWith('codex-room-'));
+    if (records.length === 0) return;
+    expect(records.map((item) => item.id).sort()).toEqual([...CODEX_ROOM_RECORD_IDS].sort());
+    for (const item of records) {
+      const expected = CODEX_ROOM_RECORD_SHA256[item.id as keyof typeof CODEX_ROOM_RECORD_SHA256];
+      if (!expected) throw new Error(`Missing sealed-line hashes for ${item.id}.`);
+      expect(sealedTextHash(item.title ?? '')).toBe(expected.title);
+      expect(sealedTextHash(item.label ?? '')).toBe(expected.label);
+      if (expected.from) expect(sealedTextHash(item.from ?? '')).toBe(expected.from);
+      expect(item.body.map(sealedTextHash)).toEqual(expected.body);
+      expect(Object.fromEntries(Object.entries(item.fields ?? {}).map(([key, value]) => [key, sealedTextHash(value)]))).toEqual(expected.fields);
+    }
+  });
+});
 
 /**
  * A sealed memo is held to the rules of a public one: body length (MEMO_WORDS), a from line, a label
@@ -627,15 +677,18 @@ describe('no AI attribution in copy', () => {
   // AGENTS.md #11 (founder hard rule): no copy credits or names AI tools. Labelling a text as
   // fictional stays required (AGENTS.md #2); naming the tools that helped make the work does not.
   const attribution = /\b(Claude|Anthropic|ChatGPT|OpenAI|GPT-?\d|Codex|Copilot|Gemini)\b|\bAI[- ](assisted|generated|tools?)\b/i;
+  const attributionInCopy = (text: string): boolean => attribution.test(text.replace(/\b(?:The Codex Room|codex-room)\b/gi, ''));
 
   it('the pattern catches what it must', () => {
     expect(attribution.test('built with human direction and AI-assisted tools')).toBe(true);
     expect(attribution.test('Made with Claude')).toBe(true);
+    expect(attributionInCopy('The Codex Room keeps the dispatch register.')).toBe(false);
+    expect(attributionInCopy('Made with Codex')).toBe(true);
     expect(attribution.test('Fictional office correspondence.')).toBe(false);
   });
 
   it('no exported copy string credits or names an AI tool', () => {
-    const violations = ALL_COPY.filter(({ text }) => attribution.test(text)).map(
+    const violations = ALL_COPY.filter(({ text }) => attributionInCopy(text)).map(
       ({ path, text }) => `${path} carries AI attribution: ${JSON.stringify(text)}`,
     );
     expect(violations).toEqual([]);

@@ -1,25 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { APARTMENT_RECORDS, ARCHIVE_COPY, CHAMBERS, initialApartmentSnapshot, type ApartmentRecordId, type DiscoveryStore, type Finding } from '@tqw/engine';
+import { APARTMENT_RECORDS, ARCHIVE_COPY, CHAMBERS, CODEX_ROOM_RECORDS, codexRoomArchiveTitle, initialApartmentSnapshot, initialCodexRoomSnapshot, type ApartmentRecordId, type DiscoveryStore, type Finding } from '@tqw/engine';
 import { createMemoryDiscoveryStore } from './testHelpers.ts';
 import { Unlocks } from './Unlocks.tsx';
 import type { UnlocksProps } from './types.ts';
 
 const OFFICE = 'certification-office';
 const APARTMENT = 'apartment';
+const CODEX = 'codex-room';
 
 function recordApartment(store: DiscoveryStore, finding: Finding): Finding {
   const aliases: Readonly<Record<string, ApartmentRecordId>> = {
     'memo-1': 'missed-call', 'memo-2': 'unpaid-bill', 'memo-3': 'bent-house-key-note',
     'secret-1': 'saucer-inscription', 'secret-2': 'apartment-tin-packing',
   };
-  const byKind: Readonly<Record<Finding['kind'], ApartmentRecordId>> = {
-    memo: 'missed-call', secret: 'saucer-inscription', payoff: 'a-transmission-recorded',
-    line: 'phone-message', specimen: 'repair-patch',
-  };
-  const id = aliases[finding.id] ?? byKind[finding.kind];
-  const record = APARTMENT_RECORDS.find((item) => item.id === id)!;
+  const alias = aliases[finding.id];
+  const record = APARTMENT_RECORDS.find((item) => item.id === alias)
+    ?? APARTMENT_RECORDS.find((item) => item.kind === finding.kind)!;
+  const id = record.id;
   const previous = store.getRoomState(APARTMENT) ?? initialApartmentSnapshot();
   store.commitApartment({ ...previous, found: [...previous.found, id] }, store.getArchiveEpoch());
   return { id, kind: record.kind, title: record.title };
@@ -257,6 +256,23 @@ describe('Unlocks: found items only', () => {
     expect(section.querySelector('.tqw-archive__recognitions')).toBeNull();
     expect(section.querySelectorAll('.tqw-archive__room')).toHaveLength(0);
     expectNoUnfoundArchiveCopy(section);
+  });
+});
+
+describe('Unlocks: Codex authenticated title projection', () => {
+  it('projects the canonical record title from its ID and keeps display copy out of stored data', () => {
+    const store = createMemoryDiscoveryStore();
+    const previous = initialCodexRoomSnapshot();
+    const record = CODEX_ROOM_RECORDS.find(({ id }) => id === 'codex-room-index')!;
+    store.commitCodexRoom({ ...previous, found: [record.id] }, store.getArchiveEpoch());
+    const importedTitle = 'Imported room title';
+    const chambers = CHAMBERS.map((chamber) => chamber.id === CODEX ? { ...chamber, title: importedTitle } : chamber);
+    const { section } = setup({ chambers }, store);
+    const room = section.querySelector(`[data-room="${CODEX}"]`) as HTMLElement;
+    const expectedTitle = codexRoomArchiveTitle(record.id);
+    expect(within(room).getByRole('heading', { level: 4, name: expectedTitle })).toBeTruthy();
+    expect(store.exportText()).not.toContain(expectedTitle);
+    expect(store.exportText()).not.toContain(importedTitle);
   });
 });
 

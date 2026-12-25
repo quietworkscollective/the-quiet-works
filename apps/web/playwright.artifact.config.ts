@@ -10,6 +10,7 @@ if (!process.argv.includes('--list') && !existsSync(new URL('./dist-authored/ind
 }
 
 export default defineConfig({ ...production, projects: (production.projects ?? []).filter(project => project.name === 'desktop' || project.name === 'mobile'), webServer: [] }, {
+  grepInvert: /@production/,
   testIgnore: [],
   testMatch: ['**/full-tier.spec.ts', '**/office-budget.spec.ts'],
   use: { baseURL },

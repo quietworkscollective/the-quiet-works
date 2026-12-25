@@ -14,6 +14,7 @@ export const ROOM_ROUTE_BUDGET_BYTES = 3_000_000;
 export const ANNEX_CODEX_COLD_TARGET_BYTES = 2_820_000;
 export const GREAT_ATRIUM_COLD_TARGET_BYTES = 2_800_000;
 export const APARTMENT_COLD_TARGET_BYTES = 2_800_000;
+export const CODEX_ROOM_COLD_TARGET_BYTES = 2_800_000;
 export const ANNEX_CODEX_COLD_ALLOWANCES_BYTES = Object.freeze({
   roomChunkBytes: 820_000,
   bakeGeometryBytes: 600_000,
@@ -176,6 +177,44 @@ export function measureAssetBudgets(distDir) {
   }
   apartmentColdVisit.gzipBytes = [...apartmentColdVisit.files].reduce((sum, file) => sum + gzipSync(readFileSync(path.join(distDir, file))).byteLength, 0);
 
+  const codexRoomDocument = 'codex-room/index.html';
+  const codexRoomEntry = 'src/chambers/codex-room/index.ts';
+  const codexRoomBake = 'src/baked/assets/codex-room.ts';
+  const codexRoomColdVisit = { files: new Set(), gzipBytes: 0 };
+  if (statFile(path.join(distDir, codexRoomDocument))) {
+    const directCodexRoom = collectDocumentGraph(distDir, allFiles, codexRoomDocument, false);
+    for (const error of directCodexRoom.errors) missing.add(error);
+    for (const file of directCodexRoom.files) codexRoomColdVisit.files.add(file);
+  } else {
+    missing.add(`Codex Room cold route document is missing: ${codexRoomDocument}`);
+  }
+  // As for the Apartment, Vite inlines the runtime model, rig and geometry slices into two scripts.
+  const codexRoomEntryFiles = new Set();
+  const codexRoomBakeFiles = new Set();
+  addManifestGraph(buildManifest, codexRoomEntry, allFiles, codexRoomEntryFiles, missing, new Set(), 'codex-room');
+  addManifestGraph(buildManifest, codexRoomBake, allFiles, codexRoomBakeFiles, missing, new Set(), 'codex-room');
+  for (const file of [...codexRoomEntryFiles, ...codexRoomBakeFiles]) codexRoomColdVisit.files.add(file);
+  const codexRoomScript = buildManifest[codexRoomEntry]?.file;
+  const codexRoomSource = codexRoomScript && codexRoomEntryFiles.has(codexRoomScript) ? readScript(codexRoomScript) : '';
+  const codexRoomBakeScript = buildManifest[codexRoomBake]?.file;
+  const codexRoomBakeSource = codexRoomBakeScript && codexRoomBakeFiles.has(codexRoomBakeScript) ? readScript(codexRoomBakeScript) : '';
+  if (codexRoomEntryFiles.size === 0) missing.add('Codex Room cold route is missing its room entry dependency');
+  if (!codexRoomSource.includes(inlineGzip)) missing.add('Codex Room cold route is missing its inline runtime model dependency');
+  if (!(codexRoomSource.includes('modelNodes') && codexRoomSource.includes('movingAtlas'))) missing.add('Codex Room cold route is missing its rig dependency');
+  if (!codexRoomBakeSource) missing.add('Codex Room cold route is missing baked geometry');
+  if (!codexRoomBakeSource.includes(inlineGzip)) missing.add('Codex Room cold route is missing its required geometry slices');
+  for (const atlas of ['architecture', 'bench', 'fittings', 'textiles', 'working']) {
+    if (![...codexRoomEntryFiles].some(file => file.startsWith(`assets/codex-room-${atlas}-`) && file.endsWith('.webp'))) {
+      missing.add(`Codex Room cold route is missing its ${atlas} material atlas`);
+    }
+  }
+  for (const [index, label] of [[0, 'baked'], [1, 'pose']]) {
+    if (![...codexRoomBakeFiles].some(file => file.startsWith(`assets/codex-room-${index}-`) && file.endsWith('.webp'))) {
+      missing.add(`Codex Room cold route is missing its required ${label} illumination atlas`);
+    }
+  }
+  codexRoomColdVisit.gzipBytes = [...codexRoomColdVisit.files].reduce((sum, file) => sum + gzipSync(readFileSync(path.join(distDir, file))).byteLength, 0);
+
   let annexCodexColdVisit;
   const annexCodexDocument = 'outline-room/index.html';
   if (statFile(path.join(distDir, annexCodexDocument)) && buildManifest['src/chambers/annex-codex/index.ts']) {
@@ -230,6 +269,7 @@ export function measureAssetBudgets(distDir) {
     annexCodexColdVisit,
     greatAtriumColdVisit,
     apartmentColdVisit,
+    codexRoomColdVisit,
     initialRawBytes,
     initialGzipBytes,
     roomRoutes,
@@ -339,7 +379,7 @@ function collectDocumentGraph(distDir, allFiles, htmlFile, corridor) {
   return { files: initialFiles, errors: [...missing] };
 }
 
-export function budgetViolations({ initialGzipBytes, officeFirstVisit, annexCodexColdVisit, greatAtriumColdVisit, apartmentColdVisit, sharedMediaBytes, totalBytes, roomRoutes = [], errors = [] }) {
+export function budgetViolations({ initialGzipBytes, officeFirstVisit, annexCodexColdVisit, greatAtriumColdVisit, apartmentColdVisit, codexRoomColdVisit, sharedMediaBytes, totalBytes, roomRoutes = [], errors = [] }) {
   const violations = [...errors];
   if (initialGzipBytes > INITIAL_DOWNLOAD_BUDGET_BYTES) {
     violations.push(`first-visit download is ${formatBytes(initialGzipBytes)} gzip; limit ${formatBytes(INITIAL_DOWNLOAD_BUDGET_BYTES)}`);
@@ -355,6 +395,9 @@ export function budgetViolations({ initialGzipBytes, officeFirstVisit, annexCode
   }
   if (apartmentColdVisit?.gzipBytes > ROOM_ROUTE_BUDGET_BYTES) {
     violations.push(`Apartment cold route is ${apartmentColdVisit.gzipBytes} gzip; limit ${ROOM_ROUTE_BUDGET_BYTES}`);
+  }
+  if (codexRoomColdVisit?.gzipBytes > ROOM_ROUTE_BUDGET_BYTES) {
+    violations.push(`Codex Room cold route is ${codexRoomColdVisit.gzipBytes} gzip; limit ${ROOM_ROUTE_BUDGET_BYTES}`);
   }
   if (sharedMediaBytes > SHARED_MEDIA_BUDGET_BYTES) {
     violations.push(`shared gramophone records are ${formatBytes(sharedMediaBytes)} raw; limit ${formatBytes(SHARED_MEDIA_BUDGET_BYTES)}`);
@@ -374,7 +417,7 @@ export function budgetWarnings({ roomRoutes = [] }) {
     .map(route => `${route.label} expanded lazy route is ${formatBytes(route.gzipBytes)} gzip; target ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);
 }
 
-export function budgetTargets({ annexCodexColdVisit, greatAtriumColdVisit, apartmentColdVisit }) {
+export function budgetTargets({ annexCodexColdVisit, greatAtriumColdVisit, apartmentColdVisit, codexRoomColdVisit }) {
   const warnings = [];
   if (annexCodexColdVisit?.gzipBytes > ANNEX_CODEX_COLD_TARGET_BYTES) {
     warnings.push(`Outline cold route is ${annexCodexColdVisit.gzipBytes} B gzip; target ${ANNEX_CODEX_COLD_TARGET_BYTES} B`);
@@ -396,6 +439,9 @@ export function budgetTargets({ annexCodexColdVisit, greatAtriumColdVisit, apart
   }
   if (apartmentColdVisit?.gzipBytes > APARTMENT_COLD_TARGET_BYTES) {
     warnings.push(`Apartment cold route is ${apartmentColdVisit.gzipBytes} B gzip; target ${APARTMENT_COLD_TARGET_BYTES} B`);
+  }
+  if (codexRoomColdVisit?.gzipBytes > CODEX_ROOM_COLD_TARGET_BYTES) {
+    warnings.push(`Codex Room cold route is ${codexRoomColdVisit.gzipBytes} B gzip; target ${CODEX_ROOM_COLD_TARGET_BYTES} B`);
   }
   return warnings;
 }
@@ -434,11 +480,13 @@ function addManifestGraph(manifest, key, allFiles, files, missing, visiting, cha
   const bakeName = bakeNameForChamber(chamberDirectory);
   for (const imported of entry.dynamicImports ?? []) {
     if (firstOfficeFrame && OFFICE_DEFERRED_MODELS.has(imported)) continue;
-    const bakedModule = /^src\/baked\/assets\/(corridor|office|annex-codex|great-atrium|exchange|apartment|tomorrow-engine)\.ts$/.exec(imported);
+    const bakedModule = /^src\/baked\/assets\/(corridor|office|annex-codex|great-atrium|exchange|apartment|tomorrow-engine|codex-room)\.ts$/.exec(imported);
     if (bakedModule && bakedModule[1] !== bakeName) continue;
     const roomOwnedModule = !bakedModule && isRoomOwnedModule(imported, chamberDirectory);
     const selectedSharedAsset = ROOM_ASSET_IMPORTS.get(chamberDirectory)?.some(pattern => pattern.test(imported)) ?? false;
-    if (bakedModule?.[1] === bakeName || roomOwnedModule || selectedSharedAsset || imported === 'src/look/stack/driver.ts') {
+    const codexPrintBundle = chamberDirectory === 'codex-room'
+      && imported === '../../packages/engine/src/sealed/codex-room.sealed.json';
+    if (bakedModule?.[1] === bakeName || roomOwnedModule || selectedSharedAsset || codexPrintBundle || imported === 'src/look/stack/driver.ts') {
       addManifestGraph(manifest, imported, allFiles, files, missing, visiting, chamberDirectory, firstOfficeFrame);
     }
   }

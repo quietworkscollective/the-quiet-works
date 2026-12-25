@@ -204,6 +204,30 @@
       "attribution": "UNHELD baked scene lighting (indirect-light atlases), (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
     },
     {
+      "name": "Codex Room baked illumination atlas",
+      "pattern": "^codex-room-0-[\\w-]+\\.webp$",
+      "source": "in-repo",
+      "licence": "CC-BY-4.0",
+      "licenceFile": "../../LICENSES/CC-BY-4.0.txt",
+      "attribution": "UNHELD Codex Room baked scene lighting (direct and indirect illumination), (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
+    },
+    {
+      "name": "Codex Room material atlases",
+      "pattern": "^codex-room-(?:architecture|bench|fittings|textiles|working)-[\\w-]+\\.webp$",
+      "source": "in-repo",
+      "licence": "CC-BY-4.0",
+      "licenceFile": "../../LICENSES/CC-BY-4.0.txt",
+      "attribution": "UNHELD Codex Room material atlases, (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
+    },
+    {
+      "name": "Codex Room pose illumination atlases",
+      "pattern": "^codex-room-1-[\\w-]+\\.webp$",
+      "source": "in-repo",
+      "licence": "CC-BY-4.0",
+      "licenceFile": "../../LICENSES/CC-BY-4.0.txt",
+      "attribution": "UNHELD Codex Room pose illumination atlases, (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
+    },
+    {
       "name": "Great Atrium material atlases",
       "pattern": "^atlas-(?:fittings-base|fittings-orm|hall-base)-[\\w-]+\\.webp$",
       "source": "in-repo",

@@ -25,7 +25,7 @@ import { HANDLE_IRON } from './handles.ts';
  *   blank 1L               a bolted steel patch over a letterbox slot, rust running from one rivet
  *   blank 2R               the filled outlines of a lock plate and bell-pull, sanded flush
  *   blank 3R               a segmental fanlight over the pair (fanlight.ts)
- *   blank 4R               strap hinges and a stout bar pull
+ *   Codex Room             a shallow rubbed panel beside the brass lever
  *   blank 5L               a flattened biscuit tin nailed over a hole in the lower panel
  *   blank 7L               a brass fleuron at the centre of every oval
  *   blank 7R               a brass finger plate behind the lever
@@ -50,6 +50,15 @@ function oldPlaqueGhost(c: Ctx): void {
   for (const sx of [-1, 1] as const) for (const sy of [-1, 1] as const) {
     cellDecalOnLeaf(b, 'solid', [centre[0] + sx * (size[0] / 2 - 0.012), centre[1] + sy * (size[1] / 2 - 0.012)], [0.007, 0.007], z + 0.0004, [0.01, 0.01, 0.01]);
   }
+}
+
+/** A small, low-contrast polish beside the lever, where a hand has smoothed the raised panel. */
+function rubbedPanel(c: Ctx): void {
+  const [hx, hy] = handleOf(c);
+  const centre: readonly [number, number] = [hx - 0.11, hy + 0.14];
+  const size: readonly [number, number] = [0.15, 0.2];
+  const z = surfaceUnder(c, [centre[0] - size[0] / 2, centre[0] + size[0] / 2], [centre[1] - size[1] / 2, centre[1] + size[1] / 2]) + 0.0011;
+  cellDecalOnLeaf(nth(c.leaf, 0).marks, 'patch', centre, size, z, mixRgb(c.tints.primary, [0.7, 0.67, 0.61], 0.035));
 }
 
 /** A hairline crack in the lower panel with two bow-tie keys of darker timber let across it. */
@@ -246,6 +255,8 @@ export function buildSignature(c: Ctx): void {
       return fingerPlate(c);
     case 'enamel-repair-tab':
       return enamelRepairTab(c);
+    case 'rubbed-panel':
+      return rubbedPanel(c);
     default:
       // The leather grip is part of the handwheel (handles.ts), the fanlight part of the transom.
       return undefined;

@@ -14,7 +14,7 @@ import { drawTracked, FONTS, wrapLines } from './text.ts';
  * The words are the chamber registry's own clipping copy.
  */
 
-export const CLIPPING_ATLAS = { width: 1024, height: 1536, cell: 512 } as const;
+export const CLIPPING_ATLAS = { width: 1024, height: 2048, cell: 512 } as const;
 const VISIBLE_CHAMBERS = publicChambers(RELEASE_CHAMBERS, !import.meta.env.DEV);
 
 export const STOCKS = [
@@ -33,6 +33,14 @@ export function stockOf(index: number): (typeof STOCKS)[number] {
 export function clippingCell(index: number): { x: number; y: number; w: number; h: number } {
   const c = CLIPPING_ATLAS.cell;
   return { x: (index % 2) * c, y: Math.floor(index / 2) * c, w: c, h: c };
+}
+
+/** Render the approved dateline without inventing a notice number when it has one part. */
+export function clippingDatelineLines(dateline: string): string[] {
+  const [first, ...rest] = dateline.trim().split(' · ').filter(Boolean);
+  if (first === undefined) return [];
+  const firstLine = first.toUpperCase();
+  return rest.length > 0 ? [firstLine, rest.join(' · ').toUpperCase()] : [firstLine];
 }
 
 const INK = '#1f2224';
@@ -117,10 +125,14 @@ function drawClipping(ctx: CanvasRenderingContext2D, cell: { x: number; y: numbe
   const width = w - 2 * left;
   ctx.fillStyle = INK;
   ctx.textBaseline = 'alphabetic';
-  const [notice, department] = entry.clipping.dateline.split(' · ');
   ctx.font = `400 15px ${FONTS.mono}`;
-  drawTracked(ctx, (notice ?? '').toUpperCase(), left, 54, 1.5, 'left');
-  drawTracked(ctx, (department ?? '').toUpperCase(), left, 73, 1.5, 'left');
+  const datelineLines = clippingDatelineLines(entry.clipping.dateline);
+  if (datelineLines.length > 1) {
+    drawTracked(ctx, datelineLines[0] ?? '', left, 54, 1.5, 'left');
+    drawTracked(ctx, datelineLines[1] ?? '', left, 73, 1.5, 'left');
+  } else if (datelineLines[0]) {
+    drawTracked(ctx, datelineLines[0], left, 64, 1.5, 'left');
+  }
   ctx.fillRect(left, 84, width, 2.4);
   ctx.fillRect(left, 90, width, 0.9);
 

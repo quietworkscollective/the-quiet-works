@@ -3,7 +3,7 @@ import { BOARD, CHAMBERS } from '@tqw/engine';
 import { publicClipping } from './chamberCopy.ts';
 import { NoticeBoard } from './NoticeBoard.tsx';
 
-const PUBLIC_CHAMBERS = CHAMBERS.map((chamber) => chamber.id === 'outline-room'
+const PUBLIC_CHAMBERS = CHAMBERS.map((chamber) => chamber.id === 'outline-room' || chamber.id === 'codex-room'
   ? { ...chamber, status: 'sealed' as const }
   : chamber);
 
@@ -58,6 +58,18 @@ describe('NoticeBoard', () => {
       if (chamber.clipping.dek) expect(within(clipping).getByText(chamber.clipping.dek)).toBeTruthy();
       if (chamber.clipping.dateline) expect(within(clipping).getByText(chamber.clipping.dateline)).toBeTruthy();
     });
+  });
+
+  it('keeps the approved Codex clipping copy while its production entry stays sealed', () => {
+    setup();
+    const clippings = within(screen.getByRole('dialog')).getAllByRole('listitem');
+    const codexIndex = PUBLIC_CHAMBERS.findIndex((chamber) => chamber.id === 'codex-room');
+    const codex = clippings[codexIndex]!;
+    expect(codex?.getAttribute('data-status')).toBe('sealed');
+    expect(within(codex).getByRole('heading', { level: 3, name: 'AMENDMENTS KEPT IN WORKING ORDER' })).toBeTruthy();
+    expect(within(codex).getByText('The Codex Room keeps the dispatch register and its amendments.')).toBeTruthy();
+    expect(within(codex).getByText('Certification Office')).toBeTruthy();
+    expect(within(codex).queryByRole('button', { name: 'Go in: The Codex Room' })).toBeNull();
   });
 
   it('reduces production-sealed clippings to the room name and status', () => {

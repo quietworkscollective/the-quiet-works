@@ -1,6 +1,7 @@
 import { sceneLights } from './lights.ts';
 import { Float32BufferAttribute, LinearFilter, LinearSRGBColorSpace, SRGBColorSpace, Matrix4, Mesh, Texture, TextureLoader, type BufferGeometry, type Material, type Scene } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { bindMovingLight } from './moving.ts';
 import { assertFresh, digest, isStatic, meshId, sourceGeometry, transformGeometry, type BakeManifest, type BakeMaterial } from './contract.ts';
 
 export interface BakeAssets {
@@ -41,7 +42,10 @@ export async function bindBake(
   const allowLazyMissing = options.allowLazyMissing ?? false;
   const owned = new Set<BufferGeometry | Material | Texture>();
   const replacements: { original: Mesh; baked: Mesh; visible: boolean }[] = [];
+  let unbindMoving: (() => void) | undefined;
   const dispose = () => {
+    unbindMoving?.();
+    unbindMoving = undefined;
     for (const { original, baked, visible } of replacements) { baked.removeFromParent(); original.visible = visible; }
     replacements.length = 0;
     for (const resource of owned) resource.dispose();
@@ -116,6 +120,13 @@ export async function bindBake(
       textures.push(texture);
     }
     if (cancelled()) { dispose(); return { dispose }; }
+    const moving = assets.manifest.moving;
+    if (moving) {
+      const texture = textures[moving.atlas];
+      const meta = assets.manifest.atlases[moving.atlas];
+      if (!texture || !meta) throw new Error('Missing moving lightmap atlas');
+      unbindMoving = bindMovingLight(scene, moving, texture, meta.scale, owned);
+    }
     const seen = new Set<string>();
     const bakedIds = new Set<string>();
     for (const mesh of loaded) {
@@ -156,6 +167,8 @@ export async function bindBake(
       const baked = new Mesh(geometry, material);
       baked.matrix.copy(original.matrix);
       baked.matrixAutoUpdate = false;
+      baked.name = original.name;
+      baked.userData = { ...original.userData, bakeId: id };
       baked.renderOrder = original.renderOrder;
       replacements.push({ original, baked, visible: original.visible });
     }

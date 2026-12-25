@@ -2,11 +2,13 @@ import { CHAMBERS } from '@tqw/engine';
 import { describe, expect, it } from 'vitest';
 import { CHAMBER_MODULES } from '../../../chambers/registry.ts';
 import type { DoorSpec } from '../../doorKit.ts';
-import { BLANK_DOORS } from '../../layout.ts';
+import { BLANK_DOORS, REPEAT_DOOR_SPECS } from '../../layout.ts';
 import { PlaqueLayout } from '../artLayout.ts';
 import { BUCKET_KEYS, type Buckets } from '../buckets.ts';
 import { linear } from '../colour.ts';
 import { buildDoor } from './build.ts';
+import { createCtx } from './ctx.ts';
+import { buildTransom } from './families.ts';
 import { LEAF_GAP, planDoor } from './plan.ts';
 
 const specs = CHAMBERS.map((c) => ({ id: c.id, spec: CHAMBER_MODULES[c.id].door }));
@@ -108,6 +110,30 @@ describe('door geometry', () => {
       return secondary.every((channel, offset) => Math.abs((paint.col[vertex + offset] ?? 0) - channel) < 1e-6);
     });
     expect(hasOpaqueTransomVertex).toBe(true);
+  });
+
+  it('builds only the Codex narrow smoked pane and retains the diagonal repeat brace', () => {
+    const codex = specs.find((entry) => entry.id === 'codex-room')!.spec;
+    const built = build(codex, true);
+    const glass = built.leaves[0]!.body.smoked;
+    expect(glass.triangleCount).toBeGreaterThan(0);
+    expect(glass.bounds().max[0] - glass.bounds().min[0]).toBeCloseTo(0.09, 5);
+    expect(glass.bounds().max[1] - glass.bounds().min[1]).toBeCloseTo(0.43, 5);
+    expect(built.leaves[0]!.body.glass.triangleCount).toBe(0);
+    const bracedCtx = createCtx(planDoor(codex), 'near', plaques, 1);
+    const unbracedCtx = createCtx(planDoor(codex), 'near', plaques, 1);
+    unbracedCtx.spec = { ...unbracedCtx.spec };
+    delete unbracedCtx.spec.transomBracing;
+    buildTransom(bracedCtx);
+    buildTransom(unbracedCtx);
+    expect(bracedCtx.fixed.oak.triangleCount).toBeGreaterThan(unbracedCtx.fixed.oak.triangleCount);
+
+    const repeat = REPEAT_DOOR_SPECS['repeat-braced'];
+    expect(repeat.character?.motif).toBe('diagonal-bracing');
+    const braced = build(repeat);
+    const unbraced = { ...repeat, character: { ...repeat.character!, motif: 'round-aperture' as const } };
+    const plain = build(unbraced);
+    expect(total(braced.flat)).toBeGreaterThan(total(plain.flat));
   });
 
   it('animated doors split into a leaf per hinge, each with its own handle pivot at 1.0 m', () => {

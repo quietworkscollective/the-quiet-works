@@ -60,6 +60,11 @@ const roomInputs = {
     'apps/web/src/chambers/tomorrow-engine/assets/tomorrow-engine.glb',
     'apps/web/src/chambers/tomorrow-engine/assets/tomorrow-engine.glb.gz',
   ],
+  'codex-room': [
+    'apps/web/src/chambers/codex-room',
+    'scripts/blender/rooms/codex-room',
+    'apps/web/src/chambers/codex-room/assets/codex-room.glb.gz',
+  ],
 };
 const productionInput = name => /\.(?:[cm]?[jt]sx?|py|json|css|glb|gltf|bin|gz|png|jpe?g|webp|svg|avif|woff2?|ttf|otf)$/i.test(name) && !name.startsWith('.') && !/\.(test|spec|integration)\.[^.]+$/.test(name) && !['testUtils.ts', 'testSetup.ts', 'domStub.ts', 'README.md'].includes(name);
 async function collect(root, directory, excluded = new Set()) {
@@ -101,11 +106,13 @@ export async function sourceInputs(root, space) {
   for (const input of roomInputs[space]) {
     if ((space === 'annex-codex' && input === 'apps/web/src/chambers/annex-codex')
       || (space === 'great-atrium' && input === 'apps/web/src/chambers/great-atrium')
-      || (space === 'apartment' && input === 'apps/web/src/chambers/apartment')) {
+      || (space === 'apartment' && input === 'apps/web/src/chambers/apartment')
+      || (space === 'codex-room' && input === 'apps/web/src/chambers/codex-room')) {
       const excludedRoomOutputs = new Set([
         'apps/web/src/chambers/annex-codex/assets/outline-room-runtime.glb.gz',
         'apps/web/src/chambers/great-atrium/assets/great-atrium-runtime.glb.gz',
         'apps/web/src/chambers/apartment/assets/apartment-runtime.glb.gz',
+        'apps/web/src/chambers/codex-room/assets/codex-room-runtime.glb.gz',
         'apps/web/src/chambers/annex-codex/assets/DRACO-APACHE-2.0.txt',
       ]);
       files.push(...await collect(root, input, excludedRoomOutputs));

@@ -114,6 +114,21 @@ test('room source lists exclude generated files and detect added modules', async
     'scripts/blender/rooms/tomorrow-engine/run.ts',
     'apps/web/node_modules/@fontsource/test/latin.css',
     'apps/web/node_modules/@fontsource/test/files/sign.woff2',
+    'apps/web/src/chambers/codex-room/door.ts',
+    'apps/web/src/chambers/codex-room/contract.ts',
+    'apps/web/src/chambers/codex-room/rig.json',
+    'apps/web/src/chambers/codex-room/assets/codex-room.glb.gz',
+    'apps/web/src/chambers/codex-room/assets/codex-room-runtime.glb.gz',
+    'apps/web/src/chambers/codex-room/assets/codex-room-architecture.webp',
+    'apps/web/src/chambers/codex-room/assets/codex-room-bench.webp',
+    'apps/web/src/chambers/codex-room/assets/codex-room-working.webp',
+    'apps/web/src/chambers/codex-room/assets/codex-room-textiles.webp',
+    'apps/web/src/chambers/codex-room/assets/codex-room-fittings.webp',
+    'apps/web/src/chambers/codex-room/scene/rig-types.ts',
+    'scripts/blender/rooms/codex-room/build.py',
+    'scripts/blender/rooms/codex-room/bake.py',
+    'scripts/blender/rooms/codex-room/lettering.py',
+    'scripts/blender/rooms/codex-room/README.md',
   ];
   const put = async (file, value = 'authored') => {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
@@ -131,7 +146,8 @@ test('room source lists exclude generated files and detect added modules', async
     const exchange = await sourceInputs(root, 'exchange');
     const apartment = await sourceInputs(root, 'apartment');
     const tomorrow = await sourceInputs(root, 'tomorrow-engine');
-    for (const [space, input] of [['corridor', before], ['office', office], ['annex-codex', annexCodex], ['great-atrium', greatAtrium], ['exchange', exchange], ['apartment', apartment], ['tomorrow-engine', tomorrow]]) {
+    const codex = await sourceInputs(root, 'codex-room');
+    for (const [space, input] of [['corridor', before], ['office', office], ['annex-codex', annexCodex], ['great-atrium', greatAtrium], ['exchange', exchange], ['apartment', apartment], ['tomorrow-engine', tomorrow], ['codex-room', codex]]) {
       assert.ok(input.files.includes('apps/web/bake.html'), `${space} includes the bake entry in its freshness inputs`);
     }
     for (const file of [
@@ -240,6 +256,30 @@ test('room source lists exclude generated files and detect added modules', async
       'apps/web/src/chambers/tomorrow-engine/assets/tomorrow-engine.glb',
       'apps/web/src/chambers/tomorrow-engine/assets/tomorrow-engine.glb.gz',
     ]) assert.ok(tomorrow.files.includes(file), file);
+    for (const file of [
+      'apps/web/src/chambers/codex-room/contract.ts',
+      'apps/web/src/chambers/codex-room/rig.json',
+      'apps/web/src/chambers/codex-room/assets/codex-room.glb.gz',
+      'apps/web/src/chambers/codex-room/assets/codex-room-architecture.webp',
+      'apps/web/src/chambers/codex-room/assets/codex-room-bench.webp',
+      'apps/web/src/chambers/codex-room/assets/codex-room-working.webp',
+      'apps/web/src/chambers/codex-room/assets/codex-room-textiles.webp',
+      'apps/web/src/chambers/codex-room/assets/codex-room-fittings.webp',
+      'scripts/blender/rooms/codex-room/build.py',
+      'scripts/blender/rooms/codex-room/bake.py',
+      'scripts/blender/rooms/codex-room/lettering.py',
+    ]) assert.ok(codex.files.includes(file), file);
+    assert.ok(!codex.files.includes('apps/web/src/chambers/codex-room/assets/codex-room-runtime.glb.gz'));
+    await put('apps/web/src/chambers/codex-room/assets/codex-room-runtime.glb.gz', 'changed generated runtime model');
+    assert.equal((await sourceInputs(root, 'codex-room')).hash, codex.hash, 'the runtime model hash is verified separately');
+    await put('apps/web/src/chambers/codex-room/assets/codex-room.glb.gz', 'changed source model bytes');
+    assert.notEqual((await sourceInputs(root, 'codex-room')).hash, codex.hash);
+    await put('apps/web/src/chambers/codex-room/assets/codex-room.glb.gz');
+    assert.deepEqual(await sourceInputs(root, 'codex-room'), codex);
+    await put('scripts/blender/rooms/codex-room/build.py', 'changed Codex generator');
+    assert.notEqual((await sourceInputs(root, 'codex-room')).hash, codex.hash);
+    await put('scripts/blender/rooms/codex-room/build.py');
+    assert.deepEqual(await sourceInputs(root, 'codex-room'), codex);
     await put('scripts/blender/rooms/exchange/build.py', 'changed authored source');
     const exchangeChanged = await sourceInputs(root, 'exchange');
     assert.notEqual(exchangeChanged.hash, exchange.hash);

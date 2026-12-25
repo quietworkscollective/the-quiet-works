@@ -48,6 +48,8 @@ export interface ChamberProps {
    * choice, so choosing the same record again opens it again.
    */
   reread?: { readonly finding: string; readonly seq: number } | undefined;
+  /** Where the current visit came from, for rooms that restore pose by origin. */
+  entryVia?: 'reload' | 'direct' | 'corridor' | 'notice-board' | 'archive' | undefined;
   /** The room has opened the `reread` record. */
   onRereadOpened?: (() => void) | undefined;
 }
