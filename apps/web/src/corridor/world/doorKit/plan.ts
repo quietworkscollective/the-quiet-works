@@ -148,7 +148,10 @@ export function planDoor(spec: DoorSpec): DoorPlan {
   parts.push({ kind: 'frame', centre: [0, hole.height / 2, 0], size: [hole.width, hole.height] });
   if (spec.surround) parts.push({ kind: 'surround-patch', centre: [0, hole.height / 2, zFace], size: [hole.width, hole.height] });
 
-  if (spec.material.glazing !== 'none') {
+  if (spec.leafGlazing) {
+    const { width, height, centreX, centreY, treatment } = spec.leafGlazing;
+    parts.push({ kind: 'glass', centre: [centreX, centreY, zFace], size: [width, height], glazing: treatment, leaf: 0 });
+  } else if (spec.material.glazing !== 'none') {
     parts.push({ kind: 'glass', centre: [0, H * 0.72, zFace], size: [W * 0.7, H * 0.4], glazing: spec.material.glazing, leaf: 0 });
   }
   if (tH > 0) {

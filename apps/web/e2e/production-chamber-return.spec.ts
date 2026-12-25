@@ -3,10 +3,10 @@ import { CHAMBERS } from '@tqw/engine';
 import { site } from './helpers.ts';
 
 // This literal release contract must change deliberately when another room is released.
-const released = new Set(['certification-office', 'apartment', 'tomorrow-engine', 'great-atrium', 'exchange', 'outline-room']);
-// The Tomorrow Engine, Great Atrium and Outline Room each make their own Leave the room's sole exit,
+const released = new Set(['certification-office', 'apartment', 'tomorrow-engine', 'codex-room', 'great-atrium', 'exchange', 'outline-room']);
+// The Apartment, Tomorrow Engine, Codex Room, Great Atrium and Outline Room each make their own Leave the room's sole exit,
 // so the strip's return arrow is hidden there; the Menu's return still holds for every released room.
-const ownExitOnly = new Set(['apartment', 'tomorrow-engine', 'great-atrium', 'outline-room']);
+const ownExitOnly = new Set(['apartment', 'tomorrow-engine', 'codex-room', 'great-atrium', 'outline-room']);
 
 for (const chamber of CHAMBERS) {
   test(`production route /${chamber.slug} keeps its release and Menu return contract`, async ({ page }) => {

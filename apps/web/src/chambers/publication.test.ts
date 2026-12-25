@@ -51,6 +51,27 @@ describe('public chamber copy', () => {
     expect(store.counts().some((count) => count.chamber === 'apartment')).toBe(false);
   });
 
+  it('publishes Notice 005 and the Codex Room route with found-only archive metadata', () => {
+    const rooms = chambersForBuild(REPO_ROOT, false);
+    const codex = rooms.find((room) => room.id === 'codex-room');
+    expect(codex?.status).toBe('open');
+    expect(codex?.plaque).toBe('THE CODEX ROOM');
+    expect(codex?.clipping).toEqual({
+      headline: 'AMENDMENTS KEPT IN WORKING ORDER',
+      dek: 'The Codex Room keeps the dispatch register and its amendments.',
+      dateline: 'Certification Office',
+    });
+    expect(codex?.findings).toEqual({ papers: 3, secrets: 0 });
+
+    const route = publicRoutesFor(rooms, true).find((entry) => entry.path === '/codex-room');
+    expect(route?.noindex).toBeUndefined();
+    expect(sitemapForChambers(rooms)).toContain('/codex-room');
+
+    const store = createDiscoveryStore(null);
+    store.record('codex-room', { id: 'codex-room-index', kind: 'line' });
+    expect(store.counts().some((count) => count.chamber === 'codex-room')).toBe(true);
+  });
+
   it.each([false, true])('matches the runtime registry and authored numeric totals (development=%s)', development => {
     const expected = CHAMBERS.map(chamber => ({
       ...chamber, status: isChamberOpenInBuild(chamber.id, development) ? 'open' as const : 'sealed' as const,

@@ -3,7 +3,7 @@ import { linear } from '../colour.ts';
 import { describe, expect, it } from 'vitest';
 import { CHAMBER_MODULES } from '../../../chambers/registry.ts';
 import type { DoorSpec } from '../../doorKit.ts';
-import { BLANK_DOORS } from '../../layout.ts';
+import { BLANK_DOORS, REPEAT_DOOR_SPECS } from '../../layout.ts';
 import { PlaqueLayout } from '../artLayout.ts';
 import { BUCKET_KEYS } from '../buckets.ts';
 import { MarksLayout } from '../marksLayout.ts';
@@ -124,10 +124,13 @@ describe('door character, rendered from data', () => {
   });
 
   it('uses each of the seven motifs somewhere in the corridor', () => {
-    const motifs = new Set(all.map((d) => d.spec.character?.motif));
+    const motifs = new Set([...all.map((d) => d.spec.character?.motif), REPEAT_DOOR_SPECS['repeat-braced'].character?.motif]);
     for (const m of ['vertical-ribs', 'round-aperture', 'gridded-glazing', 'inset-panels', 'diagonal-bracing', 'curved-joinery', 'oval-panels']) {
       expect(motifs.has(m as never), m).toBe(true);
     }
+    const codex = chambers.find((d) => d.key === 'codex-room')!;
+    expect(codex.spec.character?.motif).toBe('inset-panels');
+    expect(lookOf(codex.spec).signature).toBe('rubbed-panel');
   });
 
   it('foliage stays inside 150 mm of the wall, and at most two doors carry any', () => {
@@ -166,7 +169,7 @@ describe('what shows through a chipped door (issue #22)', () => {
   it('a near-black finish wears to a sheen at the handle, not a pale disc ringed with chips', () => {
     const lum = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
     const dark = all.filter((d) => lum(linear(d.spec.material.primary)) < 0.03);
-    expect(dark.map((d) => d.key).sort()).toEqual(['exchange', 'great-atrium']);
+    expect(dark.map((d) => d.key).sort()).toEqual(['codex-room', 'exchange', 'great-atrium']);
     for (const d of dark) {
       const plan = planDoor(d.spec).character!;
       const polish = plan.wear.find((w) => w.kind === 'hand-polish')!;

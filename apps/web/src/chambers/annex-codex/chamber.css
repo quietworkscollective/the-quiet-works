@@ -4,12 +4,12 @@
    so the canvas never changes size while the visitor works. On a wide window the scene fills the
    left and one rail at the right carries the same regions in the same order. Text mode joins the
    page's flow at the end of this file. */
-.annex-codex-room,
-.annex-codex-room * {
+.annex-codex,
+.annex-codex * {
   box-sizing: border-box;
 }
 
-.annex-codex-room {
+.annex-codex {
   --annex-chrome: calc(56px + env(safe-area-inset-top, 0px));
   --annex-safe: env(safe-area-inset-bottom, 0px);
   /* The house palette of the shipped rooms (see exchange.css): near-black, warm ink, brass. */
@@ -35,13 +35,13 @@
   font: 400 16px/1.35 var(--font-ui, "IBM Plex Sans", system-ui, sans-serif);
 }
 
-.annex-codex-room p,
-.annex-codex-room h2,
-.annex-codex-room h3 {
+.annex-codex p,
+.annex-codex h2,
+.annex-codex h3 {
   margin: 0;
 }
 
-.annex-codex-room button {
+.annex-codex button {
   min-width: 48px;
   min-height: 48px;
   margin: 0;
@@ -59,18 +59,18 @@
   transition: background-color 120ms ease-out;
 }
 
-.annex-codex-room button:hover {
+.annex-codex button:hover {
   background: var(--card-hot);
 }
 
-.annex-codex-room button[aria-pressed="true"],
-.annex-codex-room button[aria-expanded="true"] {
+.annex-codex button[aria-pressed="true"],
+.annex-codex button[aria-expanded="true"] {
   border-color: var(--brass-hot);
   box-shadow: inset 0 0 0 1px var(--brass-hot);
 }
 
-.annex-codex-room button:focus-visible,
-.annex-codex-room [tabindex]:focus-visible {
+.annex-codex button:focus-visible,
+.annex-codex [tabindex]:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
   position: relative;
@@ -91,10 +91,10 @@
 
 /* The strip carries the room's one Leave. The window's own Leave advertises an Escape that this room
    keeps for its papers and close views, and its walking prompt does not apply to fixed views. */
-.tqw-game__window:has(.annex-codex-room) .tqw-game__leave,
-.tqw-game__window:has(.annex-codex-room) .tqw-game__tool--return { display: none; }
+.tqw-game__window:has(.annex-codex) .tqw-game__leave,
+.tqw-game__window:has(.annex-codex) .tqw-game__tool--return { display: none; }
 
-.tqw-game__window:has(.annex-codex-room) .tqw-game__mode { display: none; }
+.tqw-game__window:has(.annex-codex) .tqw-game__mode { display: none; }
 
 .annex-codex-strip {
   display: flex;
@@ -105,7 +105,7 @@
   background: var(--paper);
 }
 
-.annex-codex-room .annex-codex-leave {
+.annex-codex .annex-codex-leave {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -168,7 +168,7 @@
   line-height: 14px;
 }
 
-.annex-codex-room .annex-codex-back {
+.annex-codex .annex-codex-back {
   position: absolute;
   z-index: 2;
   top: 6px;
@@ -285,21 +285,21 @@
   gap: 6px;
 }
 
-.annex-codex-room .annex-codex-action-grid button {
+.annex-codex .annex-codex-action-grid button {
   overflow: hidden;
   padding: 6px 8px;
   text-overflow: ellipsis;
 }
 
 /* One brass primary: the selected fitting's first verb. The rest are plain outlined controls. */
-.annex-codex-room .annex-codex-action-grid > [data-control-id]:first-child {
+.annex-codex .annex-codex-action-grid > [data-control-id]:first-child {
   border-color: var(--brass-hot);
   background: var(--enamel);
   color: #17110b;
   font-weight: 600;
 }
 
-.annex-codex-room .annex-codex-action-grid > [data-control-id]:first-child:hover {
+.annex-codex .annex-codex-action-grid > [data-control-id]:first-child:hover {
   background: var(--brass-hot);
 }
 
@@ -393,7 +393,7 @@
   overflow-wrap: anywhere;
 }
 
-.annex-codex-room .annex-codex-paper-body p {
+.annex-codex .annex-codex-paper-body p {
   margin: 0 0 14px;
 }
 
@@ -411,12 +411,12 @@
   list-style: none;
 }
 
-.annex-codex-room .annex-codex-list-panel li button {
+.annex-codex .annex-codex-list-panel li button {
   width: 100%;
   text-align: left;
 }
 
-.annex-codex-room .annex-codex-object-group h3 {
+.annex-codex .annex-codex-object-group h3 {
   margin: 12px 0 4px;
   font-size: 15px;
 }
@@ -434,18 +434,18 @@
    list of fittings, the hint and the archive are three small buttons beside Leave. The selector
    chips stay in the tab order for a keyboard and show while they hold focus. */
 @media (max-width: 899px) {
-  .annex-codex-room[data-mode="visual"] {
+  .annex-codex[data-mode="visual"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;
   }
 
-  .annex-codex-room[data-mode="visual"] .annex-codex-strip { grid-area: 1 / 1; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-scene-band { grid-area: 2 / 1; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-stations { grid-area: 3 / 1; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-maker-mark { grid-area: 4 / 1; font-size: 9.5px; line-height: 11px; }
+  .annex-codex[data-mode="visual"] .annex-codex-strip { grid-area: 1 / 1; }
+  .annex-codex[data-mode="visual"] .annex-codex-scene-band { grid-area: 2 / 1; }
+  .annex-codex[data-mode="visual"] .annex-codex-stations { grid-area: 3 / 1; }
+  .annex-codex[data-mode="visual"] .annex-codex-maker-mark { grid-area: 4 / 1; font-size: 9.5px; line-height: 11px; }
 
-  .annex-codex-room[data-mode="visual"] .annex-codex-scene-objects {
+  .annex-codex[data-mode="visual"] .annex-codex-scene-objects {
     grid-area: 2 / 1;
     z-index: 4;
     align-self: start;
@@ -454,11 +454,11 @@
     clip-path: inset(50%);
   }
 
-  .annex-codex-room[data-mode="visual"] .annex-codex-scene-objects:focus-within {
+  .annex-codex[data-mode="visual"] .annex-codex-scene-objects:focus-within {
     clip-path: none;
   }
 
-  .annex-codex-room[data-mode="visual"] .annex-codex-foot {
+  .annex-codex[data-mode="visual"] .annex-codex-foot {
     grid-area: 2 / 1;
     z-index: 3;
     align-self: end;
@@ -467,7 +467,7 @@
   }
 
   /* The captions keep to the scene's foot: about a quarter of the band, scrolling past that. */
-  .annex-codex-room[data-mode="visual"] .annex-codex-feedback {
+  .annex-codex[data-mode="visual"] .annex-codex-feedback {
     max-height: 19dvh;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -478,13 +478,13 @@
     border: 1px solid var(--line);
   }
 
-  .annex-codex-room[data-mode="visual"] .annex-codex-actions {
+  .annex-codex[data-mode="visual"] .annex-codex-actions {
     pointer-events: auto;
     box-shadow: 0 -8px 20px rgb(0 0 0 / 45%);
   }
 
   /* An open paper or list rises over the scene's foot. Leave and the stations stay in view. */
-  .annex-codex-room[data-mode="visual"] .annex-codex-detail {
+  .annex-codex[data-mode="visual"] .annex-codex-detail {
     grid-area: 2 / 1;
     z-index: 5;
     align-self: end;
@@ -494,35 +494,35 @@
     box-shadow: 0 -12px 24px rgb(0 0 0 / 45%);
   }
 
-  .annex-codex-room[data-mode="visual"][data-panel="none"] .annex-codex-detail {
+  .annex-codex[data-mode="visual"][data-panel="none"] .annex-codex-detail {
     display: none;
   }
 }
 
 /* A wide window: the scene fills the left and the rail at the right holds every control. */
 @media (min-width: 900px) {
-  .annex-codex-room[data-mode="visual"] {
+  .annex-codex[data-mode="visual"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 400px;
     grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
   }
 
-  .annex-codex-room[data-mode="visual"] .annex-codex-scene-band { grid-area: 1 / 1 / -1 / 2; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-strip { grid-area: 1 / 2; }
+  .annex-codex[data-mode="visual"] .annex-codex-scene-band { grid-area: 1 / 1 / -1 / 2; }
+  .annex-codex[data-mode="visual"] .annex-codex-strip { grid-area: 1 / 2; }
   /* The rail in the Exchange's order: tools, the result, papers, then the verbs and the stations at
      its foot. The selector chips answer in the scene to a pointer, so they show only with focus. */
-  .annex-codex-room[data-mode="visual"] .annex-codex-foot { display: contents; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-feedback { grid-area: 2 / 2; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-detail { grid-area: 3 / 2; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-scene-objects { grid-area: 3 / 2; z-index: 4; align-self: start; background: var(--paper); clip-path: inset(50%); }
-  .annex-codex-room[data-mode="visual"] .annex-codex-scene-objects:focus-within { clip-path: none; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-actions { grid-area: 4 / 2; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-stations { grid-area: 5 / 2; padding-bottom: 4px; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-maker-mark { grid-area: 6 / 2; }
+  .annex-codex[data-mode="visual"] .annex-codex-foot { display: contents; }
+  .annex-codex[data-mode="visual"] .annex-codex-feedback { grid-area: 2 / 2; }
+  .annex-codex[data-mode="visual"] .annex-codex-detail { grid-area: 3 / 2; }
+  .annex-codex[data-mode="visual"] .annex-codex-scene-objects { grid-area: 3 / 2; z-index: 4; align-self: start; background: var(--paper); clip-path: inset(50%); }
+  .annex-codex[data-mode="visual"] .annex-codex-scene-objects:focus-within { clip-path: none; }
+  .annex-codex[data-mode="visual"] .annex-codex-actions { grid-area: 4 / 2; }
+  .annex-codex[data-mode="visual"] .annex-codex-stations { grid-area: 5 / 2; padding-bottom: 4px; }
+  .annex-codex[data-mode="visual"] .annex-codex-maker-mark { grid-area: 6 / 2; }
 
-  .annex-codex-room[data-mode="visual"] .annex-codex-strip { padding: 6px 16px; }
-  .annex-codex-room[data-mode="visual"] .annex-codex-utilities { justify-content: flex-start; }
-  .annex-codex-room[data-mode="visual"] :is(.annex-codex-scene-objects, .annex-codex-feedback, .annex-codex-actions, .annex-codex-stations, .annex-codex-maker-mark) { padding-inline: 16px; }
+  .annex-codex[data-mode="visual"] .annex-codex-strip { padding: 6px 16px; }
+  .annex-codex[data-mode="visual"] .annex-codex-utilities { justify-content: flex-start; }
+  .annex-codex[data-mode="visual"] :is(.annex-codex-scene-objects, .annex-codex-feedback, .annex-codex-actions, .annex-codex-stations, .annex-codex-maker-mark) { padding-inline: 16px; }
 
   .annex-codex-feedback { min-height: 76px; align-content: start; background: var(--paper); font-size: 18px; }
   .annex-codex-selected { display: block; }
@@ -534,53 +534,53 @@
 
 /* Text mode: the text host lays the room in the page's flow, as it does the Exchange. The regions
    follow one another at their own height, under a strip that keeps the way out in view. */
-.annex-codex-room[data-mode="text"] {
+.annex-codex[data-mode="text"] {
   position: relative;
   inset: auto;
   overflow: visible;
   padding-bottom: 24px;
 }
 
-.annex-codex-room[data-mode="text"] .annex-codex-strip {
+.annex-codex[data-mode="text"] .annex-codex-strip {
   position: sticky;
   z-index: 5;
   top: 0;
 }
 
-.annex-codex-room[data-mode="text"] .annex-codex-body {
+.annex-codex[data-mode="text"] .annex-codex-body {
   display: block;
 }
 
-.annex-codex-room[data-mode="text"] .annex-codex-body > * {
+.annex-codex[data-mode="text"] .annex-codex-body > * {
   max-width: 46rem;
   margin-inline: auto;
 }
 
-.annex-codex-room[data-mode="text"] .annex-codex-stations {
+.annex-codex[data-mode="text"] .annex-codex-stations {
   padding-bottom: 4px;
   border-bottom: 1px solid var(--line);
 }
 
-.annex-codex-room[data-mode="text"] .annex-codex-detail {
+.annex-codex[data-mode="text"] .annex-codex-detail {
   overflow: visible;
 }
 
-.annex-codex-room[data-reduced-motion="true"] *,
-.annex-codex-room[data-reduced-motion="true"] *::before,
-.annex-codex-room[data-reduced-motion="true"] *::after {
+.annex-codex[data-reduced-motion="true"] *,
+.annex-codex[data-reduced-motion="true"] *::before,
+.annex-codex[data-reduced-motion="true"] *::after {
   scroll-behavior: auto !important;
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .annex-codex-room button { transition: none; }
+  .annex-codex button { transition: none; }
 }
 
 @media (max-width: 350px) {
-  .annex-codex-room { font-size: 15px; }
+  .annex-codex { font-size: 15px; }
   .annex-codex-strip { gap: 4px; padding-inline: 4px; }
   .annex-codex-utilities { gap: 4px; }
-  .annex-codex-room .annex-codex-utilities button { padding-inline: 6px; font-size: 14px; }
-  .annex-codex-room .annex-codex-stations button { font-size: 13px; }
+  .annex-codex .annex-codex-utilities button { padding-inline: 6px; font-size: 14px; }
+  .annex-codex .annex-codex-stations button { font-size: 13px; }
 }

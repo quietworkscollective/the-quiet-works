@@ -9,13 +9,15 @@ const space = requestedSpace === 'office' ? 'office'
     : requestedSpace === 'great-atrium' ? 'great-atrium'
     : requestedSpace === 'exchange' ? 'exchange'
       : requestedSpace === 'apartment' ? 'apartment'
-        : requestedSpace === 'tomorrow-engine' ? 'tomorrow-engine' : 'corridor';
+        : requestedSpace === 'tomorrow-engine' ? 'tomorrow-engine'
+          : requestedSpace === 'codex-room' ? 'codex-room' : 'corridor';
 const route = space === 'office' ? '/certification-office'
   : space === 'annex-codex' ? '/outline-room'
     : space === 'great-atrium' ? '/great-atrium'
     : space === 'exchange' ? '/the-exchange'
       : space === 'apartment' ? '/apartment'
-        : space === 'tomorrow-engine' ? '/tomorrow-engine' : '/';
+        : space === 'tomorrow-engine' ? '/tomorrow-engine'
+          : space === 'codex-room' ? '/codex-room' : '/';
 history.replaceState(null, '', `${route}?quality=high&bake=off`);
 await import('../main.tsx');
 const dev = window as unknown as {

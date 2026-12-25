@@ -86,6 +86,8 @@ export function CorridorWorld({ animation, reducedMotion, decorActive, onDoorPoi
 
   const world = useMemo(() => buildWorld(), []);
   const geometries = useMemo(() => bucketGeometries(world.buckets), [world]);
+  const interiorStaticGeometries = useMemo(() => bucketGeometries(world.interiorStatic), [world]);
+  const interiorDynamicGeometries = useMemo(() => bucketGeometries(world.interiorDynamic), [world]);
   const quality = useMemo(() => chooseQuality(rendererName(gl.getContext())), [gl]);
   const [bakeReady, setBakeReady] = useState(() => import.meta.env.DEV && new URLSearchParams(window.location.search).get('bake') === 'off');
   const markBakeReady = useCallback(() => setBakeReady(true), []);
@@ -178,9 +180,9 @@ export function CorridorWorld({ animation, reducedMotion, decorActive, onDoorPoi
 
   useEffect(
     () => () => {
-      for (const g of Object.values(geometries)) g.dispose();
+      for (const g of [...Object.values(geometries), ...Object.values(interiorStaticGeometries), ...Object.values(interiorDynamicGeometries)]) g.dispose();
     },
-    [geometries],
+    [geometries, interiorStaticGeometries, interiorDynamicGeometries],
   );
   useEffect(() => () => materials.dispose(), [materials]);
 
@@ -235,12 +237,22 @@ export function CorridorWorld({ animation, reducedMotion, decorActive, onDoorPoi
   if (!art || scans === null) return null;
 
   const entries = Object.entries(geometries) as [BucketKey, BufferGeometry][];
+  const staticInteriorEntries = Object.entries(interiorStaticGeometries) as [BucketKey, BufferGeometry][];
+  const dynamicInteriorEntries = Object.entries(interiorDynamicGeometries) as [BucketKey, BufferGeometry][];
   return (
     <group dispose={null}>
       <hemisphereLight ref={hemisphere} args={[AMBIENT.sky, AMBIENT.ground, AMBIENT.intensity]} />
       {entries.map(([key, geometry]) => (
         <mesh key={key} name={key} geometry={geometry} material={materials.byKey[key]} renderOrder={RENDER_ORDER[key] ?? 0} />
       ))}
+      {staticInteriorEntries.map(([key, geometry]) => (
+        <mesh key={`static-interior-${key}`} name={`static-interior-${key}`} geometry={geometry} material={materials.byKey[key]} renderOrder={RENDER_ORDER[key] ?? 0} />
+      ))}
+      <group userData={{ bake: 'dynamic' }}>
+        {dynamicInteriorEntries.map(([key, geometry]) => (
+          <mesh key={`dynamic-interior-${key}`} name={`dynamic-interior-${key}`} geometry={geometry} material={materials.byKey[key]} renderOrder={RENDER_ORDER[key] ?? 0} />
+        ))}
+      </group>
       <mesh name="annex-wayfinding" geometry={annexSignGeometry} material={annexSignMaterial} renderOrder={2} userData={{ bake: 'dynamic' }} />
       {outlineDoorReady ? <BakedSpace key={decorReady ? 'decorated' : 'landing'} space="corridor" onReady={markBakeReady} allowLazyMissing={!decorReady} /> : null}
       {Dressing ? <Dressing onReady={markDecorReady} /> : null}

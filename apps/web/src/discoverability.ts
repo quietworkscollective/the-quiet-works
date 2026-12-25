@@ -101,6 +101,7 @@ const LAST_MODIFIED: Readonly<Record<string, string>> = {
   '/tomorrow-engine': '2026-11-08',
   '/great-atrium': '2026-12-12',
   '/apartment': '2026-12-19',
+  '/codex-room': '2026-12-20',
   '/the-exchange': '2026-11-08',
 };
 const DEFAULT_LAST_MODIFIED = '2026-11-08';

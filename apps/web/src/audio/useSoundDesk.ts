@@ -21,6 +21,8 @@ export function useSoundDesk(create: () => SoundDesk = createSoundDesk): SoundDe
     setMuted: (muted) => live.current?.setMuted(muted),
     play: (cue) => live.current?.play(cue),
     playAtrium: (cue) => live.current?.playAtrium?.(cue),
+    playCodexRoom: (cue) => live.current?.playCodexRoom?.(cue),
+    stopCodexRoom: () => live.current?.stopCodexRoom?.(),
     playSpine: (cue) => live.current?.playSpine(cue),
     setWalk: (speedMps) => live.current?.setWalk(speedMps),
     setRoom: (room) => live.current?.setRoom(room),

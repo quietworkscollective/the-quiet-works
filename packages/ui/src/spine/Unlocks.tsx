@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ARCHIVE_COPY } from '@tqw/engine';
+import { ARCHIVE_COPY, codexRoomArchiveTitle, isCodexRoomRecordId } from '@tqw/engine';
 import type { UnlocksProps } from './types.ts';
 import { useDiscoveries } from './useDiscoveries.ts';
 import { useModalDialog } from './useModalDialog.ts';
@@ -100,7 +100,9 @@ export function Unlocks({ store, chambers, describe, onReread, onReplaced }: Unl
               <ul className="tqw-archive__items">
                 {findings.map((finding) => {
                   const info = describe?.(room.id, finding) ?? null;
-                  const title = finding.title ?? info?.title ?? ARCHIVE_COPY.kinds[finding.kind];
+                  const codexTitle = String(room.id) === 'codex-room' && isCodexRoomRecordId(finding.id)
+                    ? codexRoomArchiveTitle(finding.id) : null;
+                  const title = codexTitle ?? finding.title ?? info?.title ?? ARCHIVE_COPY.kinds[finding.kind];
                   return (
                     <li
                       key={finding.id}

@@ -7,7 +7,7 @@ import { decodePng } from './png.ts';
  * keys turn the view across the built half-circle, and the arrival frame is as dark as the
  * Exchange's. Each guard reads the production build.
  */
-const room = (page: Page) => page.locator('.annex-codex-room');
+const room = (page: Page) => page.locator('.annex-codex');
 const scene = (page: Page) => page.locator('.annex-codex-scene');
 const canvas = (page: Page) => page.locator('.annex-codex-scene canvas');
 const caption = (page: Page) => room(page).getByRole('status').first();

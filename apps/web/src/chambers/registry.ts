@@ -4,6 +4,7 @@ import { DOOR as OFFICE_DOOR } from './certification-office/door.ts';
 import { DOOR as ATRIUM_DOOR } from './great-atrium/door.ts';
 import { DOOR as EXCHANGE_DOOR } from './exchange/door.ts';
 import { DOOR as TOMORROW_DOOR } from './tomorrow-engine/door.ts';
+import { DOOR as CODEX_DOOR } from './codex-room/door.ts';
 import { DOOR as OUTLINE_DOOR } from './annex-codex/door.ts';
 import type { ChamberComponent, ChamberModule } from './types.ts';
 
@@ -12,6 +13,7 @@ export const CHAMBER_MODULES: Record<ChamberId, ChamberModule> = {
   'certification-office': { door: OFFICE_DOOR, releaseOpen: true, load: () => import('./certification-office/index.ts') },
   apartment: { door: APARTMENT_DOOR, releaseOpen: true, load: () => import('./apartment/index.ts') },
   'tomorrow-engine': { door: TOMORROW_DOOR, releaseOpen: true, load: () => import('./tomorrow-engine/index.ts') },
+  'codex-room': { door: CODEX_DOOR, releaseOpen: true, load: () => import('./codex-room/index.ts') },
   'great-atrium': { door: ATRIUM_DOOR, releaseOpen: true, load: () => import('./great-atrium/index.ts') },
   exchange: { door: EXCHANGE_DOOR, releaseOpen: true, load: () => import('./exchange/index.ts') },
   'outline-room': { door: OUTLINE_DOOR, releaseOpen: true, load: () => import('./annex-codex/index.ts') },

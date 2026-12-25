@@ -424,7 +424,7 @@ const Chamber: ChamberComponent = (props: ChamberProps) => {
 
   const shell = (
     <section
-      className="annex-codex-room"
+      className="annex-codex"
       aria-label="The Outline Room"
       data-mode={textMode ? 'text' : 'visual'}
       data-station={state.station}

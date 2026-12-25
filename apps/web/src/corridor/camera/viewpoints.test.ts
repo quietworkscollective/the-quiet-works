@@ -77,6 +77,18 @@ describe('door frames', () => {
     }
   });
 
+  it('frames the Codex door at the converted bay-four right opening', () => {
+    const slot = CHAMBER_SLOTS.find((entry) => entry.chamber === 'codex-room')!;
+    const frame = doorFrame('codex-room');
+    expect(slot.side).toBe('right');
+    expect(slot.z).toBeCloseTo(-15.2, 9);
+    expect(frame.x).toBeCloseTo(0.2, 9);
+    expect(frame.z).toBeCloseTo(-15.2, 9);
+    expect(frame.yawDeg).toBe(90);
+    expect(doorwayDirection('codex-room').x).toBeGreaterThan(0);
+    expect(viewpointOrder()).toEqual([null, ...CHAMBERS.map((chamber) => chamber.id)]);
+  });
+
   it('tilts down enough to take in both the handle and the plaque, within the pitch limit', () => {
     const frame = doorFrame('certification-office');
     const slot = CHAMBER_SLOTS.find((s) => s.chamber === 'certification-office')!;

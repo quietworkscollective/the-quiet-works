@@ -5,7 +5,7 @@ import type { ChamberId } from '@tqw/engine';
  * world lane. Mutable on purpose: animation never goes through React state.
  */
 export interface DoorMotion {
-  /** 0 closed .. 1 swung fully open (SPINE_TIMING.swingDeg). */
+  /** 0 closed .. 1 fully open at this door's configured swing angle. */
   open: number;
   /** 0 at rest .. 1 turned (SPINE_TIMING.handleTurnDeg). */
   handle: number;

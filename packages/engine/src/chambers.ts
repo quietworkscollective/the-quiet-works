@@ -7,7 +7,7 @@
  * state and deep links depend on them.
  */
 
-export type ChamberId = 'certification-office' | 'apartment' | 'tomorrow-engine' | 'great-atrium' | 'exchange' | 'outline-room';
+export type ChamberId = 'certification-office' | 'apartment' | 'tomorrow-engine' | 'codex-room' | 'great-atrium' | 'exchange' | 'outline-room';
 
 /** `open`: the door opens into a playable chamber. `sealed`: the door exists, locked, not yet built. */
 export type ChamberStatus = 'open' | 'sealed';
@@ -17,7 +17,7 @@ export interface Clipping {
   headline: string;
   /** One sentence under the headline, at most 110 characters. */
   dek: string;
-  /** Small print: notice number and issuing department. */
+  /** Small print: an issuing department, with a notice number where the room has one. */
   dateline: string;
 }
 
@@ -28,6 +28,8 @@ export interface ChamberEntry {
   title: string;
   /** Lettering on the door plaque, uppercase. */
   plaque: string;
+  /** Optional second line below the plaque title. */
+  plaqueSubtitle?: string;
   /** The year the department was "installed" into the building; its door comes from that era. */
   era: string;
   status: ChamberStatus;
@@ -88,6 +90,23 @@ export const CHAMBERS: readonly ChamberEntry[] = [
     },
     doorDescription: 'A riveted green steel door with a valve wheel and the plate TOMORROW ENGINE · PLANT ROOM.',
     findings: { papers: 0, secrets: 0 },
+  },
+  {
+    id: 'codex-room',
+    slug: 'codex-room',
+    title: 'The Codex Room',
+    plaque: 'THE CODEX ROOM',
+    plaqueSubtitle: 'Dispatch register and amendments',
+    era: '1976',
+    status: 'open',
+    side: 'right',
+    clipping: {
+      headline: 'AMENDMENTS KEPT IN WORKING ORDER',
+      dek: 'The Codex Room keeps the dispatch register and its amendments.',
+      dateline: 'Certification Office',
+    },
+    doorDescription: 'A narrow timber door has a plain brass lever and a shallow panel rubbed smooth beside it. The plaque sits at reading height. A dark glazed strip shows the lectern lamp’s shade inside. Turning the lever withdraws the latch and opens the door inward. No seal or key is needed.',
+    findings: { papers: 3, secrets: 0 },
   },
   {
     id: 'great-atrium',

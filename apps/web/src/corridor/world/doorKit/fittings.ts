@@ -17,15 +17,15 @@ const BONE = linear('#DDD5C8');
 
 /** The shared plaque: 280 x 90 mm, bone enamel with four screws, hung at 1.55 m. Text from the atlas. */
 export function buildPlaque(c: Ctx, part: PlanPart): void {
-  const text = c.spec.plaque?.text;
-  if (!text) return;
+  const plaque = c.spec.plaque;
+  if (!plaque) return;
   const lb = nth(c.leaf, part.leaf ?? 0);
   const [cx, cy] = [part.centre[0], part.centre[1]];
   const [w, h] = part.size;
   const depth = 0.008;
   span(lb.paint, [cx - w / 2, cx + w / 2], [cy - h / 2, cy + h / 2], [zFace, zFace + depth], bevelOf(c, 0.0015), { colour: BONE }, ['-z', '+z']);
   const zf = zFace + depth + 0.0002;
-  quad(lb.plaque, [cx - w / 2, cy - h / 2, zf], [cx + w / 2, cy - h / 2, zf], [cx + w / 2, cy + h / 2, zf], [cx - w / 2, cy + h / 2, zf], undefined, [0, 0, 1], quadUvs(c.plaques.uv(text)));
+  quad(lb.plaque, [cx - w / 2, cy - h / 2, zf], [cx + w / 2, cy - h / 2, zf], [cx + w / 2, cy + h / 2, zf], [cx - w / 2, cy + h / 2, zf], undefined, [0, 0, 1], quadUvs(c.plaques.uv(plaque)));
   if (c.lod === 'near') {
     const metal = { colour: c.tints.metal };
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) stud(lb.brass, [cx + sx * (w / 2 - 0.011), cy + sy * (h / 2 - 0.011), zf + 0.0012], 0.0036, 0.0036, 0.0024, 8, metal);

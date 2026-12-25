@@ -5,7 +5,7 @@ test.describe('Outline Room public release gate', () => {
   test('the direct route opens the public room in text mode', async ({ page }) => {
     await page.goto('/outline-room?mode=text');
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'outline-room');
-    await expect(page.locator('.annex-codex-room')).toBeVisible();
+    await expect(page.locator('.annex-codex')).toBeVisible();
   });
 
   test('the Outline Room door shows the open state in the corridor', async ({ page }) => {

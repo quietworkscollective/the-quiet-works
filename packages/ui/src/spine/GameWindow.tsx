@@ -39,6 +39,7 @@ export function GameWindow({
   const windowRef = useRef<HTMLDivElement>(null);
   const enterRef = useRef<HTMLButtonElement>(null);
   const leaveRef = useRef<HTMLButtonElement>(null);
+  const spinePhase = useRef<string | null>(null);
   const fullscreen = useFullscreen(windowRef, onFullscreenChange);
   const wasEngaged = useRef(engaged);
 
@@ -61,9 +62,23 @@ export function GameWindow({
     if (wasEngaged.current === engaged) return;
     wasEngaged.current = engaged;
     const active = document.activeElement;
-    const free = !active || active === document.body || windowRef.current?.contains(active);
+    const replacingControl = engaged ? active === enterRef.current : active === leaveRef.current;
+    const free = !active || active === document.body || replacingControl;
     if (free) (engaged ? leaveRef.current : enterRef.current)?.focus({ preventScroll: true });
   }, [engaged]);
+
+  useEffect(() => {
+    const gameWindow = windowRef.current;
+    const phaseHost = gameWindow?.closest<HTMLElement>('[data-spine]');
+    const phase = phaseHost?.dataset['spine'];
+    if (!gameWindow || !phase) return;
+    const previous = spinePhase.current;
+    spinePhase.current = phase;
+    if ((previous === 'chamber' || previous === 'threshold') && phase === 'corridor') {
+      const door = gameWindow.querySelector<HTMLElement>('.tqw-doors [data-door][aria-current="true"]');
+      if (door) door.focus({ preventScroll: true });
+    }
+  }, [children]);
 
   if (text) {
     return (

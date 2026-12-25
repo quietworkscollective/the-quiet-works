@@ -9,6 +9,8 @@ import { bindBake, decodeGeometry, type BakeAssets } from './runtime.ts';
 it('disposes every created GPU resource and restores originals on unmount', async () => {
   const scene = new Scene();
   const original = new Mesh(new BoxGeometry(1,1,40), new MeshStandardMaterial());
+  original.name = 'Codex test wall';
+  original.userData['codexNonOccluding'] = true;
   scene.add(original); scene.updateMatrixWorld(true);
   const id = await meshId(original,original.geometry);
   const imported = new Scene();
@@ -38,6 +40,9 @@ it('disposes every created GPU resource and restores originals on unmount', asyn
   expect(texture.generateMipmaps).toBe(false);
   expect(texture.minFilter).toBe(LinearFilter);
   expect(replacement.geometry.hasAttribute('uv1')).toBe(true);
+  expect(replacement.name).toBe(original.name);
+  expect(replacement.userData['codexNonOccluding']).toBe(true);
+  expect(replacement.userData['bakeId']).toBe(id);
   expect(replacement.geometry.getAttribute('uv').getX(0)).toBeCloseTo(2,6);
   expect(replacement.geometry.getAttribute('uv').getY(0)).toBeCloseTo(11,6);
   expect(baked.userData['tqwUv0Range']).toBeUndefined();

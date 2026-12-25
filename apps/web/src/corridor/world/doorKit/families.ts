@@ -2,10 +2,10 @@ import { quad, type Bucket, type Style } from '../builder.ts';
 import type { Buckets } from '../buckets.ts';
 import { mulRgb } from '../colour.ts';
 import { DOOR_GRAMMAR, type Glazing } from '../../doorKit.ts';
-import { cylinder, stud, torus } from '../shapes.ts';
+import { bar, cylinder, stud, torus } from '../shapes.ts';
 import { bevelOf, body, glassBucket, member, span, zFace, type Ctx, type Member } from './ctx.ts';
 import { buildFanlight } from './fanlight.ts';
-import { bracing, glazingBars, panelField, roundCover, type Frame } from './motifs.ts';
+import { bracing, DEPTH, glazingBars, panelField, roundCover, type Frame } from './motifs.ts';
 import { LEAF_GAP, LEAF_THICKNESS } from './plan.ts';
 import { nth } from '../math.ts';
 
@@ -86,9 +86,35 @@ export function buildPanelled(c: Ctx): void {
   const glazing = c.spec.material.glazing;
   rows.forEach(([y0, y1], r) => {
     for (const [x0, x1] of columns) {
-      if (r === 1 && glazing !== 'none') {
-        pane(c, lb, glazing, [x0, x1], [y0, y1], zFace - 0.016, rail.bucket, rail.style);
-        if (motif === 'gridded-glazing') glazingBars(c, barMember(c, lb), [x0, x1], [y0, y1], zFace - 0.016);
+      if (r === 1 && (glazing !== 'none' || c.spec.leafGlazing)) {
+        const window = c.spec.leafGlazing;
+        if (window) {
+          const gx: [number, number] = [window.centreX - window.width / 2, window.centreX + window.width / 2];
+          const gy: [number, number] = [window.centreY - window.height / 2, window.centreY + window.height / 2];
+          const fieldFront = zFace - DEPTH.field;
+          const pieces = [
+            { x: [x0, x1] as [number, number], y: [y0, gy[0]] as [number, number] },
+            { x: [x0, x1] as [number, number], y: [gy[1], y1] as [number, number] },
+            { x: [x0, gx[0]] as [number, number], y: gy },
+            { x: [gx[1], x1] as [number, number], y: gy },
+          ];
+          for (const piece of pieces) {
+            if (piece.x[1] - piece.x[0] <= 0.005 || piece.y[1] - piece.y[0] <= 0.005) continue;
+            span(field.bucket, piece.x, piece.y, [f.z[0] + 0.008, fieldFront], bevelOf(c, 0.002), field.style);
+            c.relief.push({ x: piece.x, y: piece.y, z: fieldFront });
+          }
+          // The 4 mm smoked pane is set behind its 12 mm timber bead and remains non-emissive.
+          span(glassBucket(lb, window.treatment), gx, gy, [zFace - 0.02, zFace - 0.016], 0, { colour: [1, 1, 1] });
+          const beadZ: readonly [number, number] = [zFace - 0.016, zFace - 0.004];
+          const beadW = window.beadWidth;
+          span(rail.bucket, gx, [gy[0] - beadW, gy[0]], beadZ, bevelOf(c, 0.002), rail.style);
+          span(rail.bucket, gx, [gy[1], gy[1] + beadW], beadZ, bevelOf(c, 0.002), rail.style);
+          span(rail.bucket, [gx[0] - beadW, gx[0]], gy, beadZ, bevelOf(c, 0.002), rail.style);
+          span(rail.bucket, [gx[1], gx[1] + beadW], gy, beadZ, bevelOf(c, 0.002), rail.style);
+        } else {
+          pane(c, lb, glazing, [x0, x1], [y0, y1], zFace - 0.016, rail.bucket, rail.style);
+          if (motif === 'gridded-glazing') glazingBars(c, barMember(c, lb), [x0, x1], [y0, y1], zFace - 0.016);
+        }
       } else {
         panelField(c, motif, field, bead, { x: [x0, x1], y: [y0, y1] }, f);
       }
@@ -294,6 +320,15 @@ export function buildTransom(c: Ctx): void {
     const bb = gx0 + ((gx1 - gx0) * (k + 1)) / n - (k === n - 1 ? 0 : mun / 2);
     pane(c, b, glazing, [a, bb], [gy0, gy1], zFace - 0.014, bucket, style, 0.012);
     if (k > 0) span(bucket, [a - mun / 2 - 0.0, a + mun / 2], [gy0, gy1], z, bevelOf(c, 0.002), style);
+  }
+  if (c.spec.transomBracing === 'diagonal' && glazing === 'opaque') {
+    const margin = 0.055;
+    const x0 = x[0] + margin;
+    const x1 = x[1] - margin;
+    const y0 = gy0 + 0.035;
+    const y1 = gy1 - 0.025;
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    bar(b.oak, { at: [(x0 + x1) / 2, (y0 + y1) / 2, zFace + 0.018], rot: [0, 0, Math.atan2(y1 - y0, x1 - x0)] }, [length, 0.018, 0.022], { colour: c.tints.primary });
   }
   if (c.lod === 'near' && !steel) span(bucket, x, [y0 + rail, y0 + rail + 0.016], [zFace - 0.02, zFace + 0.004], 0.002, style);
 }

@@ -1,10 +1,12 @@
 import { CHAMBERS } from '@tqw/engine';
 import { describe, expect, it } from 'vitest';
 import { CHAMBER_MODULES } from '../../chambers/registry.ts';
-import { ANNEX, bayCentreZ, CHAMBER_SLOTS, CORRIDOR, LOBBY, WALK_LIMITS } from '../layout.ts';
+import { ANNEX, bayCentreZ, BLANK_DOORS, CHAMBER_SLOTS, CORRIDOR, LOBBY, REPEAT_DOOR_KEYS, REPEAT_DOOR_SPECS, WALK_LIMITS, blankDoorAt } from '../layout.ts';
 import { ART, PLAQUE_ATLAS, PlaqueLayout, uvRect } from './artLayout.ts';
 import { BANKER_LAMP_SOURCE, LOBBY_MID_Z, TROPHY_ZONE } from './architecture/lobbyPlan.ts';
 import { BOARD_DEPTH, CLIPPINGS, CLIPPING_SIZE, FREE_EDGE_STANDOFF, SLEEVE, boardToWorld } from './board.ts';
+import { createCorridorAnimation } from '../animation.ts';
+import { CLIPPING_ATLAS, clippingCell, clippingDatelineLines } from './textures/clippings.ts';
 import { BUCKET_KEYS, triangleTotal } from './buckets.ts';
 import { buildWorld } from './build.ts';
 import { CORRIDOR_LOOK } from '../../look/profiles.ts';
@@ -18,6 +20,7 @@ import { ENTRANCE_DOORS } from './doorKit/lobbyDoors.ts';
 import { DECOR_DRAW_CALLS, DECOR_TRIANGLES } from './decor/budget.ts';
 import { DECOR_LAYOUT } from './decor/layout.ts';
 import decorManifest from './decor/lod/manifest.json';
+import { buildInterior, interiorStyleFor } from './doorKit/interior.ts';
 
 const world = buildWorld();
 
@@ -32,6 +35,43 @@ describe('placements', () => {
       expect(p.spec).toBe(CHAMBER_MODULES[p.chamber!].door);
     }
     expect(chamber.map((p) => p.z)).toEqual(CHAMBER_SLOTS.map((s) => s.z));
+  });
+
+  it('converts the former bay-four right blank into the only Codex opening and preserves the far repeat contract', () => {
+    expect(CHAMBER_SLOTS.filter((slot) => slot.chamber)).toHaveLength(7);
+    expect(BLANK_DOORS).toHaveLength(8);
+    expect(CHAMBER_SLOTS.find((slot) => slot.chamber === 'codex-room')).toEqual({
+      key: 'codex-room', chamber: 'codex-room', side: 'right', z: bayCentreZ(4),
+    });
+    const converted = places.filter((place) => place.side === 'right' && place.z === bayCentreZ(4));
+    expect(converted).toHaveLength(1);
+    expect(converted[0]).toMatchObject({ key: 'codex-room', chamber: 'codex-room', far: false });
+    expect(blankDoorAt(4, 'right')).toBeNull();
+    const motion = createCorridorAnimation(CHAMBERS.map((chamber) => chamber.id));
+    expect(Object.keys(motion)).toHaveLength(7);
+    expect(motion).toHaveProperty('codex-room', {
+      open: 0, handle: 0, rattle: 0, attention: 0,
+    });
+    expect(REPEAT_DOOR_KEYS).toEqual([
+      'blank-0L', 'blank-2R', 'blank-3R', 'blank-0R', 'blank-5L', 'blank-1L', 'blank-7L', 'blank-7R', 'repeat-braced',
+    ]);
+    const farKey = (bay: number, side: 'left' | 'right'): string | null => {
+      const placement = places.find((place) => place.side === side && Math.abs(place.z - bayCentreZ(bay)) < 1e-6);
+      if (!placement) return null;
+      if (!placement.far) return placement.key;
+      return REPEAT_DOOR_KEYS.find((key) => REPEAT_DOOR_SPECS[key] === placement.spec) ?? null;
+    };
+    expect(Array.from({ length: 6 }, (_, index) => {
+      const bay = index + 7;
+      return [farKey(bay, 'left'), farKey(bay, 'right')];
+    })).toEqual([
+      ['blank-7L', 'blank-7R'],
+      ['blank-5L', 'blank-3R'],
+      [null, 'blank-7R'],
+      ['blank-1L', 'blank-0R'],
+      ['blank-2R', null],
+      ['blank-7L', 'blank-5L'],
+    ]);
   });
 
   it('places both Annex room doors opposite each other in bay six beneath the shared sign', () => {
@@ -90,8 +130,19 @@ describe('the built world', () => {
     // The restored entrance doors and complete lobby partitions add a small amount of static joinery.
     expect(world.triangles + doors + instanced + DECOR_TRIANGLES + 25_000).toBeLessThanOrEqual(213_000);
     const drawn = BUCKET_KEYS.filter((k) => world.buckets[k].triangleCount > 0).length;
+    const mergedInteriorCalls = world.chamberDoors.reduce((calls, door) => {
+      if (!door.placement.spec.spill || !door.placement.chamber) return calls;
+      const proxy = buildInterior(door.placement.spec, interiorStyleFor(door.placement.chamber));
+      return calls + BUCKET_KEYS.filter((key) => proxy[key].triangleCount > 0).length;
+    }, 0);
+    const sharedInteriorCalls = [world.interiorStatic, world.interiorDynamic].reduce(
+      (calls, proxies) => calls + BUCKET_KEYS.filter((key) => proxies[key].triangleCount > 0).length,
+      0,
+    );
     const desktopFinishCalls = 7 + 2 + 1 + 2 * CORRIDOR_LOOK.bloom.levels;
-    expect(drawn + 6 + world.chamberDoors.length * 8 + 4 + DECOR_DRAW_CALLS + desktopFinishCalls).toBeLessThanOrEqual(125);
+    // Interior proxies share material buckets within their existing static/dynamic bake groups.
+    // The converted door's separate smoked-glass material adds one bucket draw.
+    expect(drawn + 6 + world.chamberDoors.length * 8 - mergedInteriorCalls + sharedInteriorCalls + 1 + 4 + DECOR_DRAW_CALLS + desktopFinishCalls).toBeLessThanOrEqual(125);
   });
 
   it('only the sconces the visitor can never approach get the light-weight lantern', () => {
@@ -308,7 +359,7 @@ describe('the built world', () => {
     expect(lamps.map((l) => l.id).sort()).toEqual(named.map((k) => `door-lamp-${k}`).sort());
     // Every authored chamber door has its named lamp; both Annex doors are included.
     expect(named).toEqual(expect.arrayContaining([
-      'certification-office', 'apartment', 'tomorrow-engine', 'great-atrium', 'exchange', 'outline-room',
+      'certification-office', 'apartment', 'tomorrow-engine', 'codex-room', 'great-atrium', 'exchange', 'outline-room',
     ]));
     // Warmer data is redder: 2800 K carries a higher red-to-blue ratio than 3400 K.
     const ratio = (id: string): number => {
@@ -345,6 +396,60 @@ describe('notice board layout', () => {
         expect(overlap, `items ${i} and ${j} overlap`).toBe(false);
       }
     }
+  });
+
+  it('separates the rotated clipping corners from each other and the sleeve', () => {
+    type Point = readonly [number, number];
+    const corners = (item: { u: number; v: number; w: number; h: number; tiltDeg?: number }): Point[] => {
+      const angle = ((item.tiltDeg ?? 0) * Math.PI) / 180;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]): Point => [
+        item.u + (sx! * item.w * cos - sy! * item.h * sin) / 2,
+        item.v + (sx! * item.w * sin + sy! * item.h * cos) / 2,
+      ]);
+    };
+    const separatesWithGap = (a: Point[], b: Point[], gap: number): boolean => {
+      const axes = [a, b].flatMap((poly) => poly.map((point, index) => {
+        const next = poly[(index + 1) % poly.length]!;
+        const dx = next[0] - point[0];
+        const dy = next[1] - point[1];
+        const length = Math.hypot(dx, dy);
+        return [-dy / length, dx / length] as Point;
+      }));
+      return axes.some(([x, y]) => {
+        const av = a.map(([px, py]) => px * x + py * y);
+        const bv = b.map(([px, py]) => px * x + py * y);
+        const a0 = Math.min(...av);
+        const a1 = Math.max(...av);
+        const b0 = Math.min(...bv);
+        const b1 = Math.max(...bv);
+        return a1 + gap <= b0 || b1 + gap <= a0;
+      });
+    };
+    const paper = CLIPPINGS.map((clipping) => corners({ u: clipping.u, v: clipping.v, w: CLIPPING_SIZE, h: CLIPPING_SIZE, tiltDeg: clipping.tiltDeg }));
+    const sleeve = corners(SLEEVE);
+    for (const polygon of paper) {
+      for (const [u, v] of polygon) {
+        expect(Math.abs(u)).toBeLessThan((LOBBY.board.width - 2 * LOBBY.board.frame) / 2);
+        expect(Math.abs(v)).toBeLessThan((LOBBY.board.height - 2 * LOBBY.board.frame) / 2);
+      }
+      expect(separatesWithGap(polygon, sleeve, 0.01)).toBe(true);
+    }
+    for (let i = 0; i < paper.length; i += 1) {
+      for (let j = i + 1; j < paper.length; j += 1) {
+        expect(separatesWithGap(paper[i]!, paper[j]!, 0.01), `clippings ${i} and ${j}`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps the seventh clipping inside its atlas cell and prints a one-part dateline without a number', () => {
+    expect(CLIPPINGS).toHaveLength(7);
+    expect(CLIPPING_ATLAS).toEqual({ width: 1024, height: 2048, cell: 512 });
+    expect(clippingCell(6)).toEqual({ x: 0, y: 1536, w: 512, h: 512 });
+    expect(clippingCell(6).y + clippingCell(6).h).toBe(CLIPPING_ATLAS.height);
+    expect(clippingDatelineLines(CHAMBERS[3]!.clipping.dateline)).toEqual(['CERTIFICATION OFFICE']);
+    expect(clippingDatelineLines(CHAMBERS[0]!.clipping.dateline)).toEqual(['NOTICE NO. 001', 'DEPARTMENT OF CERTIFICATION']);
   });
 
   it('is swivelled by the contract\'s 15 degrees toward the entrance, hinged 56 mm off the wall and standing off by its free edge', () => {
@@ -406,19 +511,22 @@ describe('lettered art layout', () => {
       { text: 'ANNEX', code: 'BAY 6' },
     ];
     const layout = new PlaqueLayout(specs);
-    expect(layout.all.length).toBe(new Set(specs.map((p) => p.text)).size);
-    const rects = layout.all.map((p) => layout.rect(p.text));
+    expect(PLAQUE_ATLAS.capacity).toBe(8);
+    expect(layout.all).toHaveLength(7);
+    expect(layout.all.length).toBe(new Set(specs.map((p) => `${p.text}\u0000${p.subtitle ?? ''}\u0000${p.code ?? ''}`)).size);
+    const rects = layout.all.map((p) => layout.rect(p));
     for (const r of rects) {
       expect(r.y + r.h).toBeLessThanOrEqual(PLAQUE_ATLAS.height);
       expect(r.x + r.w).toBeLessThanOrEqual(PLAQUE_ATLAS.width);
     }
     for (let i = 1; i < rects.length; i += 1) expect(rects[i]!.y).toBeGreaterThanOrEqual(rects[i - 1]!.y + rects[i - 1]!.h);
     for (const p of layout.all) {
-      for (const v of layout.uv(p.text)) {
+      for (const v of layout.uv(p)) {
         expect(v).toBeGreaterThanOrEqual(0);
         expect(v).toBeLessThanOrEqual(1);
       }
     }
+    expect(new Set(layout.all.map((p) => layout.uv(p).join(','))).size).toBe(layout.all.length);
   });
 
   it('refuses a plaque it never registered, rather than drawing the wrong words', () => {

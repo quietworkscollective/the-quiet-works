@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CHAMBERS, HERO_COPY, TEXT_MODE_CORRIDOR, TEXT_MODE_SCENE } from '@tqw/engine';
+import { chambersForBuild, REPO_ROOT } from '../scripts/chamber-release.mjs';
 import {
   PUBLIC_ROUTES,
   sitemapForChambers,
@@ -16,6 +17,7 @@ describe('public route discoverability', () => {
     for (const path of ['/', '/about', '/credits', '/privacy', '/licences', '/agents']) expect(paths.has(path)).toBe(true);
     for (const chamber of CHAMBERS) expect(paths.has(`/${chamber.slug}`)).toBe(true);
     expect(paths.size).toBe(6 + CHAMBERS.length);
+    expect(paths.size).toBe(13);
     expect(PUBLIC_ROUTES.every((route) => route.markdownPath.startsWith('/'))).toBe(true);
   });
 
@@ -115,7 +117,7 @@ describe('public route discoverability', () => {
     expect(markdownForPath('/')).toContain(HERO_COPY.newRooms);
     const llms = readFileSync(new URL('../public/llms.txt', import.meta.url), 'utf8');
     const notice = llms.split('\n').find((line) => line.startsWith('New rooms available')) ?? '';
-    expect(notice).toBe('New rooms available: The Apartment, The Great Atrium, The Tomorrow Engine and The Exchange.');
+    expect(notice).toBe('New rooms available: The Apartment, The Great Atrium, The Tomorrow Engine, The Exchange and The Codex Room.');
   });
 
   it('keeps agent-facing copy passive and limits its links to UNHELD and public GitHub', () => {
@@ -176,6 +178,23 @@ describe('route-specific discoverability (issue #22)', () => {
     expect(jsonLdForPath('/apartment')['@graph']).toEqual(expect.arrayContaining([
       expect.objectContaining({ '@type': 'CreativeWork', name: apartment.title, url: 'https://unheld.space/apartment' }),
       expect.objectContaining({ '@type': 'WebPage', url: 'https://unheld.space/apartment' }),
+    ]));
+  });
+
+  it('publishes Codex Room as an indexed direct route with its publication date', () => {
+    const rooms = chambersForBuild(REPO_ROOT, false);
+    const codex = rooms.find((room) => room.id === 'codex-room')!;
+    expect(codex.status).toBe('open');
+    const metadata = metadataForPath('/codex-room', rooms, true);
+    expect(metadata.canonical).toBe('https://unheld.space/codex-room');
+    expect(metadata.robots).toBe('index, follow');
+    expect(staticHtmlForPath('/codex-room', [], rooms, true)).toContain(codex.doorDescription);
+    expect(markdownForPath('/codex-room', [], rooms, true)).toContain(codex.doorDescription);
+    expect(sitemapForChambers(rooms)).toContain('https://unheld.space/codex-room');
+    expect(sitemapForChambers(rooms)).toContain('<lastmod>2026-12-20</lastmod>');
+    expect(jsonLdForPath('/codex-room', rooms, true)['@graph']).toEqual(expect.arrayContaining([
+      expect.objectContaining({ '@type': 'CreativeWork', name: codex.title, url: 'https://unheld.space/codex-room' }),
+      expect.objectContaining({ '@type': 'WebPage', url: 'https://unheld.space/codex-room' }),
     ]));
   });
 

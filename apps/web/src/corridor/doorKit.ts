@@ -11,7 +11,7 @@
 /** The four silhouette families. Each chamber picks one. */
 export type DoorFamily = 'panelled-timber' | 'glazed-office' | 'steel-insertion' | 'ceremonial-double';
 
-export type Glazing = 'none' | 'wired' | 'frosted' | 'reeded' | 'clear' | 'porthole' | 'opaque';
+export type Glazing = 'none' | 'wired' | 'frosted' | 'reeded' | 'clear' | 'porthole' | 'opaque' | 'smoked';
 export type Handle = 'lever' | 'knob' | 'wheel' | 'ring-pull' | 'push-plate';
 
 export interface DoorSpec {
@@ -26,14 +26,20 @@ export interface DoorSpec {
   surround?: { width: number; height: number };
   /** One dominant material, one metal, one glazing treatment. */
   material: { primary: string; secondary?: string; metal: string; glazing: Glazing };
+  /** A bounded pane within the leaf instead of the family's broad upper glazing. */
+  leafGlazing?: { width: number; height: number; centreX: number; centreY: number; treatment: Glazing; beadWidth: number };
   /** An independent fixed-light surface above the leaf. */
   transomGlazing?: Glazing;
   /** A retracting latch tongue, withdrawn during the handle turn before the leaf swings. */
   latch?: { tongueTravel: number };
   handle: Handle;
   topper: 'transom' | 'lamp';
-  /** Plaque text comes from the chamber registry; `code` is a small Mono department code. */
-  plaque: { text: string; code?: string } | null;
+  /** Plaque text comes from the chamber registry; subtitle and code are optional second lines. */
+  plaque: { text: string; subtitle?: string; code?: string } | null;
+  /** Override the common inward swing angle, in degrees. */
+  swingDeg?: number;
+  /** A single structural brace in a dark, opaque transom. */
+  transomBracing?: 'diagonal';
   /** A closed service hatch set into the leaf (the Office). */
   hatch?: { width: number; height: number; centreY: number };
   /** Interior light released when the door opens (open chambers only). */

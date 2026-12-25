@@ -4,6 +4,7 @@ import { prepareBakeCapture } from './capture.mjs';
 import { BAKE_GEOMETRY_BITS, quantizeBakeArgs } from './geometry-encoding.mjs';
 import { measureEncoding } from './measure-encoding.mjs';
 import { webpArgs } from './webp.mjs';
+import { bakeScriptFor } from './bake-script.mjs';
 import { sourceInputs, assertSourceFresh, assertRuntimeModelFresh } from './inputs.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile, stat, cp } from 'node:fs/promises';
@@ -16,10 +17,18 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../apps/web/package.json', import.meta.url));
 const ansiEscape = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, 'g');
 const checking = process.argv.includes('--check');
-const availableSpaces = ['corridor', 'office', 'annex-codex', 'great-atrium', 'exchange', 'apartment', 'tomorrow-engine'];
+const availableSpaces = ['corridor', 'office', 'annex-codex', 'great-atrium', 'exchange', 'apartment', 'tomorrow-engine', 'codex-room'];
 const requested = process.argv.find(value => availableSpaces.includes(value));
 const spaces = checking ? (requested ? [requested] : availableSpaces) : [process.argv[2]];
 if (spaces.some(space => !availableSpaces.includes(space))) throw new Error(`Usage: pnpm bake ${availableSpaces.join('|')}`);
+const renderDirIndex = process.argv.indexOf('--render-dir');
+const printJsonIndex = process.argv.indexOf('--print-json');
+const codexRoomRenderDir = renderDirIndex >= 0 ? process.argv[renderDirIndex + 1] : undefined;
+const codexRoomPrintJson = printJsonIndex >= 0 ? process.argv[printJsonIndex + 1] : undefined;
+const codexRoomReuseAtlases = process.argv.includes('--reuse-atlases');
+if (renderDirIndex >= 0 && !codexRoomRenderDir) throw new Error('--render-dir requires a directory');
+if (printJsonIndex >= 0 && !codexRoomPrintJson) throw new Error('--print-json requires a file');
+if (codexRoomReuseAtlases && process.argv[2] !== 'codex-room') throw new Error('--reuse-atlases is only for codex-room');
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const cache = path.join(root, '.bake-cache');
@@ -33,6 +42,10 @@ const greatAtriumRuntimeModelPath = path.join(greatAtriumAssetDir, 'great-atrium
 const apartmentAssetDir = path.join(root, 'apps/web/src/chambers/apartment/assets');
 const apartmentSourceModelPath = path.join(apartmentAssetDir, 'apartment.glb.gz');
 const apartmentRuntimeModelPath = path.join(apartmentAssetDir, 'apartment-runtime.glb.gz');
+const codexRoomAssetDir = path.join(root, 'apps/web/src/chambers/codex-room/assets');
+const codexRoomSourceModelPath = path.join(codexRoomAssetDir, 'codex-room.glb.gz');
+const codexRoomRuntimeModelPath = path.join(codexRoomAssetDir, 'codex-room-runtime.glb.gz');
+const heavyRunner = process.env.CODEX_HEAVY_RUNNER;
 const apartmentMemwatch = process.env.APARTMENT_MEMWATCH_SCRIPT;
 const apartmentMemwatchLog = process.env.APARTMENT_MEMWATCH_LOG;
 
@@ -71,6 +84,94 @@ function documentFromGlb(bytes, label) {
   return JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8'));
 }
 
+function decodedGlbData(bytes, label) {
+  const document = documentFromGlb(bytes, label);
+  let offset = 12;
+  let binary;
+  while (offset < bytes.byteLength) {
+    const length = bytes.readUInt32LE(offset);
+    const type = bytes.readUInt32LE(offset + 4);
+    if (type === 0x004e4942) binary = bytes.subarray(offset + 8, offset + 8 + length);
+    offset += 8 + length;
+  }
+  if (!binary) throw new Error(`${label} has no binary buffer`);
+  return { document, binary };
+}
+
+function readAtlasCoordinates(document, binary, accessorIndex) {
+  const accessor = document.accessors?.[accessorIndex];
+  if (!accessor || accessor.type !== 'VEC2' || accessor.componentType !== 5126) {
+    throw new Error('Decoded material atlas coordinates are not FLOAT VEC2');
+  }
+  const view = document.bufferViews?.[accessor.bufferView ?? -1];
+  if (!view) throw new Error('Decoded material atlas coordinates have no buffer view');
+  const stride = view.byteStride ?? 8;
+  const start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  const data = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
+  return Array.from({ length: accessor.count }, (_, index) => {
+    const offset = start + index * stride;
+    return [data.getFloat32(offset, true), data.getFloat32(offset + 4, true)];
+  });
+}
+
+function readTriangleIndices(document, binary, primitive, positionCount) {
+  if (primitive.indices === undefined) return Array.from({ length: positionCount }, (_, index) => index);
+  const accessor = document.accessors?.[primitive.indices];
+  const view = document.bufferViews?.[accessor?.bufferView ?? -1];
+  if (!accessor || accessor.type !== 'SCALAR' || !view) throw new Error('Decoded triangle indices are invalid');
+  const componentBytes = { 5121: 1, 5123: 2, 5125: 4 };
+  const bytesPerIndex = componentBytes[accessor.componentType];
+  if (!bytesPerIndex) throw new Error('Decoded triangle indices use an unsupported component type');
+  const start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+  const stride = view.byteStride ?? bytesPerIndex;
+  const data = new DataView(binary.buffer, binary.byteOffset, binary.byteLength);
+  const read = accessor.componentType === 5121 ? (offset) => data.getUint8(offset)
+    : accessor.componentType === 5123 ? (offset) => data.getUint16(offset, true)
+      : (offset) => data.getUint32(offset, true);
+  return Array.from({ length: accessor.count }, (_, index) => read(start + index * stride));
+}
+
+function assertDecodedMaterialUvAreas(document, binary) {
+  const criticalParts = new Set(['CR_BinderCradle', 'CR_RepairLinen', 'CR_RepairThread', 'doorLeaf']);
+  const seen = new Set();
+  let totalTriangles = 0;
+  for (const node of document.nodes ?? []) {
+    const part = node.extras?.modelPart ?? node.name?.replace(/__geometry$/, '');
+    if (!criticalParts.has(part) || node.mesh === undefined) continue;
+    const mesh = document.meshes?.[node.mesh];
+    if (!mesh) throw new Error(`Decoded critical material mesh is missing: ${part}`);
+    let partTriangles = 0;
+    let degenerate = 0;
+    for (const primitive of mesh.primitives ?? []) {
+      const atlasAccessor = primitive.attributes?._ATLAS;
+      if (atlasAccessor === undefined) continue;
+      if ((primitive.mode ?? 4) !== 4) throw new Error(`Decoded ${part} material mesh is not triangulated`);
+      const coordinates = readAtlasCoordinates(document, binary, atlasAccessor);
+      const positionAccessor = document.accessors?.[primitive.attributes.POSITION ?? -1];
+      if (!positionAccessor) throw new Error(`Decoded ${part} material mesh has no positions`);
+      const indices = readTriangleIndices(document, binary, primitive, positionAccessor.count);
+      if (indices.length % 3) throw new Error(`Decoded ${part} material index count is not triangular`);
+      for (let index = 0; index < indices.length; index += 3) {
+        const a = coordinates[indices[index]];
+        const b = coordinates[indices[index + 1]];
+        const c = coordinates[indices[index + 2]];
+        if (!a || !b || !c) throw new Error(`Decoded ${part} material index references a missing UV`);
+        const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * 0.5;
+        degenerate += Number(area <= 1e-12);
+        partTriangles += 1;
+      }
+    }
+    if (!partTriangles) throw new Error(`Decoded critical material UVs are missing on ${part}`);
+    console.log(`Codex Room decoded material UV ${part}: ${degenerate}/${partTriangles} degenerate triangles`);
+    if (degenerate) throw new Error(`Decoded material UV mapping has ${degenerate} degenerate triangles on ${part}`);
+    seen.add(part);
+    totalTriangles += partTriangles;
+  }
+  const missing = [...criticalParts].filter(part => !seen.has(part));
+  if (missing.length) throw new Error(`Decoded material UV checks omitted: ${missing.join(', ')}`);
+  return totalTriangles;
+}
+
 async function assertAnnexRuntimeModelFresh(manifest) {
   const actual = createHash('sha256').update(await readFile(annexRuntimeModelPath)).digest('hex');
   assertRuntimeModelFresh('annex-codex', manifest, actual);
@@ -84,6 +185,102 @@ async function assertGreatAtriumRuntimeModelFresh(manifest) {
 async function assertApartmentRuntimeModelFresh(manifest) {
   const actual = createHash('sha256').update(await readFile(apartmentRuntimeModelPath)).digest('hex');
   assertRuntimeModelFresh('apartment', manifest, actual);
+}
+
+async function assertCodexRoomRuntimeModelFresh(manifest) {
+  const actual = createHash('sha256').update(await readFile(codexRoomRuntimeModelPath)).digest('hex');
+  assertRuntimeModelFresh('codex-room', manifest, actual);
+}
+
+function assertCodexNodes(document, rig, label) {
+  const nodes = document.nodes ?? [];
+  const byName = new Map(nodes.map((node, index) => [node.name, { node, index }]));
+  const missing = rig.modelNodes.required.filter(name => !byName.has(name));
+  const missingAnchors = Object.keys(rig.anchors).filter(name => !byName.has(name));
+  if (missing.length || missingAnchors.length) throw new Error(`${label} omitted rig nodes: ${[...missing, ...missingAnchors].join(', ')}`);
+  const parents = new Map();
+  for (const [parentIndex, parent] of nodes.entries()) for (const childIndex of parent.children ?? []) parents.set(nodes[childIndex]?.name, parent.name);
+  for (const [child, parent] of Object.entries(rig.modelNodes.parentContracts)) {
+    if (parents.get(child) !== parent) throw new Error(`${label} changed parent contract for ${child}`);
+  }
+  for (const [name, { node }] of byName) {
+    if (node.scale?.some(value => value <= 0)) throw new Error(`${label} has non-positive scale on ${name}`);
+    if (node.extras?.anchor && !rig.anchors[name]) throw new Error(`${label} has an unregistered anchor ${name}`);
+  }
+  return nodes;
+}
+
+async function runCodexBlender(args, output, label) {
+  if (!heavyRunner) throw new Error('Set CODEX_HEAVY_RUNNER to the machine-wide heavy-command lock wrapper');
+  const previous = await stat(output).catch(() => null);
+  const blender = process.env.BLENDER ?? '/opt/homebrew/bin/blender';
+  const built = spawnSync('bash', [heavyRunner, 'codex-blender', blender, ...args], { cwd: root, stdio: 'inherit' });
+  if (built.status !== 0) throw new Error(`${label}: controlled Blender command exited ${built.status}`);
+  const next = await stat(output).catch(() => null);
+  if (!next || next.size === 0 || (previous && previous.size === next.size && previous.mtimeMs === next.mtimeMs)) {
+    throw new Error(`${label}: output mtime and size did not change: ${output}`);
+  }
+}
+
+async function prepareCodexRoomModels(cacheDir) {
+  await mkdir(cacheDir, { recursive: true });
+  await mkdir(codexRoomAssetDir, { recursive: true });
+  const source = path.join(cacheDir, 'codex-room-source.glb');
+  const reviewArgs = [];
+  if (codexRoomRenderDir) reviewArgs.push('--render-dir', codexRoomRenderDir);
+  if (codexRoomPrintJson) reviewArgs.push('--print-json', codexRoomPrintJson);
+  if (codexRoomReuseAtlases) reviewArgs.push('--reuse-atlases');
+  await runCodexBlender([
+    '-b', '--factory-startup', '--python-exit-code', '1',
+    '--python', 'scripts/blender/rooms/codex-room/build.py', '--', source, ...reviewArgs,
+  ], source, 'Codex Room source fabrication');
+  const sourceBytes = await readFile(source);
+  const sourceDocument = documentFromGlb(sourceBytes, 'Codex Room source model');
+  if (sourceDocument.buffers?.some(buffer => buffer.uri !== undefined)
+    || sourceDocument.images?.some(image => image.bufferView === undefined && !image.uri?.startsWith('data:'))) {
+    throw new Error('Codex Room source model must be self-contained');
+  }
+  const rig = JSON.parse(await readFile(path.join(root, 'apps/web/src/chambers/codex-room/rig.json'), 'utf8'));
+  assertCodexNodes(sourceDocument, rig, 'Codex Room source model');
+  const sourceGzip = gzipSync(sourceBytes, { level: 9, mtime: 0 });
+  const sourceBudget = rig.budgets.sourceCompressedMaxBytes ?? rig.budgets.sourceModelBytesMax;
+  if (sourceGzip.byteLength > sourceBudget) throw new Error(`Codex Room source model exceeds gzip budget: ${sourceGzip.byteLength} > ${sourceBudget}`);
+  await writeFile(codexRoomSourceModelPath, sourceGzip);
+
+  const sourcePath = path.join(cacheDir, 'codex-room-runtime-source.glb');
+  const prunedPath = path.join(cacheDir, 'codex-room-runtime-pruned.glb');
+  const runtimePath = path.join(cacheDir, 'codex-room-runtime-draco.glb');
+  await writeFile(sourcePath, sourceBytes);
+  const pruning = spawnSync('pnpm', ['exec', 'gltf-transform', 'prune', sourcePath, prunedPath,
+    '--keep-leaves', 'true', '--keep-attributes', 'true'], { cwd: root, stdio: 'inherit' });
+  if (pruning.status !== 0) throw new Error('Codex Room runtime pruning failed');
+  const optimized = spawnSync('pnpm', [
+    'exec', 'gltf-transform', 'draco', prunedPath, runtimePath,
+    '--method', 'edgebreaker', '--encode-speed', '5', '--decode-speed', '5',
+    '--quantize-position', '14', '--quantize-normal', '10', '--quantize-texcoord', '14', '--quantize-color', '8',
+  ], { cwd: root, stdio: 'inherit' });
+  if (optimized.status !== 0) throw new Error('Codex Room Draco compression failed');
+  const runtimeBytes = await readFile(runtimePath);
+  const runtimeDocument = documentFromGlb(runtimeBytes, 'Codex Room Draco runtime model');
+  const allowed = new Set(['EXT_texture_webp', 'KHR_draco_mesh_compression', 'KHR_mesh_quantization']);
+  const unsupported = (runtimeDocument.extensionsRequired ?? []).filter(extension => !allowed.has(extension));
+  if (!runtimeDocument.extensionsRequired?.includes('KHR_draco_mesh_compression')
+    || runtimeDocument.buffers?.some(buffer => buffer.uri !== undefined) || unsupported.length) {
+    throw new Error(`Codex Room Draco model is invalid: ${unsupported.join(', ') || 'missing Draco or external data'}`);
+  }
+  assertCodexNodes(runtimeDocument, rig, 'Codex Room Draco runtime model');
+  const decodedPath = path.join(cacheDir, 'codex-room-runtime-decoded.glb');
+  const decoded = spawnSync('pnpm', ['exec', 'gltf-transform', 'copy', runtimePath, decodedPath], { cwd: root, stdio: 'inherit' });
+  if (decoded.status !== 0) throw new Error('Codex Room decoded runtime material UV validation failed to decode Draco');
+  const decodedData = decodedGlbData(await readFile(decodedPath), 'Codex Room decoded runtime model');
+  const validatedTriangles = assertDecodedMaterialUvAreas(decodedData.document, decodedData.binary);
+  console.log(`Codex Room decoded material UV validation: ${validatedTriangles} triangles`);
+  const runtimeGzip = gzipSync(runtimeBytes, { level: 9, mtime: 0 });
+  const runtimeBudget = rig.budgets.runtimeCompressedMaxBytes ?? rig.budgets.runtimeModelBytesMax;
+  if (runtimeGzip.byteLength > runtimeBudget) throw new Error(`Codex Room runtime model exceeds gzip budget: ${runtimeGzip.byteLength} > ${runtimeBudget}`);
+  await writeFile(codexRoomRuntimeModelPath, runtimeGzip);
+  console.log(`Codex Room source ${sourceGzip.byteLength} bytes gzip; runtime ${runtimeGzip.byteLength} bytes gzip`);
+  return createHash('sha256').update(runtimeGzip).digest('hex');
 }
 
 async function prepareAnnexSourceModel(cacheDir) {
@@ -272,6 +469,10 @@ let apartmentRuntimeModelHash;
 if (!checking && spaces[0] === 'apartment') {
   apartmentRuntimeModelHash = await prepareApartmentModels(path.join(cache, 'apartment-model'));
 }
+let codexRoomRuntimeModelHash;
+if (!checking && spaces[0] === 'codex-room') {
+  codexRoomRuntimeModelHash = await prepareCodexRoomModels(path.join(cache, 'codex-room-model'));
+}
 if (!checking && spaces[0] === 'tomorrow-engine') {
   const built = spawnSync('node', ['scripts/blender/rooms/tomorrow-engine/run.ts'], { cwd: root, stdio: 'inherit' });
   if (built.status !== 0) throw new Error(`Tomorrow Engine Blender source failed: ${built.status}`);
@@ -320,12 +521,14 @@ for (const space of spaces) {
     if (space === 'annex-codex') await assertAnnexRuntimeModelFresh(manifest);
     if (space === 'great-atrium') await assertGreatAtriumRuntimeModelFresh(manifest);
     if (space === 'apartment') await assertApartmentRuntimeModelFresh(manifest);
+    if (space === 'codex-room') await assertCodexRoomRuntimeModelFresh(manifest);
     console.log(`${space}: source fingerprint matches ${input.hash} (${input.files.length} files)`);
   }
 }
 
 // Portable freshness checks need only authored bytes; do not start a browser or Blender in CI.
 if (checking) process.exit(0);
+if (spaces[0] === 'codex-room' && process.argv.includes('--models-only')) process.exit(0);
 
 const { chromium } = require('@playwright/test');
 const port = Number(process.env.BAKE_PORT ?? 5186);
@@ -413,18 +616,11 @@ try {
     await page.close();
 
     const blender = process.env.BLENDER ?? '/Applications/Blender.app/Contents/MacOS/Blender';
-    let bakeScript = 'scripts/bake/bake.py';
-    let bakeEnv = process.env;
-    if (space === 'annex-codex') {
-      bakeScript = 'scripts/blender/rooms/annex-codex/bake.py';
-      bakeEnv = { ...process.env, TQW_BAKE_HELPERS_DIR: path.join(root, 'scripts/bake') };
-    } else if (space === 'great-atrium') {
-      bakeScript = 'scripts/blender/rooms/great-atrium/bake.py';
-      bakeEnv = { ...process.env, TQW_BAKE_HELPERS_DIR: path.join(root, 'scripts/bake') };
+    const { script: bakeScript, env: bakeEnv } = bakeScriptFor(space, root);
+    if (space === 'codex-room') {
+      await runCodexBlender(['-b', '--factory-startup', '--python-exit-code', '1', '--python', bakeScript, '--', dir],
+        path.join(dir, 'baked.glb'), 'Codex Room direct and indirect lighting bake');
     } else if (space === 'apartment') {
-      bakeScript = 'scripts/blender/rooms/apartment/bake.py';
-    }
-    if (space === 'apartment') {
       await runApartmentBlender(['-b', '--factory-startup', '--python-exit-code', '1', '--python', bakeScript, '--', dir],
         path.join(dir, 'baked.glb'), 'Apartment static lighting bake');
     } else {
@@ -435,6 +631,9 @@ try {
     if (space === 'annex-codex') manifest.runtimeModelHash = annexRuntimeModelHash;
     if (space === 'great-atrium') manifest.runtimeModelHash = greatAtriumRuntimeModelHash;
     if (space === 'apartment') manifest.runtimeModelHash = apartmentRuntimeModelHash;
+    if (space === 'codex-room') manifest.runtimeModelHash = codexRoomRuntimeModelHash;
+    // The Codex Room has no runtime lights; without an atlas it can only fall back to text.
+    if (space === 'codex-room' && !manifest.atlases?.length) throw new Error('Codex Room bake produced no lightmap atlas');
     let bytes = 0;
     const codec = [];
     for (const atlas of manifest.atlases) {

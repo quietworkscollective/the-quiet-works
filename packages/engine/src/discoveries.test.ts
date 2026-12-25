@@ -3,11 +3,13 @@ import { CHAMBERS, type ChamberId } from './chambers.ts';
 import {
   createDiscoveryStore,
   DISCOVERY_STORAGE_KEY,
+  hasCountSurface,
   type Finding,
   type StorageLike,
 } from './discoveries.ts';
 import type { GreatAtriumRecordId } from './greatAtriumProgress.ts';
 import { APARTMENT_RECORDS, initialApartmentSnapshot } from './apartmentProgress.ts';
+import { CODEX_ROOM_RECORDS, initialCodexRoomSnapshot } from './codexRoomProgress.ts';
 
 const OFFICE: ChamberId = 'certification-office';
 const OTHER: ChamberId = 'tomorrow-engine';
@@ -301,13 +303,21 @@ describe('counts', () => {
     expect(store.getState().found[OFFICE]).toHaveLength(extra + OFFICE_TOTALS.secrets + 1);
   });
 
-  it('excludes Apartment from count projections while retaining ordinary room findings', () => {
+  it('excludes rooms without count surfaces and includes the open Codex Room', () => {
     const store = createDiscoveryStore(null);
     store.record(OTHER, memo(1));
     expect(store.counts().map((c) => c.chamber)).toEqual(
       CHAMBERS.filter((c) => c.status === 'open' && c.id !== 'exchange' && c.id !== 'outline-room' && c.id !== 'apartment').map((c) => c.id),
     );
     expect(store.getState().found[OTHER]).toEqual([memo(1)]);
+  });
+
+  it('includes Codex in an independent open-room count catalogue', () => {
+    const catalogueFixture = [
+      { id: 'certification-office', status: 'open' },
+      { id: 'codex-room', status: 'open' },
+    ];
+    expect(catalogueFixture.filter(hasCountSurface).map(({ id }) => id)).toEqual(['certification-office', 'codex-room']);
   });
 
   it('returns the same array until something changes, for useSyncExternalStore', () => {
@@ -345,6 +355,31 @@ describe('Apartment atomic progress', () => {
     const written = JSON.parse(storage.data.get(DISCOVERY_STORAGE_KEY)!);
     expect(written.found[OFFICE]).toEqual([{ id: 'memo-001', kind: 'memo', title: 'Office note' }]);
     expect(written.roomState['tomorrow-engine']).toEqual({ scriptVersion: 6, phase: 'braked', station: 'winding-control', sleeveOpen: true, stopTabOpen: false, completed: false });
+  });
+
+  it('isolates malformed Codex findings on load and preserves other rooms on the next write', () => {
+    const storage = memoryStorage({
+      [DISCOVERY_STORAGE_KEY]: JSON.stringify({
+        version: 1,
+        found: {
+          [OFFICE]: [{ id: 'memo-001', kind: 'memo', title: 'Office note' }],
+          'codex-room': [{ id: 'codex-room-binding-order', kind: 'unknown' }],
+        },
+        recognitions: [],
+        roomState: {
+          'tomorrow-engine': { scriptVersion: 6, phase: 'braked', station: 'winding-control', sleeveOpen: true, stopTabOpen: false, completed: false },
+        },
+      }),
+    });
+    const store = createDiscoveryStore(storage);
+    expect(store.getState().found[OFFICE]).toEqual([{ id: 'memo-001', kind: 'memo', title: 'Office note' }]);
+    expect(store.getState().found['codex-room']).toBeUndefined();
+    expect(store.getRoomState('tomorrow-engine')).not.toBeNull();
+    expect(store.commitCodexRoom({ ...initialCodexRoomSnapshot(), indexRaised: true }, store.getArchiveEpoch())).toBe('device');
+    const written = JSON.parse(storage.data.get(DISCOVERY_STORAGE_KEY)!);
+    expect(written.found[OFFICE]).toEqual([{ id: 'memo-001', kind: 'memo', title: 'Office note' }]);
+    expect(written.roomState['tomorrow-engine']).toEqual({ scriptVersion: 6, phase: 'braked', station: 'winding-control', sleeveOpen: true, stopTabOpen: false, completed: false });
+    expect(written.roomState['codex-room'].indexRaised).toBe(true);
   });
 
   it('commits hardware and canonical findings together and blocks generic write paths', () => {
@@ -423,6 +458,74 @@ describe('Apartment atomic progress', () => {
     const store = createDiscoveryStore(storage);
     expect(store.commitApartment({ ...initialApartmentSnapshot(), listOpen: true }, 0)).toBe('visit');
     expect(store.getRoomState('apartment')?.listOpen).toBe(true);
+  });
+});
+
+describe('Codex Room atomic progress', () => {
+  it('commits hardware and canonical found IDs together without editorial titles', () => {
+    const storage = memoryStorage();
+    const store = createDiscoveryStore(storage);
+    const snapshot = { ...initialCodexRoomSnapshot(), indexRaised: true, indexSeen: true, found: ['codex-room-index', 'codex-room-binding-order'] as const };
+    expect(store.commitCodexRoom(snapshot, 0)).toBe('device');
+    expect(store.getRoomState('codex-room')).toEqual({ ...snapshot, found: ['codex-room-binding-order', 'codex-room-index'] });
+    expect(store.getState().found['codex-room']).toEqual([
+      { id: 'codex-room-binding-order', kind: 'memo' },
+      { id: 'codex-room-index', kind: 'line' },
+    ]);
+    expect(storage.data.get(DISCOVERY_STORAGE_KEY)).not.toContain('Dispatch index');
+    expect(store.counts().map(({ chamber }) => chamber)).toContain('codex-room');
+  });
+
+  it('drops retired IDs and imported titles, and rejects generic Codex writes', () => {
+    const store = createDiscoveryStore(null);
+    const imported = JSON.stringify({ version: 1, found: {
+      'codex-room': [
+        { id: 'codex-room-index', kind: 'memo', title: 'Visitor title' },
+        { id: 'codex-room-pressure-mark', kind: 'secret', title: 'Retired' },
+      ],
+    }, recognitions: [] });
+    expect(store.importText(imported)).toBe(true);
+    expect(store.getState().found['codex-room']).toEqual([{ id: 'codex-room-index', kind: 'line' }]);
+    const before = store.getRoomState('codex-room');
+    store.record('codex-room' as ChamberId, { id: 'codex-room-binding-order', kind: 'memo' });
+    store.setRoomState('codex-room' as never, { test: true } as never);
+    expect(store.getRoomState('codex-room')).toEqual(before);
+    expect(store.exportText()).not.toContain('Visitor title');
+    expect(CODEX_ROOM_RECORDS.map(({ id }) => id)).toHaveLength(9);
+  });
+
+  it('rejects an old archive epoch and retains unrelated rooms on every valid commit', () => {
+    const store = createDiscoveryStore(null);
+    store.record(OFFICE, memo(7));
+    expect(store.commitCodexRoom({ ...initialCodexRoomSnapshot(), indexRaised: true }, 1)).toBe('stale-epoch');
+    expect(store.commitCodexRoom({ ...initialCodexRoomSnapshot(), indexRaised: true }, 0)).toBe('visit');
+    expect(store.getState().found[OFFICE]).toEqual([memo(7)]);
+  });
+
+  it('keeps a failed mirror in visit memory and retries the complete room and Archive document later', () => {
+    const storage = memoryStorage();
+    const store = createDiscoveryStore(storage);
+    store.record(OFFICE, memo(8));
+    storage.failWrites = true;
+    const first = { ...initialCodexRoomSnapshot(), indexRaised: true };
+    expect(store.commitCodexRoom(first, 0)).toBe('visit');
+    expect(store.getRoomState('codex-room')?.indexRaised).toBe(true);
+    expect(store.getState().found[OFFICE]).toEqual([memo(8)]);
+    storage.failWrites = false;
+    expect(store.commitCodexRoom({ ...first, indexSeen: true }, 0)).toBe('device');
+    const written = JSON.parse(storage.data.get(DISCOVERY_STORAGE_KEY)!);
+    expect(written.found[OFFICE]).toEqual([memo(8)]);
+    expect(written.roomState['codex-room']).toMatchObject({ indexRaised: true, indexSeen: true });
+  });
+
+  it('invalidates Codex work after Forget without deleting unrelated state through a stale commit', () => {
+    const store = createDiscoveryStore(null);
+    store.record(OFFICE, memo(9));
+    const epoch = store.getArchiveEpoch();
+    store.forget();
+    expect(store.commitCodexRoom({ ...initialCodexRoomSnapshot(), indexRaised: true }, epoch)).toBe('stale-epoch');
+    expect(store.getState().found[OFFICE]).toBeUndefined();
+    expect(store.getRoomState('codex-room')).toBeNull();
   });
 });
 

@@ -1,3 +1,4 @@
+import type { MovingBake } from './moving.ts';
 import { BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, MeshStandardMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -17,7 +18,7 @@ export interface BakeLight {
 }
 export interface BakeManifest {
   version: 1;
-  space: 'corridor' | 'office' | 'annex-codex' | 'great-atrium' | 'exchange' | 'apartment' | 'tomorrow-engine';
+  space: 'corridor' | 'office' | 'annex-codex' | 'great-atrium' | 'exchange' | 'apartment' | 'tomorrow-engine' | 'codex-room';
   hash: string;
   sourceHash?: string;
   materialHash?: string;
@@ -27,6 +28,10 @@ export interface BakeManifest {
   lazyMeshes?: string[];
   lights: BakeLight[];
   atlases: { file: string; width: number; height: number; scale: number; encoding?: 'srgb-scale'; bytes: number }[];
+  /** Pose-sampled lighting for meshes that move; see moving.ts. */
+  moving?: MovingBake;
+  /** Workbench capture only: moving node matrices handed to Blender, never written to a shipped manifest. */
+  movingPoses?: Record<string, unknown>;
 }
 
 const numbers = (values: ArrayLike<number>): string => Array.from(values, n => Math.round(n * 1e5)).join(',');

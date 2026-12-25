@@ -43,9 +43,10 @@ export const CLIPPINGS: readonly ClippingPlacement[] = [
   { chamberIndex: 0, u: -0.43, v: 0.25, tiltDeg: 1.4 },
   { chamberIndex: 1, u: -0.17, v: 0.25, tiltDeg: -1.1 },
   { chamberIndex: 2, u: -0.43, v: 0, tiltDeg: -1.7 },
-  { chamberIndex: 3, u: -0.17, v: 0, tiltDeg: 1.9 },
-  { chamberIndex: 4, u: -0.43, v: -0.25, tiltDeg: -0.8 },
-  { chamberIndex: 5, u: -0.17, v: -0.25, tiltDeg: 0.9 },
+  { chamberIndex: 3, u: 0.075, v: 0, tiltDeg: 0.8 },
+  { chamberIndex: 4, u: -0.17, v: 0, tiltDeg: 1.9 },
+  { chamberIndex: 5, u: -0.43, v: -0.25, tiltDeg: -0.8 },
+  { chamberIndex: 6, u: -0.17, v: -0.25, tiltDeg: 0.9 },
 ];
 
 /** The glazed archival sleeve holding a plan, on the right of the board. */

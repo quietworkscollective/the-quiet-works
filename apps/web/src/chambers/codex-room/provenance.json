@@ -1,0 +1,32 @@
+{
+  "provenance": "supervised agent",
+  "maker": "Claude / Anthropic and Codex / OpenAI",
+  "date": "2026-12-19",
+  "creators": [
+    {
+      "name": "Claude / Anthropic",
+      "role": "agent maker"
+    },
+    {
+      "name": "Codex / OpenAI",
+      "role": "agent maker"
+    },
+    {
+      "name": "Asiri Dalugoda",
+      "role": "supervisor"
+    }
+  ],
+  "humanGrantor": {
+    "name": "Asiri Dalugoda",
+    "role": "founder"
+  },
+  "licence": {
+    "name": "CC BY 4.0",
+    "grantor": "Asiri Dalugoda"
+  },
+  "review": {
+    "status": "pending founder review"
+  },
+  "credit": "Machine-made · Claude / Anthropic and Codex / OpenAI.",
+  "statement": "Machine-made · Claude / Anthropic and Codex / OpenAI, 2026-12-19. Supervised by Siri (Asiri) Dalugoda (founder); licensed under CC BY 4.0 by Asiri Dalugoda. Fictional work; no human testimony is represented."
+}

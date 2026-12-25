@@ -12,3 +12,4 @@ apps/web/playwright-report/
 .asset-cache/
 .bake-cache/
 scripts/bake/__pycache__/
+scripts/blender/rooms/*/__pycache__/

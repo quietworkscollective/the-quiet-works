@@ -30,7 +30,7 @@ import { createNoiseBuffers, createPrng, type NoiseBuffers } from './noise.ts';
 import { AIR } from './spineDoors.ts';
 import { crossfade, ROOM_FADE_S, SpineSound } from './spineSound.ts';
 import { soundKindsForAtriumCue, type GreatAtriumCue } from './greatAtrium.ts';
-import type { SoundDesk, SoundRoom } from './types.ts';
+import type { CodexRoomCue, SoundDesk, SoundRoom } from './types.ts';
 import type { ApartmentFeedback } from '../chambers/apartment/model.ts';
 import * as voices from './voices.ts';
 
@@ -63,9 +63,27 @@ const STILLNESS_GLASS_DELAY_S = 0.45;
 const STILLNESS_MEMO_DELAY_S = 0.9;
 
 /** Open rooms have their own bed; sealed rooms continue to use the corridor. */
-type ToneRoom = 'corridor' | 'certification-office' | 'exchange' | 'outline-room' | 'tomorrow-engine' | 'great-atrium' | 'apartment';
+type ToneRoom = 'corridor' | 'certification-office' | 'exchange' | 'outline-room' | 'tomorrow-engine' | 'codex-room' | 'great-atrium' | 'apartment';
 const toneRoom = (room: SoundRoom): ToneRoom =>
-  room === 'certification-office' || room === 'exchange' || room === 'outline-room' || room === 'tomorrow-engine' || room === 'great-atrium' || room === 'apartment' ? room : 'corridor';
+  room === 'certification-office' || room === 'exchange' || room === 'outline-room' || room === 'tomorrow-engine' || room === 'codex-room' || room === 'great-atrium' || room === 'apartment' ? room : 'corridor';
+
+const CODEX_ROOM_SOUNDS: Record<CodexRoomCue, readonly ('paper' | 'metal' | 'wood' | 'cloth')[]> = {
+  'brass-tick': ['metal'],
+  'cloth-creak': ['cloth'],
+  'paper-brush': ['paper'],
+  'paper-rasp': ['paper'],
+  'paper-tick': ['paper'],
+  'card-hinge': ['cloth'],
+  'felt-contact': ['cloth'],
+  'card-tick': ['paper'],
+  'hinge-tick': ['metal'],
+  'linen-rasp': ['cloth'],
+  'linen-tick': ['cloth'],
+  'board-contact': ['wood'],
+  'wood-tick': ['wood'],
+  'door-latch': ['metal'],
+  'door-hinge': ['wood'],
+};
 
 const seconds = (ms: number): number => ms / 1000;
 
@@ -114,12 +132,14 @@ class Engine {
   private readonly tomorrowGate: GainNode;
   private readonly atriumGate: GainNode;
   private readonly apartmentGate: GainNode;
+  private readonly codexGate: GainNode;
   private ambience: voices.Ambience | null = null;
   private exchangeAmbience: voices.Ambience | null = null;
   private outlineAir: voices.QuietAir | null = null;
   private tomorrowAir: voices.QuietAir | null = null;
   private atriumAir: voices.QuietAir | null = null;
   private apartmentAir: voices.QuietAir | null = null;
+  private codexAir: voices.QuietAir | null = null;
   private ambienceLevel = 1;
   private room: ToneRoom;
   /** The corridor: built the first time it is needed, so an Office-only session never pays for it. */
@@ -131,6 +151,9 @@ class Engine {
   private epoch: Epoch;
   private envs: Record<BusName, voices.VoiceEnv>;
   private readonly apartmentCueRuns = new Set<ApartmentCueRun>();
+  private codexRoomCueGate: GainNode | null = null;
+  private codexRoomCueEnv: voices.VoiceEnv | null = null;
+  private muted = false;
 
   private strikes = 0;
   private contactAt: number | null = null;
@@ -189,6 +212,9 @@ class Engine {
     this.apartmentGate = ctx.createGain();
     this.apartmentGate.gain.value = this.room === 'apartment' ? 1 : 0;
     this.apartmentGate.connect(this.ambienceFade);
+    this.codexGate = ctx.createGain();
+    this.codexGate.gain.value = this.room === 'codex-room' ? 1 : 0;
+    this.codexGate.connect(this.ambienceFade);
     if (this.room === 'certification-office') {
       this.ambience = voices.startAmbience(ctx, this.noise, this.officeGate, now);
     } else if (this.room === 'exchange') {
@@ -201,12 +227,15 @@ class Engine {
       this.atriumAir = voices.startQuietAir(ctx, this.noise, this.atriumGate, now, AIR['great-atrium']);
     } else if (this.room === 'apartment') {
       this.apartmentAir = voices.startQuietAir(ctx, this.noise, this.apartmentGate, now, AIR.apartment);
+    } else if (this.room === 'codex-room') {
+      this.codexAir = voices.startQuietAir(ctx, this.noise, this.codexGate, now, AIR['codex-room']);
     } else {
       this.spine = this.createSpine(true, AMBIENCE_FADE_IN_S);
     }
 
     this.epoch = this.createEpoch();
     this.envs = this.createEnvs(this.epoch);
+    if (this.room === 'codex-room') this.startCodexRoomCueBus();
     this.music = this.createMusic(room === 'corridor');
   }
 
@@ -224,6 +253,7 @@ class Engine {
   }
 
   setMuted(muted: boolean): void {
+    this.muted = muted;
     const now = this.ctx.currentTime;
     settle(this.master.gain, now);
     this.master.gain.linearRampToValueAtTime(
@@ -233,12 +263,19 @@ class Engine {
     if (muted) this.spine?.pause();
     else this.spine?.resume();
     this.music?.setMuted(muted);
+    if (muted) this.stopCodexRoomCueBus();
+    else if (this.room === 'codex-room') this.startCodexRoomCueBus();
+  }
+
+  stopCodexRoomCues(): void {
+    this.stopCodexRoomCueBus();
   }
 
   dispose(): void {
     this.cancelApartmentFeedback();
     for (const run of this.apartmentCueRuns) run.gate.disconnect();
     this.apartmentCueRuns.clear();
+    this.stopCodexRoomCueBus();
     this.music?.dispose();
     this.spine?.dispose();
     for (const source of this.ambience?.sources ?? []) {
@@ -260,6 +297,9 @@ class Engine {
     for (const source of this.apartmentAir?.sources ?? []) {
       try { source.stop(); } catch { /* Not started, or already stopped. */ }
     }
+    for (const source of this.codexAir?.sources ?? []) {
+      try { source.stop(); } catch { /* Not started, or already stopped. */ }
+    }
     const nodes: AudioNode[] = [
       ...(this.ambience?.nodes ?? []),
       ...(this.exchangeAmbience?.nodes ?? []),
@@ -267,12 +307,14 @@ class Engine {
       ...(this.tomorrowAir?.nodes ?? []),
       ...(this.atriumAir?.nodes ?? []),
       ...(this.apartmentAir?.nodes ?? []),
+      ...(this.codexAir?.nodes ?? []),
       this.officeGate,
       this.exchangeGate,
       this.outlineGate,
       this.tomorrowGate,
       this.atriumGate,
       this.apartmentGate,
+      this.codexGate,
       this.ambienceFade,
       this.epoch.interaction,
       this.epoch.music,
@@ -301,7 +343,11 @@ class Engine {
     // The music is the corridor's alone; each open chamber has a soundscape of its own.
     this.music?.setCorridor(next === 'corridor');
     const room = toneRoom(next);
-    if (room === this.room) return;
+    if (room === this.room) {
+      if (room === 'codex-room' && !this.muted) this.startCodexRoomCueBus();
+      return;
+    }
+    if (this.room === 'codex-room') this.stopCodexRoomCueBus();
     if (this.room === 'apartment') this.cancelApartmentFeedback();
     this.room = room;
     const now = this.ctx.currentTime;
@@ -311,18 +357,22 @@ class Engine {
     const inTomorrow = room === 'tomorrow-engine';
     const inAtrium = room === 'great-atrium';
     const inApartment = room === 'apartment';
+    const inCodex = room === 'codex-room';
+    if (inCodex && !this.muted) this.startCodexRoomCueBus();
     if (inOffice) this.ambience ??= voices.startAmbience(this.ctx, this.noise, this.officeGate, now);
     if (inExchange) this.exchangeAmbience ??= voices.startExchangeAmbience(this.ctx, this.noise, this.exchangeGate, now);
     if (inOutline) this.outlineAir ??= voices.startQuietAir(this.ctx, this.noise, this.outlineGate, now, AIR['outline-room']);
     if (inTomorrow) this.tomorrowAir ??= voices.startQuietAir(this.ctx, this.noise, this.tomorrowGate, now, AIR['tomorrow-engine']);
     if (inAtrium) this.atriumAir ??= voices.startQuietAir(this.ctx, this.noise, this.atriumGate, now, AIR['great-atrium']);
     if (inApartment) this.apartmentAir ??= voices.startQuietAir(this.ctx, this.noise, this.apartmentGate, now, AIR.apartment);
+    if (inCodex) this.codexAir ??= voices.startQuietAir(this.ctx, this.noise, this.codexGate, now, AIR['codex-room']);
     crossfade(this.officeGate.gain, inOffice ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.exchangeGate.gain, inExchange ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.outlineGate.gain, inOutline ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.tomorrowGate.gain, inTomorrow ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.atriumGate.gain, inAtrium ? 1 : 0, now, ROOM_FADE_S);
     crossfade(this.apartmentGate.gain, inApartment ? 1 : 0, now, ROOM_FADE_S);
+    crossfade(this.codexGate.gain, inCodex ? 1 : 0, now, ROOM_FADE_S);
     if (room === 'corridor') (this.spine ?? this.createSpine(true, ROOM_FADE_S))?.setCorridor(true);
     else this.spine?.setCorridor(false);
   }
@@ -506,6 +556,35 @@ class Engine {
     }
   }
 
+  playCodexRoom(cue: CodexRoomCue): void {
+    if (this.room !== 'codex-room' || this.muted) return;
+    this.startCodexRoomCueBus();
+    const env = this.codexRoomCueEnv;
+    if (!env) return;
+    const now = this.ctx.currentTime;
+    for (const kind of CODEX_ROOM_SOUNDS[cue]) voices.objectSound(env, now, kind);
+  }
+
+  private startCodexRoomCueBus(): void {
+    if (this.muted || this.room !== 'codex-room' || this.codexRoomCueGate) return;
+    const gate = this.ctx.createGain();
+    gate.gain.value = 1;
+    gate.connect(this.epoch.interaction);
+    this.codexRoomCueGate = gate;
+    this.codexRoomCueEnv = { ...this.envs.interaction, out: gate };
+  }
+
+  private stopCodexRoomCueBus(): void {
+    const gate = this.codexRoomCueGate;
+    this.codexRoomCueGate = null;
+    this.codexRoomCueEnv = null;
+    if (!gate) return;
+    const now = this.ctx.currentTime;
+    settle(gate.gain, now);
+    gate.gain.setValueAtTime(0, now);
+    gate.disconnect();
+  }
+
   private onContact(now: number): void {
     const strikeAt = now + seconds(OFFICE_PRESS_TIMING.contactMs);
     this.strikes += 1;
@@ -686,6 +765,15 @@ export function createSoundDesk(): SoundDesk {
         if (disposed || muted) return;
         engine?.playApartment(feedback);
       });
+    },
+    playCodexRoom(cue) {
+      safely(() => {
+        if (disposed || muted) return;
+        engine?.playCodexRoom(cue);
+      });
+    },
+    stopCodexRoom() {
+      safely(() => engine?.stopCodexRoomCues());
     },
     playSpine(cue) {
       safely(() => {

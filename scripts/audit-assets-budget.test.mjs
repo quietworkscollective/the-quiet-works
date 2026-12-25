@@ -24,6 +24,9 @@ const APARTMENT_INLINE_GZIP = 'data:application/gzip;base64,';
 const APARTMENT_ROOM_SCRIPT = `const model = "${APARTMENT_INLINE_GZIP}H4sIAAAA"; const rig = { modelNodes: {}, runtimeLights: [] }; export { model, rig };`;
 const APARTMENT_BAKE_SCRIPT = `const geometry0 = "${APARTMENT_INLINE_GZIP}H4sIAAAA"; export { geometry0 };`;
 
+const CODEX_ROOM_SCRIPT = `const model = "${APARTMENT_INLINE_GZIP}H4sIAAAA"; const rig = { modelNodes: {}, movingAtlas: {} }; export { model, rig };`;
+const CODEX_ROOM_MATERIALS = ['architecture', 'bench', 'fittings', 'textiles', 'working'];
+
 const recordsManifest = JSON.parse(readFileSync(new URL('../apps/web/src/audio/music/records/manifest.json', import.meta.url), 'utf8'));
 
 function fixture(t) {
@@ -44,6 +47,7 @@ function fixture(t) {
   write('certification-office/index.html', document);
   write('great-atrium/index.html', document);
   write('apartment/index.html', document);
+  write('codex-room/index.html', document);
   write('assets/site.css', "@font-face{font-family:fixture;src:url('/assets/site.woff2')}body{background-image:url('/assets/startup.webp')}");
   write('assets/site.woff2', 'startup font');
   write('assets/startup.webp', 'startup media');
@@ -77,6 +81,9 @@ function fixture(t) {
   write('assets/atlas-apartment-room-base-test.webp', 'Apartment material atlas');
   write('assets/apartment-lettering-test.png', 'Apartment lettering');
   write('assets/office-model-test.js', 'export const officeModel = true;');
+  write('assets/codex-room-entry-test.js', CODEX_ROOM_SCRIPT);
+  write('assets/codex-room-bake-test.js', APARTMENT_BAKE_SCRIPT);
+  for (const name of [...CODEX_ROOM_MATERIALS, 0, 1]) write(`assets/codex-room-${name}-test.webp`, `Codex Room ${name}`);
   write('assets/office-map.webp', 'office bake map');
   write('assets/annex-codex-map.webp', 'Annex bake map');
   write('assets/great-atrium-0-atlas.webp', 'Great Atrium bake atlas');
@@ -109,7 +116,9 @@ function fixture(t) {
     'src/chambers/great-atrium/scene/dracoDecoder.ts': { file: 'assets/great-atrium-draco-decoder-test.js' },
     'src/chambers/apartment/index.ts': { file: 'assets/apartment-room-test.js', isDynamicEntry: true, imports: ['index.html', 'src/baked/BakedSpace.tsx', 'src/chambers/apartment/scene/decoder.ts'], assets: ['assets/atlas-apartment-room-base-test.webp', 'assets/apartment-lettering-test.png'] },
     'src/chambers/apartment/scene/decoder.ts': { file: 'assets/apartment-decoder-test.js' },
-    'src/baked/BakedSpace.tsx': { file: 'assets/baked-space-test.js', imports: [], dynamicImports: ['src/baked/assets/office.ts', 'src/baked/assets/exchange.ts', 'src/baked/assets/great-atrium.ts', 'src/baked/assets/apartment.ts'] },
+    'src/chambers/codex-room/index.ts': { file: 'assets/codex-room-entry-test.js', isDynamicEntry: true, imports: ['src/baked/BakedSpace.tsx'], assets: CODEX_ROOM_MATERIALS.map(name => `assets/codex-room-${name}-test.webp`) },
+    'src/baked/assets/codex-room.ts': { file: 'assets/codex-room-bake-test.js', css: [], assets: ['assets/codex-room-0-test.webp', 'assets/codex-room-1-test.webp'], imports: [], dynamicImports: [] },
+    'src/baked/BakedSpace.tsx': { file: 'assets/baked-space-test.js', imports: [], dynamicImports: ['src/baked/assets/codex-room.ts', 'src/baked/assets/office.ts', 'src/baked/assets/exchange.ts', 'src/baked/assets/great-atrium.ts', 'src/baked/assets/apartment.ts'] },
     'src/baked/assets/office.ts': { file: 'assets/office-bake-test.js', css: [], assets: ['assets/office-map.webp'], imports: [], dynamicImports: [] },
     'src/chambers/annex-codex/Chamber.tsx': { file: 'assets/outline-room-runtime-test.js', imports: [], dynamicImports: ['src/baked/assets/annex-codex.ts'] },
     'src/baked/assets/annex-codex.ts': { file: 'assets/annex-codex-bake-test.js', css: [], assets: ['assets/annex-codex-map.webp'], imports: [], dynamicImports: [] },
@@ -152,7 +161,7 @@ test('measures the first-visit graph and the built room graphs independently', t
   const build = fixture(t);
   const result = measureAssetBudgets(build.dist);
   assert.deepEqual(result.errors, []);
-  assert.equal(result.roomRoutes.map(route => route.label).join(', '), 'Annex / Codex, Apartment, Office, Annex / Exchange, Great Atrium');
+  assert.equal(result.roomRoutes.map(route => route.label).join(', '), 'Annex / Codex, Apartment, Office, Codex Room, Annex / Exchange, Great Atrium');
   assert.ok(result.roomRoutes.find(route => route.label === 'Office').files.has('assets/office-map.webp'));
   assert.ok(result.roomRoutes.find(route => route.label === 'Office').files.has('assets/office-model.glb'));
   assert.ok(result.roomRoutes.find(route => route.label === 'Office').files.has('assets/cart-tool-green.js'));
@@ -201,6 +210,48 @@ test('measures the first-visit graph and the built room graphs independently', t
   assert.ok(!result.initialFiles.has('assets/office-map.webp'));
   assert.deepEqual(budgetViolations(result), []);
   assert.deepEqual(budgetWarnings(result), []);
+});
+
+test('includes the Codex sealed record module in its cold route graph', t => {
+  const build = fixture(t);
+  build.write('assets/codex-room-sealed-test.js', 'export const sealed = true;');
+  const manifest = JSON.parse(readFileSync(path.join(build.dist, '.vite/manifest.json'), 'utf8'));
+  manifest['src/chambers/codex-room/index.ts'] = {
+    ...manifest['src/chambers/codex-room/index.ts'],
+    dynamicImports: ['../../packages/engine/src/sealed/codex-room.sealed.json'],
+  };
+  manifest['../../packages/engine/src/sealed/codex-room.sealed.json'] = {
+    file: 'assets/codex-room-sealed-test.js',
+    isDynamicEntry: true,
+  };
+  build.write('.vite/manifest.json', JSON.stringify(manifest));
+
+  const measured = measureAssetBudgets(build.dist);
+  assert.ok(measured.codexRoomColdVisit.files.has('assets/codex-room-sealed-test.js'));
+});
+
+test('a Codex Room cold route fails when its model, rig, geometry or any atlas is missing', t => {
+  assert.deepEqual(measureAssetBudgets(fixture(t).dist).errors, []);
+  const withScript = (file, source) => {
+    const build = fixture(t);
+    build.write(file, source);
+    return measureAssetBudgets(build.dist).errors;
+  };
+  const withoutAsset = (entry, asset) => {
+    const build = fixture(t);
+    const manifest = JSON.parse(readFileSync(path.join(build.dist, '.vite/manifest.json'), 'utf8'));
+    manifest[entry].assets = manifest[entry].assets.filter(file => file !== asset);
+    build.write('.vite/manifest.json', JSON.stringify(manifest));
+    return measureAssetBudgets(build.dist).errors;
+  };
+  assert.deepEqual(withScript('assets/codex-room-entry-test.js', CODEX_ROOM_SCRIPT.replace(APARTMENT_INLINE_GZIP, '')), ['Codex Room cold route is missing its inline runtime model dependency']);
+  assert.deepEqual(withScript('assets/codex-room-entry-test.js', CODEX_ROOM_SCRIPT.replace('movingAtlas', 'atlas')), ['Codex Room cold route is missing its rig dependency']);
+  assert.deepEqual(withScript('assets/codex-room-bake-test.js', 'export const bake = true;'), ['Codex Room cold route is missing its required geometry slices']);
+  for (const name of CODEX_ROOM_MATERIALS) {
+    assert.deepEqual(withoutAsset('src/chambers/codex-room/index.ts', `assets/codex-room-${name}-test.webp`), [`Codex Room cold route is missing its ${name} material atlas`]);
+  }
+  assert.deepEqual(withoutAsset('src/baked/assets/codex-room.ts', 'assets/codex-room-0-test.webp'), ['Codex Room cold route is missing its required baked illumination atlas']);
+  assert.deepEqual(withoutAsset('src/baked/assets/codex-room.ts', 'assets/codex-room-1-test.webp'), ['Codex Room cold route is missing its required pose illumination atlas']);
 });
 
 test('an Apartment cold route fails when its document, entry, inlined model, rig, bake, geometry or atlases are missing', t => {

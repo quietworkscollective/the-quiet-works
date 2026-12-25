@@ -87,7 +87,7 @@ function privatePathReason(file) {
   const segments = normalized.split('/');
   if (segments.at(-1) === 'markers.txt') return 'private marker manifest must remain in the lore clone';
   if (segments.includes('legacy-seed') || segments.includes('production')
-    || /^(?:content\/(?:annex-codex|codex-room)\/|build\/annex-codex\/|outline-build\/|scripts\/blender\/rooms\/codex-room\/)/i.test(normalized)) {
+    || /^(?:content\/(?:annex-codex|codex-room)\/|build\/annex-codex\/|outline-build\/)/i.test(normalized)) {
     return 'private room source must remain in the lore clone';
   }
   return null;
@@ -104,12 +104,14 @@ function selfTest() {
   if (reportedEmails('pnpm-lock.yaml', '    author: someone.private@gmail.com').length !== 1) broken.push('email-lockfile-scope');
   if (reportedEmails('README.md', '    deprecated: someone.private@gmail.com').length !== 1) broken.push('email-file-scope');
   if (!privatePathReason('content/annex-codex/service-shoe-note.json')) broken.push('private-content-path');
+  if (!privatePathReason('content/codex-room/service-shoe-note.json')) broken.push('private-codex-content-path');
   if (!privatePathReason('build/annex-codex/runtime/entry.tsx')) broken.push('private-runtime-path');
   if (!privatePathReason('apps/web/src/chambers/annex-codex/legacy-seed/fixture.json')) broken.push('legacy-seed-path');
   if (!privatePathReason(['production', 'room', 'build.py'].join('/'))) broken.push('private-production-path');
   if (privatePathReason('apps/web/e2e/outline-room.spec.ts')) broken.push('public-outline-spec');
   if (privatePathReason('apps/web/src/chambers/annex-codex/Chamber.tsx')) broken.push('public-room-runtime');
   if (privatePathReason('scripts/blender/rooms/annex-codex/build.py')) broken.push('public-room-generator');
+  if (privatePathReason('scripts/blender/rooms/codex-room/build.py')) broken.push('public-codex-generator');
   if (broken.length > 0) {
     console.error(`check:public self-test failed; these rules no longer catch their samples: ${broken.join(', ')}`);
     process.exit(2);

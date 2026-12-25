@@ -155,10 +155,10 @@ test.describe('notice board', () => {
     return board;
   }
 
-  test('pins six clippings within 2 degrees of true, on three stocks, in an olive felt field', async ({ page }) => {
+  test('pins seven clippings within 2 degrees of true, on three stocks, in an olive felt field', async ({ page }) => {
     const board = await open(page);
     const clippings = board.locator('.tqw-clipping');
-    await expect(clippings).toHaveCount(6);
+    await expect(clippings).toHaveCount(7);
     const detail = await clippings.evaluateAll((els) =>
       els.map((el) => {
         const m = new DOMMatrix(getComputedStyle(el).transform);
@@ -167,10 +167,20 @@ test.describe('notice board', () => {
     );
     for (const { angle } of detail) expect(Math.abs(angle)).toBeLessThanOrEqual(2);
     expect(detail.some(({ angle }) => Math.abs(angle) > 0.2), 'at least one clipping is visibly off true').toBe(true);
-    expect(detail.map((d) => d.stock)).toEqual(['bone', 'buff', 'grey-green', 'bone', 'buff', 'grey-green']);
-    expect(detail.map((d) => d.background)).toEqual(['rgb(226, 218, 203)', 'rgb(214, 195, 155)', 'rgb(185, 192, 171)', 'rgb(226, 218, 203)', 'rgb(214, 195, 155)', 'rgb(185, 192, 171)']);
+    expect(detail.map((d) => d.stock)).toEqual(['bone', 'buff', 'grey-green', 'bone', 'buff', 'grey-green', 'bone']);
+    expect(detail.map((d) => d.background)).toEqual(['rgb(226, 218, 203)', 'rgb(214, 195, 155)', 'rgb(185, 192, 171)', 'rgb(226, 218, 203)', 'rgb(214, 195, 155)', 'rgb(185, 192, 171)', 'rgb(226, 218, 203)']);
     const felt = await board.locator('.tqw-board__clippings').evaluate((el) => getComputedStyle(el).backgroundImage);
     expect(felt).toContain('rgb(80, 82, 71)');
+  });
+
+  test('the seventh clipping names the Codex Room and offers its independent entry', async ({ page }) => {
+    const board = await open(page);
+    const clipping = board.locator('.tqw-clipping').filter({ hasText: 'AMENDMENTS KEPT IN WORKING ORDER' });
+    await expect(clipping).toHaveCount(1);
+    await expect(clipping.locator('.tqw-clipping__headline')).toHaveText('AMENDMENTS KEPT IN WORKING ORDER');
+    await expect(clipping.locator('.tqw-clipping__dek')).toHaveText('The Codex Room keeps the dispatch register and its amendments.');
+    await expect(clipping.locator('.tqw-clipping__dateline')).toHaveText('Certification Office');
+    await expect(clipping.getByRole('button', { name: 'Go in: The Codex Room' })).toBeVisible();
   });
 
   test('sets headlines in Newsreader at 18 px or more, datelines in Mono, with 48 px targets', async ({ page }) => {
@@ -222,7 +232,7 @@ test.describe('notice board', () => {
         return Math.abs((Math.atan2(m.b, m.a) * 180) / Math.PI);
       }),
     );
-    expect(angles).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(angles).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
 
   test('rings Go in in ink on the paper, not in amber', async ({ page }) => {
@@ -350,7 +360,7 @@ test.describe('text mode', () => {
   test('lists every door with its description, the open ones marked in text and in amber', async ({ page }) => {
     await page.goto('/?mode=text');
     const list = page.getByRole('navigation', { name: 'Doors' });
-    await expect(list.locator('.tqw-door__description')).toHaveCount(6);
+    await expect(list.locator('.tqw-door__description')).toHaveCount(7);
     await expect(list.locator('[data-status="open"] .tqw-door__status')).toHaveText(Array(productionOpenRoomCount).fill('open the door'));
     expect((await styleOf(page, '[data-status="open"] .tqw-door__status', ['color']))['color']).toBe('rgb(213, 155, 74)');
     await expect(list.locator('[data-status="sealed"] .tqw-door__status')).toHaveText(Array(productionSealedRoomCount).fill('not yet open'));

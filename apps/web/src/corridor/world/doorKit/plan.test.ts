@@ -119,6 +119,25 @@ describe('door plan: states', () => {
     expect(lookOf(APARTMENT_DOOR).pot).toBeUndefined();
   });
 
+  it('plans the Codex Room opening, narrow smoked pane, two-line plaque, latch, opaque brace and 65 degree swing', () => {
+    const spec = CHAMBER_MODULES['codex-room'].door;
+    const plan = planDoor(spec);
+    expect(spec.family).toBe('panelled-timber');
+    expect(plan.opening).toEqual({ width: 0.85, height: 2.15 });
+    expect(plan.hole).toEqual({ width: 1.2, height: 2.6 });
+    expect(plan.leaves[0]?.hinge).toBe('left');
+    expect(partsOf(plan, 'glass')).toMatchObject([
+      { centre: [-0.215, 1.55, expect.any(Number)], size: [0.09, 0.43], glazing: 'smoked', leaf: 0 },
+    ]);
+    expect(partsOf(plan, 'transom')).toMatchObject([{ glazing: 'opaque' }]);
+    expect(spec.transomBracing).toBe('diagonal');
+    expect(partsOf(plan, 'latch-tongue')).toMatchObject([{ leaf: 0, travel: 0.008 }]);
+    expect(partsOf(plan, 'latch-keeper')).toHaveLength(1);
+    expect(partsOf(plan, 'plaque')).toMatchObject([{ centre: [expect.any(Number), 1.55, expect.any(Number)], size: [0.28, 0.09] }]);
+    expect(spec.plaque).toEqual({ text: 'THE CODEX ROOM', subtitle: 'Dispatch register and amendments' });
+    expect(spec.swingDeg).toBe(65);
+  });
+
   it('released chambers have a seam of light; the Atrium keeps slack chain hardware on one leaf', () => {
     for (const { id, status, spec } of chamberDoors) {
       const plan = planDoor(spec);

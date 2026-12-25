@@ -153,6 +153,8 @@ export function glassBucket(lb: Buckets, glazing: Glazing): Bucket {
       return lb.frosted;
     case 'reeded':
       return lb.reeded;
+    case 'smoked':
+      return lb.smoked;
     default:
       return lb.glass;
   }

@@ -3,6 +3,13 @@ import { openMenu } from './helpers.ts';
 
 // Text mode exercises the app's DOM contracts without coupling them to a rendering backend.
 test.describe('deterministic app navigation', { tag: '@fast' }, () => {
+  test('the Codex Room direct text route is in the production directory', async ({ page }) => {
+    await page.goto('/codex-room?mode=text');
+    await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'chamber');
+    await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'codex-room');
+    await expect(page.getByRole('heading', { name: 'The Codex Room', level: 1, exact: true })).toBeVisible();
+  });
+
   test('the Apartment direct text route is in the production directory', async ({ page }) => {
     await page.goto('/apartment?mode=text');
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'chamber');
@@ -14,7 +21,7 @@ test.describe('deterministic app navigation', { tag: '@fast' }, () => {
     await page.goto('/outline-room?mode=text');
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-spine', 'chamber');
     await expect(page.locator('.tqw-site')).toHaveAttribute('data-chamber', 'outline-room');
-    await expect(page.locator('.annex-codex-room')).toBeVisible();
+    await expect(page.locator('.annex-codex')).toBeVisible();
   });
 
   test('the Great Atrium direct URL selects its public text chamber', async ({ page }) => {

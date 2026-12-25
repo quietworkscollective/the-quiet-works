@@ -9,7 +9,6 @@ import { bucketGeometries, createBuckets, type BucketKey, type Buckets } from '.
 import type { ChamberDoorBuild } from './build.ts';
 import { kelvinToLinear, linear } from './colour.ts';
 import { holeOf } from './openings.ts';
-import { buildInterior } from './doorKit/interior.ts';
 import { LEAF_THICKNESS } from './doorKit/plan.ts';
 import { FRAME } from './doorKit/frame.ts';
 import { stud } from './shapes.ts';
@@ -28,7 +27,6 @@ import { isChamberOpenInBuild } from '../../chambers/registry.ts';
  * invalidates the frame loop.
  */
 
-const SWING = (SPINE_TIMING.swingDeg * Math.PI) / 180;
 const HANDLE_TURN = (SPINE_TIMING.handleTurnDeg * Math.PI) / 180;
 const NOOP = (): void => undefined;
 
@@ -90,7 +88,7 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
   const latchBuckets = useMemo(() => {
     const tonguePart = build.plan.parts.find((part) => part.kind === 'latch-tongue');
     const keeperPart = build.plan.parts.find((part) => part.kind === 'latch-keeper');
-    if (id !== 'apartment' || !tonguePart || !keeperPart || tonguePart.travel === undefined) return null;
+    if ((id !== 'apartment' && id !== 'codex-room') || !tonguePart || !keeperPart || tonguePart.travel === undefined) return null;
     const leafIndex = tonguePart.leaf ?? 0;
     const planLeaf = build.plan.leaves[leafIndex];
     const builtLeaf = build.leaves[leafIndex];
@@ -125,10 +123,6 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
   }, [id, build, spec]);
   const latchTongue = useBucketGeometries(latchBuckets?.tongue ?? EMPTY);
   const latchKeeper = useBucketGeometries(latchBuckets?.keeper ?? EMPTY);
-  const interiorStyle = id === 'apartment' ? 'apartment' : customOutlineDoor ? 'outline-room' : 'default';
-  const interiorBuckets = useMemo(() => (spec.spill ? buildInterior(spec, interiorStyle) : EMPTY), [spec, interiorStyle]);
-  const interior = useBucketGeometries(interiorBuckets);
-  const interiorRef = useRef<Group>(null);
   const leafSets = [leafA, leafB];
   const handleSets = [handleA, handleB];
 
@@ -167,7 +161,7 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
     const y = 0.003;
     let strip: BufferGeometry | null = null;
     let wedge: BufferGeometry | null = null;
-    if (id !== 'apartment') {
+    if (id !== 'apartment' && id !== 'codex-room') {
       const stripBucket = new Bucket();
       quad(stripBucket, [-w / 2 - 0.02, y, 0.01], [w / 2 + 0.02, y, 0.01], [w / 2 + 0.02, y, 0.2], [-w / 2 - 0.02, y, 0.2], undefined, [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]);
       const wedgeBucket = new Bucket();
@@ -203,6 +197,7 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
   const update = (): void => {
     const m = animation[id];
     const swing = smoothOpen(m.open);
+    const swingAngle = ((spec.swingDeg ?? SPINE_TIMING.swingDeg) * Math.PI) / 180;
     if (customOutlineDoor) {
       const left = leafRefs.current[0];
       const right = leafRefs.current[1];
@@ -214,7 +209,7 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
         const group = leafRefs.current[i];
         if (!group) return;
         const dir = leaf.hinge === 'left' ? 1 : -1;
-        let yaw = dir * swing * SWING;
+        let yaw = dir * swing * swingAngle;
         let dx = 0;
         let dz = 0;
         if (m.rattle > 0 && !reducedMotion) {
@@ -306,9 +301,6 @@ export function ChamberDoor({ door, materials, animation, reducedMotion, onOutli
         </group>
       ))}
       {latchBuckets && <Meshes geometries={latchKeeper} materials={materials} />}
-      <group ref={interiorRef}>
-        <Meshes geometries={interior} materials={materials} />
-      </group>
       {light && (
         <>
           <mesh name={`door-seam:${id}`} geometry={light.sheet} material={light.sheetMat} renderOrder={1} />

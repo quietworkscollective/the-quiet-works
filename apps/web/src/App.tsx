@@ -852,6 +852,7 @@ export function App() {
                     discoveries={discoveries}
                     archiveEpoch={discoveries.getArchiveEpoch()}
                     reread={reread && reread.chamber === state.chamber ? reread : undefined}
+                    entryVia={reread?.chamber === state.chamber ? 'archive' : state.via === 'door' ? 'corridor' : state.via === 'board' ? 'notice-board' : state.via === 'link' ? 'direct' : 'reload'}
                     onRereadOpened={rereadOpened}
                     onReady={ready}
                     onLeave={leave}

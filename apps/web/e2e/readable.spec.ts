@@ -8,7 +8,7 @@ const routes = [
   ['/privacy', 'Privacy'], ['/licences', 'Licences'], ['/agents', 'Agents'],
   ['/certification-office', 'The Certification Office'], ['/apartment', 'The Apartment'],
   ['/tomorrow-engine', 'The Tomorrow Engine'], ['/great-atrium', 'The Great Atrium'],
-  ['/the-exchange', 'The Exchange'], ['/outline-room', 'The Outline Room'],
+  ['/the-exchange', 'The Exchange'], ['/codex-room', 'The Codex Room'], ['/outline-room', 'The Outline Room'],
 ] as const;
 const introduction = 'UNHELD is an interactive artwork about the expectations men carry without saying so, and the inner lives that go on underneath them.';
 const privacy = 'UNHELD has no accounts, no cookies, no analytics and no advertising. Until you deliberately change room progress, it stores nothing in your browser.';

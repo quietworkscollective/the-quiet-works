@@ -110,6 +110,36 @@ test('check:public rejects private Annex source ownership paths in the index', (
   }
 });
 
+test('check:public rejects both private content paths and allows both public generators', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'unheld-outline-ownership-'));
+  try {
+    const files = [
+      ['content/annex-codex/outline.json', '{}\n'],
+      ['content/codex-room/codex.json', '{}\n'],
+      ['scripts/blender/rooms/annex-codex/build.py', 'import bpy\n'],
+      ['scripts/blender/rooms/codex-room/build.py', 'import bpy\n'],
+      ['apps/web/src/chambers/annex-codex/Chamber.tsx', 'export default function Chamber() { return null; }\n'],
+      ['apps/web/e2e/outline-room.spec.ts', 'test("public room", () => {});\n'],
+    ];
+    for (const [relative, contents] of files) {
+      const target = path.join(root, relative);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, contents);
+    }
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: root }).status, 0);
+    assert.equal(spawnSync('git', ['add', ...files.map(([relative]) => relative)], { cwd: root }).status, 0);
+    const result = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
+    const output = `${result.stdout}${result.stderr}`;
+    assert.notEqual(result.status, 0);
+    assert.match(output, /content\/annex-codex\/outline\.json: private room source/i);
+    assert.match(output, /content\/codex-room\/codex\.json: private room source/i);
+    assert.doesNotMatch(output, /scripts\/blender\/rooms\/(?:annex-codex|codex-room)\/build\.py: private room source/i);
+    assert.doesNotMatch(output, /apps\/web\/(?:src\/chambers\/annex-codex\/Chamber\.tsx|e2e\/outline-room\.spec\.ts): private room source/i);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('check:public allows the public Outline runtime, room specification and generator', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'unheld-public-room-path-'));
   try {

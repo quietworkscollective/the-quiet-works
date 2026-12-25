@@ -77,12 +77,13 @@ test.describe('corridor doors', () => {
     await expectSpine(page, 'corridor');
   });
 
-  test('the six doors are listed in corridor order, only the released rooms open', async ({ page }) => {
+  test('the seven doors are listed in corridor order, only the released rooms open', async ({ page }) => {
     const doors = page.getByRole('navigation', { name: 'Doors' }).getByRole('button');
     const entries = [
       ['The Certification Office', 'certification-office'],
       ['The Apartment', 'apartment'],
       ['The Tomorrow Engine', 'tomorrow-engine'],
+      ['The Codex Room', 'codex-room'],
       ['The Great Atrium', 'great-atrium'],
       ['The Exchange', 'exchange'],
       ['The Outline Room', 'outline-room'],
@@ -127,6 +128,17 @@ test.describe('corridor doors', () => {
     await expect(apartmentDoor).toBeFocused();
   });
 
+  test('the public Codex Room door enters and its Leave control restores focus to the door', async ({ page }) => {
+    const codexDoor = door(page, 'The Codex Room', 'open');
+    await activateDoor(page, 'The Codex Room', 'open');
+    await expectSpine(page, 'chamber');
+    await expect(page).toHaveURL(/\/codex-room$/);
+    await expect(page.getByTestId('cr-room')).toBeVisible();
+    await page.getByTestId('cr-room-control-leave').click();
+    await expectSpine(page, 'corridor');
+    await expect(codexDoor).toBeFocused();
+  });
+
   test('back from the Office returns to the corridor, facing its door', async ({ page }) => {
     await activateDoor(page, OFFICE, 'open');
     await expectSpine(page, 'chamber');
@@ -164,6 +176,18 @@ test.describe('corridor doors', () => {
 });
 
 test.describe('notice board', () => {
+  test('the seventh clipping opens the Codex Room from the notice board', async ({ page }) => {
+    await page.goto('/');
+    await (await openMenu(page)).getByRole('button', { name: 'Notice board' }).click();
+    const board = page.getByRole('dialog', { name: 'Notice board' });
+    const clipping = board.locator('.tqw-clipping').filter({ hasText: 'AMENDMENTS KEPT IN WORKING ORDER' });
+    await expect(clipping.locator('.tqw-clipping__dek')).toHaveText('The Codex Room keeps the dispatch register and its amendments.');
+    await clipping.getByRole('button', { name: 'Go in: The Codex Room' }).click();
+    await expect(board).toBeHidden();
+    await expect(page).toHaveURL(/\/codex-room$/);
+    await expect(page.getByTestId('cr-room')).toBeVisible();
+  });
+
   test('reaches the Office straight from the landing, without walking', async ({ page }) => {
     await page.goto('/');
     // A phone's hero shows the Menu alone (ADR 0003); the board is one press inside it.

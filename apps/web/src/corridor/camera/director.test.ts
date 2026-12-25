@@ -527,6 +527,19 @@ describe('door focus', () => {
     expect(r.animation['great-atrium'].attention).toBe(0);
   });
 
+  it('the Codex door raises attention on hover and releases it when the pointer leaves', () => {
+    const r = inCorridor();
+    r.settle();
+    r.d.setHover('codex-room');
+    r.d.setHover('codex-room');
+    expect(r.log.intents).toEqual(['codex-room']);
+    r.settle();
+    expect(r.animation['codex-room'].attention).toBe(1);
+    r.d.setHover(null);
+    r.settle();
+    expect(r.animation['codex-room'].attention).toBe(0);
+  });
+
   it('ignores door clicks until the visitor is in the corridor', () => {
     const r = rig();
     r.d.clickDoor(OFFICE);
@@ -557,6 +570,22 @@ describe('opening a door', () => {
     r.d.markChamberReady('apartment');
     r.settle();
     expect(r.animation.apartment.open).toBe(1);
+    expect(r.log.seams).toHaveLength(1);
+  });
+
+  it('keeps the Codex door shut until the chamber reports ready', () => {
+    const r = inCorridor();
+    r.settle();
+    r.spine.dispatch({ type: 'FOCUS_DOOR', id: 'codex-room' });
+    r.settle();
+    r.spine.dispatch({ type: 'OPEN_DOOR', id: 'codex-room', via: 'door' });
+    r.run(5000);
+    expect(r.animation['codex-room'].handle).toBe(0);
+    expect(r.animation['codex-room'].open).toBe(0);
+    expect(r.log.seams).toHaveLength(0);
+    r.d.markChamberReady('codex-room');
+    r.settle();
+    expect(r.animation['codex-room'].open).toBe(1);
     expect(r.log.seams).toHaveLength(1);
   });
 

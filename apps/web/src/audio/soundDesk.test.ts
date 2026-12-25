@@ -966,6 +966,70 @@ describe('ambience', () => {
     desk.dispose();
   });
 
+  it('starts Codex low air only after a gesture, fades it to the corridor, and routes material cues', () => {
+    const desk = createSoundDesk();
+    desk.setRoom('codex-room');
+    expect(FakeAudioContext.instances).toHaveLength(0);
+    desk.unlock();
+    const ctx = context();
+    const vent = ctx.of(FakeBufferSource).filter((source) => source.loop);
+    expect(vent).toHaveLength(1);
+    expect(ctx.of(FakeBiquad).some((filter) => filter.type === 'lowpass' && filter.frequency.value === 1350)).toBe(true);
+    expect(ctx.of(FakeOscillator)).toHaveLength(0);
+    const beforeCue = ctx.nodes.length;
+    desk.playCodexRoom?.('paper-tick');
+    expect(ctx.nodes.length).toBeGreaterThan(beforeCue);
+    desk.setRoom('corridor');
+    expect(ctx.of(FakeGain).some((gate) => gate.gain.events.some((event) => event.kind === 'linear' && event.value < 1e-6))).toBe(true);
+    desk.dispose();
+    expect(vent[0]?.stopTime).not.toBeNull();
+  });
+
+  it.each(['mute', 'exit', 'unmount'] as const)('disconnects an already-playing Codex cue on %s', (exit) => {
+    const desk = createSoundDesk();
+    desk.setRoom('codex-room');
+    desk.unlock();
+    const ctx = context();
+    const mark = ctx.nodes.length;
+    desk.playCodexRoom?.('paper-tick');
+    const created = new Set(ctx.nodes.slice(mark));
+    const cueOutput = [...created].flatMap((node) => [...node.outputs]).find((node) => node instanceof FakeNode && !created.has(node));
+    if (!(cueOutput instanceof FakeNode)) throw new Error('Codex cue did not reach an audio output node.');
+
+    if (exit === 'mute') desk.setMuted(true);
+    else if (exit === 'exit') desk.setRoom('corridor');
+    else desk.dispose();
+
+    expect(cueOutput.connected).toBe(false);
+    desk.dispose();
+  });
+
+  it('creates a fresh cancellable cue bus when Codex Room is entered again', () => {
+    const desk = createSoundDesk();
+    desk.setRoom('codex-room');
+    desk.unlock();
+    const ctx = context();
+    const outputForCue = () => {
+      const mark = ctx.nodes.length;
+      desk.playCodexRoom?.('paper-tick');
+      const created = new Set(ctx.nodes.slice(mark));
+      const output = [...created].flatMap((node) => [...node.outputs]).find((node) => node instanceof FakeNode && !created.has(node));
+      if (!(output instanceof FakeNode)) throw new Error('Codex cue did not reach an audio output node.');
+      return output;
+    };
+
+    const firstOutput = outputForCue();
+    desk.setRoom('corridor');
+    expect(firstOutput.connected).toBe(false);
+    desk.setRoom('codex-room');
+    const secondOutput = outputForCue();
+    expect(secondOutput).not.toBe(firstOutput);
+    expect(secondOutput.connected).toBe(true);
+    desk.setRoom('corridor');
+    expect(secondOutput.connected).toBe(false);
+    desk.dispose();
+  });
+
   it('schedules the Apartment Test feedback sequence against the audio clock', () => {
     const desk = createSoundDesk();
     desk.setRoom('apartment');

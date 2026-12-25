@@ -26,14 +26,14 @@ export function drawPlaqueAtlas(layout: PlaqueLayout, anisotropy: number): Canva
   ctx.fillRect(0, 0, width, height);
   const rng = mulberry32(0x91a2);
   for (const plaque of layout.all) {
-    const r = layout.rect(plaque.text);
-    drawPlaque(ctx, r, plaque.text, plaque.code, rng);
+    const r = layout.rect(plaque);
+    drawPlaque(ctx, r, plaque.text, plaque.code, plaque.subtitle, rng);
   }
   void slot;
   return makeTexture(canvas, { anisotropy });
 }
 
-function drawPlaque(ctx: CanvasRenderingContext2D, r: Rect, title: string, code: string | undefined, rng: () => number): void {
+function drawPlaque(ctx: CanvasRenderingContext2D, r: Rect, title: string, code: string | undefined, subtitle: string | undefined, rng: () => number): void {
   ctx.save();
   ctx.translate(r.x, r.y);
   const { w, h } = r;
@@ -53,16 +53,22 @@ function drawPlaque(ctx: CanvasRenderingContext2D, r: Rect, title: string, code:
   ctx.strokeRect(13, 13, w - 26, h - 26);
 
   const hasCode = Boolean(code);
+  const hasSubtitle = Boolean(subtitle);
   ctx.fillStyle = INK;
   ctx.textBaseline = 'alphabetic';
   const maxW = w - 78;
   const annexWayfinding = title === 'ANNEX';
   const weight = annexWayfinding ? 700 : 600;
   const tracking = annexWayfinding ? 0.025 : 0.07;
-  const size = fitFont(ctx, title, (s) => `${weight} ${s}px ${FONTS.cond}`, maxW, hasCode ? (annexWayfinding ? 78 : 58) : 66, tracking, 18);
-  const baseline = hasCode ? h * 0.52 : h * 0.6;
+  const size = fitFont(ctx, title, (s) => `${weight} ${s}px ${FONTS.cond}`, maxW, hasCode ? (annexWayfinding ? 78 : 58) : hasSubtitle ? 50 : 66, tracking, 18);
+  const baseline = hasCode ? h * 0.52 : hasSubtitle ? h * 0.44 : h * 0.6;
   drawTracked(ctx, title, w / 2, baseline, tracking * size, 'center');
-  if (code) {
+  if (subtitle) {
+    const subtitleSize = fitFont(ctx, subtitle, (s) => `400 ${s}px ${FONTS.mono}`, maxW, 22, 0.4, 15);
+    ctx.font = `400 ${subtitleSize}px ${FONTS.mono}`;
+    ctx.fillStyle = 'rgba(29,35,38,0.86)';
+    drawTracked(ctx, subtitle, w / 2, h * 0.79, 0.4, 'center');
+  } else if (code) {
     ctx.strokeStyle = 'rgba(29,35,38,0.55)';
     ctx.lineWidth = 1.4;
     const rule = Math.min(maxW, trackedWidth(ctx, title, 0.07 * size)) * 0.5;

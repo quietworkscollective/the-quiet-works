@@ -221,6 +221,7 @@ export function createMaterials(maxAnisotropy: number, coarse: boolean, quality:
   const wired = standard({ color: '#ffffff', map: wiredTex.map, roughness: 0.2, metalness: 0.15, envMapIntensity: 1.1, transparent: true });
   const frosted = standard({ color: new Color('#9aa5a1'), map: frostTex.map, roughness: 0.55, metalness: 0, envMapIntensity: 0.5 });
   const reeded = standard({ color: '#0a0e0f', roughness: 0.2, metalness: 0, normalMap: reededNormal, normalScale: new Vector2(1, 1), envMapIntensity: 1.2 });
+  const smoked = standard({ color: '#242925', roughness: 0.24, metalness: 0, envMapIntensity: 0.25, transparent: true, opacity: 0.38, depthWrite: false, side: DoubleSide });
   const rubber = standard({ color: gradedColour('#5a4430', coirTex.mean), map: coirTex.map, roughness: 1, metalness: 0 });
   const plaque = standard({ color: '#ffffff', roughness: 0.32, metalness: 0, envMapIntensity: 0.7 });
   // Less metal than the brass fittings: the glyph's own colour must read where the lamps barely reach it.
@@ -262,6 +263,7 @@ export function createMaterials(maxAnisotropy: number, coarse: boolean, quality:
     wired: finish(wired),
     frosted: finish(frosted),
     reeded: finish(reeded),
+    smoked: finish(smoked),
     rubber: finish(rubber),
     plaque: finish(plaque),
     numeral: finish(numeral),

@@ -13,6 +13,7 @@ import { buildCare } from './care.ts';
 import { buildAnnexSign, buildGroupings } from './groupings.ts';
 import { LETTERING_ASPECT } from './textures/lettering.ts';
 import { buildDoor, type DoorBuild } from './doorKit/build.ts';
+import { buildInterior, interiorStyleFor } from './doorKit/interior.ts';
 import { ENTRANCE_DOORS, INNER_DOORS, INNER_OPEN_DEG } from './doorKit/lobbyDoors.ts';
 import { buildOpening, buildOpeningReveal, doorMatrix, type OpeningStyles } from './doorKit/opening.ts';
 import { buildLamps, type DoorLamp, type Lamp } from './lighting.ts';
@@ -32,6 +33,9 @@ export interface ChamberDoorBuild {
 
 export interface WorldBuild {
   buckets: Buckets;
+  /** Interior proxies share material buckets, split by their existing bake visibility. */
+  interiorStatic: Buckets;
+  interiorDynamic: Buckets;
   /** The Annex wayfinding face uses the fog-free beacon material so its lettering survives distance. */
   annexSign: Bucket;
   lamps: Lamp[];
@@ -53,6 +57,8 @@ const seedOf = (key: string): number => Math.floor(hash2(key.length * 131 + key.
 
 export function buildWorld(): WorldBuild {
   const buckets = createBuckets();
+  const interiorStatic = createBuckets();
+  const interiorDynamic = createBuckets();
   const places = placements();
   const plaques = new PlaqueLayout([...places.flatMap((p) => (p.spec.plaque ? [p.spec.plaque] : [])), { text: 'ANNEX', code: 'BAY 6' }]);
   const marks = new MarksLayout(places.flatMap((p) => (p.far ? [] : (p.spec.character?.marks ?? []).flatMap((m) => (m.text ? [m.text] : [])))));
@@ -82,6 +88,13 @@ export function buildWorld(): WorldBuild {
       else buildOpening(local, p.spec, OPENING_STYLES);
       if (p.key !== 'outline-room') mergeBuckets(local, p.chamber ? built.fixed : built.flat, identity);
     });
+    if (p.chamber && p.spec.spill) {
+      const chamber = p.chamber;
+      const interiors = chamber === 'outline-room' ? interiorStatic : interiorDynamic;
+      placeLocal(interiors, doorMatrix(p.side, p.z), (local) => {
+        mergeBuckets(local, buildInterior(p.spec, interiorStyleFor(chamber)), identity);
+      });
+    }
     if (p.chamber) chamberDoors.push({ placement: p, build: built });
   }
 
@@ -107,5 +120,16 @@ export function buildWorld(): WorldBuild {
     const lamp = p.spec.character?.lamp;
     return lamp && !p.far ? [{ key: p.key, side: p.side, z: p.z, top: holeOf(p.spec).height, kelvin: lamp.kelvin, strength: lamp.strength }] : [];
   });
-  return { buckets, annexSign, lamps: buildLamps(doorLamps), places, plaques, marks, chamberDoors, triangles: triangleTotal(buckets) };
+  return {
+    buckets,
+    interiorStatic,
+    interiorDynamic,
+    annexSign,
+    lamps: buildLamps(doorLamps),
+    places,
+    plaques,
+    marks,
+    chamberDoors,
+    triangles: triangleTotal(buckets) + triangleTotal(interiorStatic) + triangleTotal(interiorDynamic),
+  };
 }

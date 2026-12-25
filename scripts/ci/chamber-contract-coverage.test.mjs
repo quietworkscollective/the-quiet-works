@@ -33,6 +33,6 @@ test('every authored chamber contract runs in software GL and gates locally with
       if (title !== contract) assert.ok(selected(production).some(line => line.includes('luna-exit.spec.ts') && line.endsWith(title)), `${project}: production ${title}`);
     }
     assert.ok(!selected(production).some(line => line.endsWith(contract)), 'the raw authored route contract must use its authored fixture');
-    assert.equal(selected(production).filter(line => line.includes('production-chamber-return.spec.ts')).length, 6, `${project}: production coverage for every route`);
+    assert.equal(selected(production).filter(line => line.includes('production-chamber-return.spec.ts')).length, 7, `${project}: production coverage for every route`);
   }
 });

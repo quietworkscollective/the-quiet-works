@@ -110,7 +110,7 @@ describe('room-owned chamber surface', () => {
     }
 
     expect(renderError).toBeUndefined();
-    expect(container?.querySelector('.annex-codex-room')?.getAttribute('data-mode')).toBe('text');
+    expect(container?.querySelector('.annex-codex')?.getAttribute('data-mode')).toBe('text');
     expect(roomSceneHarness.presentationLostDispatches).toBe(1);
     expect(updateDepthErrors.mock.calls.flat().join(' ')).not.toContain('Maximum update depth exceeded');
   });
@@ -127,7 +127,7 @@ describe('room-owned chamber surface', () => {
   it('advancing fake timers past twelve seconds leaves the mounted bench untouched', () => {
     vi.useFakeTimers();
     const { container } = render(<Chamber {...roomProps()} />);
-    const bench = container.querySelector('.annex-codex-room');
+    const bench = container.querySelector('.annex-codex');
     expect(bench).not.toBeNull();
     const before = bench?.innerHTML;
 

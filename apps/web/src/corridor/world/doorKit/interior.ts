@@ -29,7 +29,21 @@ const APARTMENT_WALL: Rgb = [0.004, 0.004, 0.004];
 const APARTMENT_CEILING: Rgb = [0.006, 0.005, 0.004];
 const APARTMENT_WOOD: Rgb = [0.016, 0.013, 0.01];
 const APARTMENT_METAL: Rgb = [0.025, 0.022, 0.018];
+const CODEX_FLOOR: Rgb = [0, 0, 0];
+const CODEX_WALL: Rgb = [0.003, 0.003, 0.003];
+const CODEX_WOOD: Rgb = [0.018, 0.015, 0.012];
+const CODEX_BRASS: Rgb = [0.12, 0.09, 0.05];
+const CODEX_PAPER: Rgb = [0.1, 0.095, 0.085];
 const UV: readonly [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+export type InteriorStyle = 'default' | 'outline-room' | 'apartment' | 'codex-room';
+
+export function interiorStyleFor(chamberId: string): InteriorStyle {
+  if (chamberId === 'outline-room') return 'outline-room';
+  if (chamberId === 'apartment') return 'apartment';
+  if (chamberId === 'codex-room') return 'codex-room';
+  return 'default';
+}
 
 /** A soft elliptical pool on the floor, of the given colour, centred at (x, z) with half-sizes (rx, rz). */
 function pool(b: Buckets, x: number, z: number, rx: number, rz: number, colour: Rgb, yaw = 0): void {
@@ -63,11 +77,11 @@ function stroke(b: Buckets, start: readonly [number, number], end: readonly [num
   );
 }
 
-export function buildInterior(spec: DoorSpec, style: 'default' | 'outline-room' | 'apartment' = 'default'): Buckets {
+export function buildInterior(spec: DoorSpec, style: InteriorStyle = 'default'): Buckets {
   const b = createBuckets();
-  const floor = style === 'outline-room' ? OUTLINE_FLOOR : style === 'apartment' ? APARTMENT_FLOOR : FLOOR;
-  const wall = style === 'outline-room' ? OUTLINE_WALL : style === 'apartment' ? APARTMENT_WALL : WALL;
-  const ceiling = style === 'outline-room' ? OUTLINE_CEILING : style === 'apartment' ? APARTMENT_CEILING : CEILING;
+  const floor = style === 'outline-room' ? OUTLINE_FLOOR : style === 'apartment' ? APARTMENT_FLOOR : style === 'codex-room' ? CODEX_FLOOR : FLOOR;
+  const wall = style === 'outline-room' ? OUTLINE_WALL : style === 'apartment' ? APARTMENT_WALL : style === 'codex-room' ? CODEX_WALL : WALL;
+  const ceiling = style === 'outline-room' ? OUTLINE_CEILING : style === 'apartment' ? APARTMENT_CEILING : style === 'codex-room' ? CODEX_WALL : CEILING;
   const kelvin = spec.spill?.kelvin ?? 2900;
   const warm = kelvinToLinear(kelvin);
   const teal: Rgb = [0.08, 0.34, 0.32];
@@ -84,6 +98,28 @@ export function buildInterior(spec: DoorSpec, style: 'default' | 'outline-room' 
   quad(b.lamp, [x0, 0, zBack], [x0, 0, zFront], [x0, h, zFront], [x0, h, zBack], { colour: wall }, [1, 0, 0]);
   quad(b.lamp, [x1, 0, zFront], [x1, 0, zBack], [x1, h, zBack], [x1, h, zFront], { colour: wall }, [-1, 0, 0]);
   quad(b.lamp, [x0, 0, zBack], [x1, 0, zBack], [x1, h, zBack], [x0, h, zBack], { colour: wall }, [0, 0, 1]);
+
+  if (style === 'codex-room') {
+    // A black threshold floor, the bench edge, an index silhouette and the deep shade of the lectern lamp.
+    quad(b.lamp, [-1.15, 0.86, -3.3], [1.15, 0.86, -3.3], [1.15, 0.86, -4.15], [-1.15, 0.86, -4.15], { colour: CODEX_WOOD }, [0, 1, 0]);
+    stroke(b, [-1.08, 0.84], [-1.08, 0.32], 0.024, -3.38, CODEX_WOOD);
+    stroke(b, [1.08, 0.84], [1.08, 0.32], 0.024, -3.38, CODEX_WOOD);
+    stroke(b, [-1.05, 0.84], [1.05, 0.84], 0.026, -3.27, CODEX_BRASS);
+
+    // The index is a single dark board with a restrained ruled field, never legible room copy.
+    quad(b.lamp, [-0.92, 1.08, -4.45], [-0.36, 1.08, -4.45], [-0.36, 1.82, -4.45], [-0.92, 1.82, -4.45], { colour: CODEX_WOOD }, [0, 0, 1]);
+    stroke(b, [-0.85, 1.67], [-0.43, 1.67], 0.012, -4.42, CODEX_BRASS);
+    stroke(b, [-0.85, 1.51], [-0.43, 1.51], 0.008, -4.42, CODEX_PAPER);
+    stroke(b, [-0.85, 1.38], [-0.43, 1.38], 0.008, -4.42, CODEX_PAPER);
+
+    // The narrow glazing lines up with the lamp's low, dark shade; no floor pool or teal machine is added.
+    stroke(b, [-0.22, 2.58], [-0.22, 2.3], 0.012, -4.18, CODEX_BRASS);
+    stroke(b, [-0.43, 2.27], [-0.01, 2.27], 0.035, -4.16, CODEX_WOOD);
+    stroke(b, [-0.43, 2.27], [-0.34, 1.98], 0.026, -4.15, CODEX_WOOD);
+    stroke(b, [-0.01, 2.27], [-0.1, 1.98], 0.026, -4.15, CODEX_WOOD);
+    stroke(b, [-0.34, 1.98], [-0.1, 1.98], 0.018, -4.14, CODEX_BRASS);
+    return b;
+  }
 
   if (style === 'apartment') {
     // A dark threshold proxy keeps the room's floor black while preserving only its table edge

@@ -131,7 +131,7 @@ test('artifact scan catches sealed-line hashes in emitted and compressed chunks 
   }
 });
 
-test('public artifact check allows Outline runtime files and on-screen room copy', () => {
+test('public artifact check allows Outline and Codex runtime models, bake atlases and on-screen room copy', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'unheld-open-room-assets-'));
   try {
     const fixture = artifactFixture(root, 'const roomTitle = "The Outline Room";');
@@ -142,6 +142,13 @@ test('public artifact check allows Outline runtime files and on-screen room copy
     writeFileSync(path.join(fixture.dist, 'assets', 'great-atrium.glb.gz'), gzipSync(Buffer.from('public Great Atrium model fixture')));
     writeFileSync(path.join(fixture.dist, 'assets', 'great-atrium-runtime.glb.gz'), gzipSync(Buffer.from('public Great Atrium runtime fixture')));
     writeFileSync(path.join(fixture.dist, 'assets', 'great-atrium-0.webp'), 'public Great Atrium bake output');
+    writeFileSync(path.join(fixture.dist, 'assets', 'codex-room.glb.gz'), gzipSync(Buffer.from('public Codex Room source model fixture')));
+    writeFileSync(path.join(fixture.dist, 'assets', 'codex-room-runtime.glb.gz'), gzipSync(Buffer.from('public Codex Room runtime model fixture')));
+    writeFileSync(path.join(fixture.dist, 'assets', 'codex-room-geometry-0.js'), 'export const geometry = [];');
+    writeFileSync(path.join(fixture.dist, 'assets', 'codex-room-0.webp'), 'public Codex Room bake output');
+    writeFileSync(path.join(fixture.dist, 'assets', 'codex-room-material-0.webp'), 'public Codex Room material atlas');
+    writeFileSync(path.join(fixture.dist, 'assets', 'codex-room-illumination-0.webp'), 'public Codex Room illumination atlas');
+    writeFileSync(path.join(fixture.dist, 'assets', 'codex-room-pose-illumination-0.webp'), 'public Codex Room pose illumination atlas');
     const result = runArtifactCheck(root, fixture);
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
   } finally {

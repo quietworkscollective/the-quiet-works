@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { roomReady } from './helpers.ts';
 
-const room = (page: Page) => page.locator('.annex-codex-room');
+const room = (page: Page) => page.locator('.annex-codex');
 const caption = (page: Page) => room(page).getByRole('status').first();
 
 async function enterRoom(page: Page, text = false): Promise<void> {

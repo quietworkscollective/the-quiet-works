@@ -240,7 +240,7 @@ function RoomModel({ dataUrl, onLoaded, onFailed }: {
   if (!gltf) return null;
   return (
     <group
-      name="annex-codex-room-model"
+      name="annex-codex-model"
       position={ROOM_MODEL_PLACEMENT.position}
       rotation={ROOM_MODEL_PLACEMENT.rotation}
       scale={ROOM_MODEL_PLACEMENT.scale}

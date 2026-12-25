@@ -21,11 +21,18 @@ describe('public chamber routes', () => {
     expect(hrefFor({ kind: 'chamber', id: 'apartment' }, { pathname: '/apartment', search: '?mode=text' })).toBe('/apartment?mode=text');
   });
 
+  it('exposes the Codex Room direct route and text query in development and production', () => {
+    expect(isChamberRouteAvailableInBuild('codex-room', true)).toBe(true);
+    expect(isChamberRouteAvailableInBuild('codex-room', false)).toBe(true);
+    expect(parseRoute('/codex-room', (id) => isChamberRouteAvailableInBuild(id, false))).toEqual({ kind: 'chamber', id: 'codex-room' });
+    expect(hrefFor({ kind: 'chamber', id: 'codex-room' }, { pathname: '/codex-room', search: '?mode=text' })).toBe('/codex-room?mode=text');
+  });
+
   it.each(['/the-exchange', '/outline-room', '/great-atrium', '/apartment'])('%s opens in development', (path) => {
     expect(parseRoute(path, () => true)).toMatchObject({ kind: 'chamber' });
   });
 
-  it.each(['/apartment', '/great-atrium'])('%s is not found when the room is explicitly closed', (path) => {
+  it.each(['/apartment', '/great-atrium', '/codex-room'])('%s is not found when the room is explicitly closed', (path) => {
     expect(parseRoute(path, () => false)).toEqual({ kind: 'page', page: 'not-found' });
   });
 });
