@@ -12,7 +12,9 @@ const RECORDS_MANIFEST = JSON.parse(readFileSync(RECORDS_MANIFEST_PATH, 'utf8'))
 export const INITIAL_DOWNLOAD_BUDGET_BYTES = 3_000_000;
 export const ROOM_ROUTE_BUDGET_BYTES = 3_000_000;
 export const ANNEX_CODEX_COLD_TARGET_BYTES = 2_820_000;
-export const GREAT_ATRIUM_COLD_TARGET_BYTES = 2_800_000;
+/** The Atrium's graph holds station pictures for both devices; one visit fetches one device's set. */
+export const GREAT_ATRIUM_ROUTE_BUDGET_BYTES = 4_500_000;
+export const GREAT_ATRIUM_COLD_TARGET_BYTES = 4_200_000;
 export const APARTMENT_COLD_TARGET_BYTES = 2_800_000;
 export const CODEX_ROOM_COLD_TARGET_BYTES = 2_800_000;
 export const ANNEX_CODEX_COLD_ALLOWANCES_BYTES = Object.freeze({
@@ -22,7 +24,7 @@ export const ANNEX_CODEX_COLD_ALLOWANCES_BYTES = Object.freeze({
   shellAndDependenciesBytes: 1_000_000,
 });
 export const SHARED_MEDIA_BUDGET_BYTES = RECORDS_MANIFEST.budgetBytes;
-export const WHOLE_BUILD_BUDGET_BYTES = 36_000_000;
+export const WHOLE_BUILD_BUDGET_BYTES = 38_000_000;
 /** Released rooms whose expanded route fails the audit over the cap; other rooms only warn. */
 const HARD_CAPPED_ROUTES = new Map([
   ['src/chambers/tomorrow-engine/index.ts', 'Tomorrow Engine'],
@@ -390,8 +392,8 @@ export function budgetViolations({ initialGzipBytes, officeFirstVisit, annexCode
   if (annexCodexColdVisit?.gzipBytes > ROOM_ROUTE_BUDGET_BYTES) {
     violations.push(`Outline cold route is ${annexCodexColdVisit.gzipBytes} gzip; hard limit ${ROOM_ROUTE_BUDGET_BYTES}`);
   }
-  if (greatAtriumColdVisit?.gzipBytes >= ROOM_ROUTE_BUDGET_BYTES) {
-    violations.push(`Great Atrium cold route is ${greatAtriumColdVisit.gzipBytes} gzip; must be below ${ROOM_ROUTE_BUDGET_BYTES}`);
+  if (greatAtriumColdVisit?.gzipBytes >= GREAT_ATRIUM_ROUTE_BUDGET_BYTES) {
+    violations.push(`Great Atrium cold route is ${greatAtriumColdVisit.gzipBytes} gzip; must be below ${GREAT_ATRIUM_ROUTE_BUDGET_BYTES}`);
   }
   if (apartmentColdVisit?.gzipBytes > ROOM_ROUTE_BUDGET_BYTES) {
     violations.push(`Apartment cold route is ${apartmentColdVisit.gzipBytes} gzip; limit ${ROOM_ROUTE_BUDGET_BYTES}`);

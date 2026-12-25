@@ -411,13 +411,13 @@ test('reports Outline allowance overages even while the route total meets target
   assert.deepEqual(warnings, ['Outline bake geometry is 600001 B; allowance 600000 B']);
 });
 
-test('the Great Atrium cold route warns above target and has a strict 3 MB cap', () => {
+test('the Great Atrium cold route warns above target and has a strict 4.5 MB cap', () => {
   const cold = (gzipBytes) => ({ greatAtriumColdVisit: { files: new Set(), gzipBytes } });
   assert.deepEqual(budgetTargets(cold(GREAT_ATRIUM_COLD_TARGET_BYTES)), []);
   assert.deepEqual(budgetTargets(cold(GREAT_ATRIUM_COLD_TARGET_BYTES + 1)), [`Great Atrium cold route is ${GREAT_ATRIUM_COLD_TARGET_BYTES + 1} B gzip; target ${GREAT_ATRIUM_COLD_TARGET_BYTES} B`]);
-  assert.deepEqual(budgetViolations(cold(2_999_999)), []);
-  assert.ok(budgetTargets(cold(2_999_999)).length > 0);
-  assert.deepEqual(budgetViolations(cold(3_000_000)), ['Great Atrium cold route is 3000000 gzip; must be below 3000000']);
+  assert.deepEqual(budgetViolations(cold(4_499_999)), []);
+  assert.ok(budgetTargets(cold(4_499_999)).length > 0);
+  assert.deepEqual(budgetViolations(cold(4_500_000)), ['Great Atrium cold route is 4500000 gzip; must be below 4500000']);
 });
 
 test('the Apartment cold route warns above its 2.8 MB target and fails only above 3 MB', () => {

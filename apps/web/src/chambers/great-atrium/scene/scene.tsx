@@ -20,6 +20,8 @@ import {
   HOTSPOT_NODES, PHONE_FRAME_MAX_WIDTH, adoptAtlasCharts, applyAtriumPose, applyFrameLift, bindAtlas, directorInput, hotspotId, hotspotMeshes, prepareRoomModel, roomVector,
   routeGeometry, runtimeCameraForView, sceneHitForRay, supportForSquare, supportPathPoints, viewIdFor,
 } from './scene-model.ts';
+import { picturesFor } from './pictures.ts';
+import { StationPanorama } from './StationPanorama.tsx';
 import { ATRIUM_VIEW_MS, travelPose, type CameraPose } from './stage.ts';
 import { readAtriumRig, type AtriumRig, type Vec3 } from './rig-types.ts';
 import atriumModelDataUrl from '../assets/great-atrium-runtime.glb.gz?url&inline';
@@ -820,6 +822,10 @@ function RoomSet({ scene: props, rig, root, bindPose, host, look, motionRef, onL
 }) {
   const strokes = useStrokes(rig, props.view, props.activeControl);
   const support = useSupportPath(root, rig, props.view);
+  const phone = useThree((state) => state.size.width <= PHONE_FRAME_MAX_WIDTH);
+  const pictures = picturesFor(phone, import.meta.env.DEV, window.location.search);
+  const [settled, setSettled] = useState(false);
+  const lit = useCallback(() => { setSettled(true); onLit(); }, [onLit]);
   return <>
     <primitive object={root} dispose={null} />
     {strokes.map((stroke) => <primitive key={stroke.line.name} object={stroke.line} dispose={null} />)}
@@ -830,7 +836,8 @@ function RoomSet({ scene: props, rig, root, bindPose, host, look, motionRef, onL
       motionRef={motionRef}
     />
     <Pointer scene={props} root={root} strokes={strokes} host={host} look={look} motionRef={motionRef} />
-    <AtriumLighting onSettled={onLit} />
+    <AtriumLighting onSettled={lit} />
+    {settled && pictures.length > 0 ? <StationPanorama root={root} pictures={pictures} /> : null}
     <DevBakeHooks />
   </>;
 }

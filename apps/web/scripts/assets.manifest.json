@@ -204,6 +204,14 @@
       "attribution": "UNHELD baked scene lighting (indirect-light atlases), (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
     },
     {
+      "name": "Great Atrium station pictures",
+      "pattern": "^station-(?:table|arm|repair|bench)(?:-phone)?-[\\w-]+\\.webp$|^station-close-[\\w-]+\\.webp$",
+      "source": "in-repo",
+      "licence": "CC-BY-4.0",
+      "licenceFile": "../../LICENSES/CC-BY-4.0.txt",
+      "attribution": "UNHELD Great Atrium path-traced station views, (c) 2026 Asiri Dalugoda, CC BY 4.0; see LICENSING.md."
+    },
+    {
       "name": "Codex Room baked illumination atlas",
       "pattern": "^codex-room-0-[\\w-]+\\.webp$",
       "source": "in-repo",

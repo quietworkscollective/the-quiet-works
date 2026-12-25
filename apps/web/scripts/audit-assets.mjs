@@ -13,7 +13,7 @@
  *    explicit allowlist below (AGENTS.md #4 and the strict CSP: nothing is fetched from
  *    another origin);
  *  - the first-visit graph exceeds 3 MB compressed, gramophone records exceed their dedicated
- *    raw-byte cap, or the whole build exceeds its 36 MB backstop (docs/DESIGN.md §8).
+ *    raw-byte cap, or the whole build exceeds its 38 MB backstop (docs/DESIGN.md §8).
  *  - expanded room routes above 3 MB compressed are reported as warnings pending the lead's ruling.
  *
  * Plain Node ESM with no dependencies. `--verbose` also lists every allowlisted URL found
@@ -28,6 +28,7 @@ import {
   APARTMENT_COLD_TARGET_BYTES,
   CODEX_ROOM_COLD_TARGET_BYTES,
   GREAT_ATRIUM_COLD_TARGET_BYTES,
+  GREAT_ATRIUM_ROUTE_BUDGET_BYTES,
   INITIAL_DOWNLOAD_BUDGET_BYTES,
   ROOM_ROUTE_BUDGET_BYTES,
   SHARED_MEDIA_BUDGET_BYTES,
@@ -548,7 +549,7 @@ function report({ entries, mediaRows, allowedSeen, mapUrls, mapFileCount, totalB
       console.log(`    shell and dependencies: ${allowance.shellAndDependenciesBytes} B; allowance 1,000,000 B`);
     }
     if (budgets.greatAtriumColdVisit) {
-      console.log(`  Great Atrium cold route: ${budgets.greatAtriumColdVisit.gzipBytes} gzip across ${budgets.greatAtriumColdVisit.files.size} files; target ${formatBytes(GREAT_ATRIUM_COLD_TARGET_BYTES)}; must be below ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);
+      console.log(`  Great Atrium cold route: ${budgets.greatAtriumColdVisit.gzipBytes} gzip across ${budgets.greatAtriumColdVisit.files.size} files; target ${formatBytes(GREAT_ATRIUM_COLD_TARGET_BYTES)}; must be below ${formatBytes(GREAT_ATRIUM_ROUTE_BUDGET_BYTES)}`);
     }
     if (budgets.apartmentColdVisit) {
       console.log(`  Apartment cold route: ${budgets.apartmentColdVisit.gzipBytes} gzip across ${budgets.apartmentColdVisit.files.size} files; target ${formatBytes(APARTMENT_COLD_TARGET_BYTES)}; limit ${formatBytes(ROOM_ROUTE_BUDGET_BYTES)}`);

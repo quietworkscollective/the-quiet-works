@@ -2,8 +2,8 @@
   "version": 1,
   "space": "great-atrium",
   "hash": "056da838a9ccd9fa6511c8f74ffeffe4566f4152451d94d30659efe253dee768",
-  "materialHash": "34ebdb4ba921d8eaa436a6038df274d82650b26c4e77aca1bb2359ea3274da42",
-  "baselineHash": "b3957f697877d56387d3ad3e6a28bf3fc339fb93d25113ac8c10312f4ce5c728",
+  "materialHash": "dd8c676f8d2e53b152870e6de7a473d82dbd1d27cbc4ab9179a1734238ad7e60",
+  "baselineHash": "6297132120b58507dd6bd5ccb1ad59601fb4061de5bfebbb27dba2deaec5913a",
   "meshes": [
     "09b235b39d10bfc3d1aabe1ac66e67a8ca7b5aa4b64bc31ea5e45bff2859d9fb",
     "0f63dddb02c30b3a8b0ace153f56147ba49c0632ed48f2603b26f625615b4e0e",
@@ -187,19 +187,19 @@
       "file": "great-atrium-0.webp",
       "width": 2048,
       "height": 2048,
-      "scale": 8.35368537902832,
+      "scale": 9.910935401916504,
       "encoding": "srgb-scale",
-      "bytes": 98110,
+      "bytes": 82790,
       "density": {
         "foreground": {
-          "min": 31.99467872266772,
-          "max": 32.00284782494008,
-          "area": 908.4609171080602,
+          "min": 31.9984970151575,
+          "max": 32.00585836249551,
+          "area": 908.4609171080565,
           "target": 32
         }
       }
     }
   ],
-  "sourceHash": "8e3ade8ea028754be3a97a5186f3300cc7b5adafadcfc8bef1bc12a5d56a6c66",
-  "runtimeModelHash": "5275a4de56d04e29d14cf7e96ad96b09b3d3cc2a6ce7d5e14e768f17fe24834c"
+  "sourceHash": "7e49be9c27071e8f45e4627549613f3717719690d2df58a121a9cacab7e2ed75",
+  "runtimeModelHash": "6dd288095397f028391c166ff31a7ffe3938eff784aec01db78efc7b75afd1f4"
 }
