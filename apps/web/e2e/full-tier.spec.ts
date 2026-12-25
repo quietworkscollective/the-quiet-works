@@ -63,10 +63,12 @@ test.describe('the full rendering tier', () => {
   }
 
   test('holds the Codex Room threshold until its genuine bake atlas is ready', async ({ page }) => {
+    // The build adds a content hash to the file name.
+    const bakeAtlas = /\/codex-room-0-[\w-]+\.webp$/;
     let atlasRequested = false;
     let releaseAtlas: (() => void) | undefined;
     const held = new Promise<void>((resolve) => { releaseAtlas = resolve; });
-    await page.route('**/codex-room-0.webp', async (route) => {
+    await page.route(bakeAtlas, async (route) => {
       atlasRequested = true;
       await held;
       await route.continue();
@@ -95,7 +97,7 @@ test.describe('the full rendering tier', () => {
       await expect(page.getByTestId('cr-canvas').locator('canvas')).toHaveAttribute('data-baked', 'codex-room');
     } finally {
       releaseAtlas?.();
-      await page.unroute('**/codex-room-0.webp');
+      await page.unroute(bakeAtlas);
     }
   });
 

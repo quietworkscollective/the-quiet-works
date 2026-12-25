@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { action, canvas, canvasHost, clickAction, closeSheet, control, dragToYaw, enterCodexRoom, expectLeaveVisible, hit, muteCodexRoom, object, requireVisualHook, room, station, turnWithArrow, waitForMotion } from './codex-room-helpers.ts';
+import { codexViewport, action, canvas, canvasHost, clickAction, closeSheet, control, dragToYaw, enterCodexRoom, expectLeaveVisible, hit, muteCodexRoom, object, requireVisualHook, room, station, turnWithArrow, waitForMotion } from './codex-room-helpers.ts';
 import { closeMenu, door, openMenu } from './helpers.ts';
 
 async function closeIfOpen(page: Parameters<typeof enterCodexRoom>[0]): Promise<void> {
   if (await room(page).getByTestId('cr-sheet').count() > 0) await closeSheet(page);
 }
+
+test.use(codexViewport);
 
 test.describe('Codex Room access and input', () => {
   test('keyboard visitors can enter the released text route and leave by the first room control', async ({ page }) => {

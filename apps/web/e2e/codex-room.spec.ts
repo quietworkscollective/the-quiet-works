@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  codexViewport,
   canvas,
   clickAction,
   closeSheet,
@@ -33,6 +34,8 @@ async function readInteractionState(page: Page) {
     caption: root.querySelector('[data-testid="cr-caption"]')?.textContent,
   }));
 }
+
+test.use(codexViewport);
 
 test.describe('Codex Room investigation', () => {
   test.setTimeout(120_000);

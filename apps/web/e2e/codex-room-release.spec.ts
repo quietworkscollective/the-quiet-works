@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { chamberById } from '@tqw/engine';
 import { CODEX_ROOM_COLD_TARGET_BYTES, measureAssetBudgets } from '../scripts/asset-budgets.mjs';
-import { canvas, canvasHost, control, enterCodexRoom, expectLeaveVisible, room } from './codex-room-helpers.ts';
+import { codexViewport, canvas, canvasHost, control, enterCodexRoom, expectLeaveVisible, room } from './codex-room-helpers.ts';
 import { activateDoor, door, expectSpine, openMenu, site } from './helpers.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -20,6 +20,8 @@ async function servedBuild(page: Page): Promise<{ dist: string; manifest: string
   }
   throw new Error('The Codex Room production assertion requires the exact served build and Vite manifest.');
 }
+
+test.use(codexViewport);
 
 test.describe('Codex Room public release', () => {
   test.setTimeout(180_000);

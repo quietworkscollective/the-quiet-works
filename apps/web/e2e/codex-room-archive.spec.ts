@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  codexViewport,
   clickAction,
   closeSheet,
   control,
@@ -36,6 +37,8 @@ async function completeInvestigation(page: Page): Promise<void> {
     await closeIfOpen(page);
   }
 }
+
+test.use(codexViewport);
 
 test.describe('Codex Room Archive and restore', () => {
   test.setTimeout(180_000);

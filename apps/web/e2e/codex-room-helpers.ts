@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, type Locator, type Page, type TestInfo, type ViewportSize } from '@playwright/test';
 import {
   CODEX_ROOM_PRINT_SHA256,
   CODEX_ROOM_RECORD_SHA256,
@@ -7,6 +7,13 @@ import {
 } from '../../../scripts/sealed-line-hashes.mjs';
 import { closeMenu, openMenu } from './helpers.ts';
 import { decodePng } from './png.ts';
+
+/** The room's authored phone frame. It applies to these specs alone; the shared phone keeps its own size. */
+export const codexViewport = {
+  viewport: async ({ browserName: _browserName }: { browserName: string }, provide: (size: ViewportSize | null) => Promise<void>, info: TestInfo) => {
+    await provide(info.project.name === 'mobile' ? { width: 390, height: 844 } : info.project.use.viewport ?? null);
+  },
+} as const;
 
 export const room = (page: Page): Locator => page.getByTestId('cr-room');
 export const scene = (page: Page): Locator => room(page).getByTestId('cr-scene');

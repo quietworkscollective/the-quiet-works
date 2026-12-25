@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { codexFloorPasses } from '../src/chambers/codex-room/scene/lighting.ts';
 import {
+  codexViewport,
   canvas,
   captureCodexFrame,
   captureMotionSequence,
@@ -52,6 +53,8 @@ function expectTurnLimitLighting(metrics: Awaited<ReturnType<typeof captureCodex
     expect(metrics.meanLitSaturation).toBeLessThanOrEqual(46);
   }
 }
+
+test.use(codexViewport);
 
 test.describe('Codex Room frames and evidence', () => {
   test.setTimeout(180_000);
