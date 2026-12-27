@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AmbientLight, Group, HemisphereLight, Light, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, Scene, SphereGeometry, SpotLight } from 'three';
+import { AmbientLight, Group, HemisphereLight, Light, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, Scene, SphereGeometry, SpotLight, Vector3 } from 'three';
 import { sceneLights } from '../../../baked/lights.ts';
-import { APARTMENT_AMBIENCE, APARTMENT_LOOK_VALUES, APARTMENT_RENDER_LOOK, APARTMENT_RUNTIME_LIGHT_POWER_SCALE, APARTMENT_RUNTIME_LIGHT_WHITE_MIX, applyApartmentBulbLook, applyApartmentFloorLook, applyApartmentRuntimeLightLook, createApartmentLight, createApartmentRuntimeLights, setApartmentTableBounceActive, setApartmentTransmitterRevealActive } from './lighting.ts';
+import { APARTMENT_AMBIENCE, APARTMENT_LOOK_VALUES, APARTMENT_RENDER_LOOK, APARTMENT_RUNTIME_LIGHT_POWER_SCALE, APARTMENT_RUNTIME_LIGHT_WHITE_MIX, applyApartmentBulbLook, applyApartmentFloorLook, applyApartmentRuntimeLightLook, createApartmentLight, createApartmentRuntimeLights, setApartmentSofaBounceActive, setApartmentTableBounceActive, setApartmentTransmitterRevealActive } from './lighting.ts';
 import { fixtureRig } from './__fixtures__/rig.ts';
 import rigSource from '../rig.json';
 import type { ApartmentRig } from './rig-types.ts';
@@ -62,6 +62,27 @@ describe('Apartment practical lighting', () => {
     expect(lightCount()).toBe(3);
     expect(bounce.intensity).toBe(0);
     expect(sceneLights(scene, 'apartment')).toEqual(fingerprint);
+  });
+
+  it('lights the sofa at its own station and gives the authored place back', () => {
+    const lights = createApartmentRuntimeLights(apartmentRig, true);
+    const pendant = lights.find((light) => light.name === 'AP_PendantLight') as SpotLight;
+    const bounce = lights.find((light) => light.name === 'AP_TableBounceLight') as PointLight;
+    const state = () => [pendant.angle, pendant.distance, pendant.power, ...bounce.position.toArray(), bounce.distance, bounce.intensity];
+    const authored = state();
+    const sofa = new Vector3(1.45, 0.58, -0.13);
+    const reached = () => bounce.intensity > 0 && bounce.position.distanceTo(sofa) < bounce.distance;
+    expect(reached()).toBe(false);
+    setApartmentTableBounceActive(lights, false);
+    setApartmentSofaBounceActive(lights, true);
+    setApartmentSofaBounceActive(lights, true);
+    expect(reached()).toBe(true);
+    expect(bounce.position.distanceTo(new Vector3(0, 0.8, -0.1)), 'the middle of the table is out of reach').toBeGreaterThan(bounce.distance);
+    expect([pendant.angle, pendant.distance, pendant.power]).toEqual(authored.slice(0, 3));
+    setApartmentTableBounceActive(lights, true);
+    setApartmentSofaBounceActive(lights, false);
+    expect(state()).toEqual(authored);
+    expect(lights).toHaveLength(3);
   });
 
   it('starts the Table bounce light in the mounted frame state', () => {

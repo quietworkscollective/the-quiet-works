@@ -2,8 +2,8 @@
   "version": 1,
   "space": "corridor",
   "hash": "9155d0e7a14a3b82eb8b03669ef4f045564c1ddd5ca029aeae768c081ca54b13",
-  "materialHash": "66a22efb9a64adfa21114d2551428df7907bab6b33ff68e0410c3352d842bf48",
-  "baselineHash": "fb38d94c71f88abaf9770494998bd59a7a2f8fe960069409167499b2f8f13ad8",
+  "materialHash": "de1ed65070425e64b4207bb200ffaa159305ba027bee6c7e517d20a72b179b08",
+  "baselineHash": "f4cb32c4044432083adc88d69ebba813568f215939de53a91012ed6458f52fca",
   "meshes": [
     "0080191774253b264cb20ac58f45f1041d31cc226a62b7ac1cbfa2373423f923",
     "0c52b65c488ef8a8b8c8313a2746f21c128e3ec1ae674e0a23f312f8cc32851c",
@@ -761,7 +761,7 @@
       "height": 930,
       "scale": 8,
       "encoding": "srgb-scale",
-      "bytes": 339870,
+      "bytes": 339874,
       "density": {
         "near": {
           "min": 16.26671186190666,
@@ -772,5 +772,5 @@
       }
     }
   ],
-  "sourceHash": "1a1b49faacdfcf43ae230a287017d30781cf9e431fb5b0daa26b6177b365067d"
+  "sourceHash": "39d1b7462c27c06ca316458dcfd45ec4203700e0e3ecf206a252f7a2c9a6058a"
 }

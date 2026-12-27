@@ -3,7 +3,7 @@
   "space": "tomorrow-engine",
   "hash": "71a64cfb1a16d3aaf777cf5ba42f266f7d7da62d3f27735ce8ef8b9fa161c458",
   "materialHash": "860e7275803a89cd64d0f72fe0ae0e88a4faaa1083b702c12895a0ca7daeb8c9",
-  "baselineHash": "1e5f5b5c8c21c6eebc4f1b6df7762f3506fae2669a7a66c586a39dad28964e74",
+  "baselineHash": "5a7410999f80d891081b517554e911e9e1e8ae08a0cd9e2639621317b267fe91",
   "meshes": [
     "02ddb0ddb7f15362bbd72a1e789a31aa3ede966e0316132b5d71aa5370a01f57",
     "03459e4482a44bafb5aa8bad0aaea10ffc031d401559f93695bfde687093c6c1",
@@ -127,24 +127,24 @@
       "file": "tomorrow-engine-1.webp",
       "width": 2688,
       "height": 2304,
-      "scale": 1615.6488037109375,
+      "scale": 1897.2750244140625,
       "encoding": "srgb-scale",
-      "bytes": 2406,
+      "bytes": 2376,
       "density": {
         "foreground": {
-          "min": 31.998338577543944,
-          "max": 32.00201328446512,
+          "min": 31.99875080619737,
+          "max": 32.00188841020822,
           "area": 499.80113137778903,
           "target": 32
         },
         "desk": {
-          "min": 63.9987700285678,
-          "max": 64.00149292029404,
+          "min": 63.99907577060541,
+          "max": 64.00215649232167,
           "area": 1.1670689294123828,
           "target": 64
         }
       }
     }
   ],
-  "sourceHash": "24d2880e09163dd906b139b4cba3801ee83ae0ce4b7323fae18ee93c9b186d7b"
+  "sourceHash": "80d1c4714a98b24e939865902dbaad3b3841e68521d8eec1eb2983f7b7e2eff7"
 }
