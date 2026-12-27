@@ -12,7 +12,7 @@ import { LookStack, renderWithLook } from '../../../look/index.ts';
 import { objectLabel, type ApartmentState } from '../model.ts';
 import type { HitBinding, VerbId } from '../contract.ts';
 import { COPY } from '../copy.ts';
-import { APARTMENT_AMBIENCE, APARTMENT_RENDER_LOOK, applyApartmentBulbLook, applyApartmentFloorLook, createApartmentRuntimeLights, setApartmentTableBounceActive, setApartmentTransmitterRevealActive } from './lighting.ts';
+import { APARTMENT_AMBIENCE, APARTMENT_RENDER_LOOK, applyApartmentBulbLook, applyApartmentFloorLook, createApartmentRuntimeLights, setApartmentSofaBounceActive, setApartmentTableBounceActive, setApartmentTransmitterRevealActive } from './lighting.ts';
 import { APARTMENT_TEST_CAMERA_MS, cameraPoseFor, easedCameraPose, fovForProjectedBounds, type ApartmentCameraPose, type ProjectedBounds } from './stage.ts';
 import { MOBILE_SHORT_SIDE } from '../../../look/tier.ts';
 import { applyApartmentPose, adoptApartmentAtlasCharts, bindApartmentAtlas, hitBindingForIntersection, isUnobstructedTargetSurface, prepareApartmentModel, projectApartmentAnchor, projectApartmentAnchorBounds, releaseApartmentModel, screenForWidth, type ApartmentBindPose } from './scene-model.ts';
@@ -274,7 +274,7 @@ function fitDesktopTransmitterReveal(root: Object3D, rig: ApartmentRig, pose: Ap
   return { ...pose, fov: camera.fov };
 }
 
-function RigLights({ rig, tableBounceActive, transmitterRevealActive, compactViewport }: { readonly rig: ApartmentRig; readonly tableBounceActive: boolean; readonly transmitterRevealActive: boolean; readonly compactViewport: boolean }) {
+function RigLights({ rig, tableBounceActive, sofaBounceActive, transmitterRevealActive, compactViewport }: { readonly rig: ApartmentRig; readonly tableBounceActive: boolean; readonly sofaBounceActive: boolean; readonly transmitterRevealActive: boolean; readonly compactViewport: boolean }) {
   // Lights are rebuilt only for a new rig or viewport class, and start in the current frame's state.
   const create = () => ({ rig, compactViewport, lights: createApartmentRuntimeLights(rig, tableBounceActive, transmitterRevealActive, compactViewport) });
   const [mounted, setMounted] = useState(create);
@@ -287,7 +287,8 @@ function RigLights({ rig, tableBounceActive, transmitterRevealActive, compactVie
   useLayoutEffect(() => {
     setApartmentTableBounceActive(lights, tableBounceActive);
     setApartmentTransmitterRevealActive(lights, transmitterRevealActive);
-  }, [lights, tableBounceActive, transmitterRevealActive]);
+    setApartmentSofaBounceActive(lights, sofaBounceActive);
+  }, [lights, sofaBounceActive, tableBounceActive, transmitterRevealActive]);
   return <>{lights.map((light) => <group key={light.name}>
     <primitive object={light} />
     {light.type === 'SpotLight' ? <primitive object={(light as import('three').SpotLight).target} /> : null}
@@ -631,7 +632,7 @@ export function ApartmentScene(props: ApartmentSceneProps) {
       onPointerDownCapture={gestureStart} onPointerMoveCapture={gestureMove} onPointerUpCapture={gestureUp}
       onPointerCancelCapture={gestureCancel} onClickCapture={suppressDragClick}>
       <Canvas aria-hidden="true" frameloop="always" shadows dpr={[1, 1.5]} gl={{ alpha: false }} camera={{ position: [0, 1.6, 1], fov: 48, near: 0.1, far: 60 }} onCreated={onCanvasCreated}>
-        <RigLights rig={rig} compactViewport={compactViewport} tableBounceActive={props.state.station === 'table' && props.state.frame === 'table'} transmitterRevealActive={props.state.frame === 'transmitter-reveal'} />
+        <RigLights rig={rig} compactViewport={compactViewport} tableBounceActive={props.state.station === 'table' && props.state.frame === 'table'} sofaBounceActive={props.state.station === 'entry-sofa'} transmitterRevealActive={props.state.frame === 'transmitter-reveal'} />
         {import.meta.env.DEV ? <DevBakeHooks /> : null}
         {root && bind ? <ApartmentMotion key={root.uuid} props={props} rig={rig} root={root} bind={bind}
           {...(props.sceneBand ? { sceneBand: props.sceneBand } : {})} /> : null}

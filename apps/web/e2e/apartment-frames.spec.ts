@@ -168,6 +168,33 @@ test.describe('Apartment frames', () => {
     expect(metrics.focusMedian, 'the revealed Test controls remain readable in their projected focus area').toBeGreaterThanOrEqual(15);
   });
 
+  for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
+    test(`the sofa can be seen by the lamp's own light on a ${size.name}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(size);
+      await enterApartment(page, { clearProgress: true });
+      await station(page, 'entry-sofa').click();
+      await expect(apartment(page)).toHaveAttribute('data-station', 'entry-sofa');
+      await waitForMotion(page);
+      // Lettering over the canvas is brighter than the room: measure the picture without it.
+      await canvas(page).evaluate((drawn) => {
+        for (const node of document.querySelectorAll<HTMLElement>('body *')) node.style.visibility = node === drawn ? 'visible' : 'hidden';
+      });
+      const picture = await canvas(page).screenshot();
+      await testInfo.attach(`sofa-${size.name}`, { body: picture, contentType: 'image/png' });
+      const image = decodePng(picture);
+      const luma: number[] = [];
+      for (let y = 0; y < image.height; y += 1) for (let x = 0; x < image.width; x += 1) {
+        const [red, green, blue] = image.at(x, y);
+        luma.push(0.2126 * red + 0.7152 * green + 0.0722 * blue);
+      }
+      const readable = luma.filter((value) => value >= 20).length / luma.length;
+      console.log(`sofa ${size.name}: ${JSON.stringify({ readable, median: percentile(luma, 0.5), p99: percentile(luma, 0.99) })}`);
+      expect(readable, 'share of the picture bright enough to read').toBeGreaterThanOrEqual(0.08);
+      expect(percentile(luma, 0.5), 'scene median Y prime').toBeLessThanOrEqual(15);
+      expect(percentile(luma, 0.99), 'brightest hundredth Y prime').toBeLessThanOrEqual(200);
+    });
+  }
+
   test('the phone scene band occupies at least 60 percent of a 390 by 844 viewport', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enterApartment(page, { clearProgress: true });

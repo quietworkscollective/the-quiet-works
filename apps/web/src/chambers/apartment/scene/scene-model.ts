@@ -67,6 +67,14 @@ export function adoptApartmentAtlasCharts(root: Object3D): void {
   });
 }
 
+/** The atlas's metalness channel follows its roughness, which draws cloth as dark metal under the room's few lamps. */
+const CLOTH: ReadonlySet<string> = new Set(['AP_Sofa', 'AP_Cushion', 'AP_SeamFlap', 'AP_Patch']);
+
+function isCloth(node: Object3D): boolean {
+  for (let at: Object3D | null = node; at; at = at.parent) if (CLOTH.has(at.name)) return true;
+  return false;
+}
+
 export function bindApartmentAtlas(root: Object3D, group: 'room' | 'fittings', base?: Texture, orm?: Texture): void {
   const assigned = new Set<MeshStandardMaterial>();
   root.traverse((object) => {
@@ -77,6 +85,20 @@ export function bindApartmentAtlas(root: Object3D, group: 'room' | 'fittings', b
     if (base) { material.map = base; material.color.set('#ffffff'); base.colorSpace = SRGBColorSpace; }
     if (orm) { material.aoMap = orm; material.roughnessMap = orm; material.metalnessMap = orm; material.roughness = 1; material.metalness = 1; }
     material.needsUpdate = true;
+  });
+  if (!orm) return;
+  const cloths = new Map<MeshStandardMaterial, MeshStandardMaterial>();
+  root.traverse((object) => {
+    if (!(object instanceof Mesh) || !assigned.has(object.material as MeshStandardMaterial) || !isCloth(object)) return;
+    const shared = object.material as MeshStandardMaterial;
+    let cloth = cloths.get(shared);
+    if (!cloth) {
+      cloth = shared.clone();
+      cloth.metalnessMap = null;
+      cloth.metalness = 0;
+      cloths.set(shared, cloth);
+    }
+    object.material = cloth;
   });
 }
 

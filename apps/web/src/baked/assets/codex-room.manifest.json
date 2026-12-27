@@ -2,8 +2,8 @@
   "version": 1,
   "space": "codex-room",
   "hash": "949090f7e8286bc8215651fa0a51da6e6ae986019ea3c207c6446710f62bb63d",
-  "materialHash": "b3175d3486cdbce4ebb23fddfd8103537cb9dc9e77f05bef16114591b4e87a1f",
-  "baselineHash": "6623cf457e5fe5394aec639f45188275284ee04a17005773f1330af4145bdd85",
+  "materialHash": "090d3f4a50ea611cb85badf63b005429002a57a69249d28358798c6223edb748",
+  "baselineHash": "3c482a34324b704899c02c454e4ef27cb6598487fe57bd77a8a2df2909e31a75",
   "meshes": [
     "0579119ab7a6a382111e6962327aa56315bc561acffe01a5bb12f0aeaa82549d",
     "1202ab715ba2d3a68653f84fa5e0c73de86f01b7157fa0c3d843f5c1aa6c10b2",
@@ -67,7 +67,7 @@
       "density": 27
     }
   ],
-  "sourceHash": "5544032fd0fce9115877424e0c709899ca9197668f19d4e34ebcbce4d763fc61",
+  "sourceHash": "fa7d1dc83b43da84e23c75e8231b1371fbfe3479f86dda259effa6aa055b01dd",
   "moving": {
     "atlas": 1,
     "size": [

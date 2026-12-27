@@ -90,6 +90,24 @@ export function setApartmentTransmitterRevealActive(lights: readonly Light[], ac
   pendant.power = power * (active ? APARTMENT_RUNTIME_LIGHT_POWER_SCALE.revealPendant : APARTMENT_RUNTIME_LIGHT_POWER_SCALE.pendant);
 }
 
+/**
+ * At the Entry/Sofa station the bounce light stands for the lamp's light returned onto the
+ * sofa. Its short reach ends before the things on the table, which stay dark. Other stations keep the authored place.
+ */
+export const APARTMENT_SOFA_BOUNCE = Object.freeze({ position: [1.36, 0.755, -0.25] as readonly [number, number, number], distance: 1, intensity: 1.8 });
+
+/** Moves the mounted bounce light to and from the sofa; call it after the Table setter. */
+export function setApartmentSofaBounceActive(lights: readonly Light[], active: boolean): void {
+  const bounce = lights.find((light) => light.name === 'AP_TableBounceLight');
+  if (!(bounce instanceof PointLight)) return;
+  bounce.userData['authoredPlace'] ??= { position: bounce.position.toArray(), distance: bounce.distance };
+  const place = active ? APARTMENT_SOFA_BOUNCE : bounce.userData['authoredPlace'] as { position: [number, number, number]; distance: number };
+  const [x, y, z] = place.position;
+  bounce.position.set(x, y, z);
+  bounce.distance = place.distance;
+  if (active) bounce.intensity = APARTMENT_SOFA_BOUNCE.intensity;
+}
+
 export function setApartmentTableBounceActive(lights: readonly Light[], active: boolean): void {
   const bounce = lights.find((light) => light.name === 'AP_TableBounceLight');
   if (!bounce) return;
